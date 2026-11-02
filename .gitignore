@@ -1,0 +1,8 @@
+env/
+*.db
+*.pid
+.vscode
+*.sqlite3
+**/migrations/**
+!**/migrations
+!**/migrations/__init__.py
