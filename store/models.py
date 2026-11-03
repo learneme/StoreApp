@@ -1,22 +1,43 @@
 
-# Clients
-# Sells
-
 from django.db import models
-from stock import models.Workers    
-from stock import models.Products
+from stock import models as StockModel
 
-class Clients(models.Model):
+
+class Client(models.Model):
     name = models.CharField(max_length=300)
     family_name = models.CharField(max_length=300)
     company = models.CharField(max_length=300)
     number = models.IntegerField()
 
+    def __str__(self):
+        return f"{self.name} {self.family_name}"
 
-class Sells(models.Model):
-    update_date = models.DateField(auto_now_add=True)
-    action_type = models.CharField(max_length=300)
-    note = models.TextField()
-    product = models.ForeignKey(Products, related_name="sold_at")
-    worker = models.ForeignKey(Workers, related_name="sells")
-    client = models.ForeignKey(Clients, related_name="bought")
+
+class Sell(models.Model):
+    sold_date = models.DateField(auto_now_add=True)
+    note = models.TextField(blank=True, null=True)
+    quantity = models.IntegerField()
+
+    product = models.ForeignKey(
+        StockModel.Product,
+        on_delete=models.PROTECT,
+        related_name="sold_at"
+    )
+
+    worker = models.ForeignKey(
+        StockModel.Worker,
+        on_delete=models.PROTECT,
+        related_name="sells"
+    )
+
+    client = models.ForeignKey(
+        Client,
+        on_delete=models.PROTECT,
+        related_name="bought"
+    )
+
+    def __str__(self):
+        return (
+            f"{self.product} x {self.quantity} "
+            f"sold to {self.client} by {self.worker}"
+        )

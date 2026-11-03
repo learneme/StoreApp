@@ -3,11 +3,8 @@
 # Sells
 
 from django.db import models
-from stock import models.Workers    
-from stock import models.Products
 
-
-class Formations(models.Model):
+class Formation(models.Model):
     name = models.CharField(max_length=300)
     description = models.TextField()
     level = models.CharField(max_length=300)
@@ -15,13 +12,13 @@ class Formations(models.Model):
 
 
 
-class Seasons(models.Model):
+class Season(models.Model):
     start_date = models.DateField(auto_now_add=True)
     end_date = models.DateField(auto_now_add=True)
-    formation = models.ForeignKey(Formations, related_name="season")
+    formation = models.ForeignKey(Formation,on_delete=models.PROTECT, related_name="season")
 
 
-class Students(models.Model):
+class Student(models.Model):
     name = models.CharField(max_length=300)
     family_name = models.CharField(max_length=300)
     education = models.CharField(max_length=300)

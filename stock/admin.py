@@ -1,3 +1,169 @@
-from django.contrib import admin
 
-# Register your models here.
+from django.contrib import admin
+from .models import Block, SubBlock, Product, Worker, Stock_Update
+
+
+# -------------------------
+# BLOCK ADMIN
+# -------------------------
+
+@admin.register(Block)
+class BlockAdmin(admin.ModelAdmin):
+
+    list_display = ('name', 'subblock_count')
+    search_fields = ('name',)
+    ordering = ('name',)
+
+    def subblock_count(self, obj):
+        return obj.subblocks.count()
+
+    subblock_count.short_description = "SubBlocks"
+
+
+# -------------------------
+# SUBBLOCK ADMIN
+# -------------------------
+
+@admin.register(SubBlock)
+class SubBlockAdmin(admin.ModelAdmin):
+
+    list_display = ('name', 'block', 'product_count')
+    search_fields = ('name', 'block__name')
+    list_filter = ('block',)
+
+    autocomplete_fields = ('block',)
+
+    ordering = ('block__name', 'name')
+
+    def product_count(self, obj):
+        return obj.products.count()
+
+    product_count.short_description = "Products"
+
+
+# -------------------------
+# PRODUCT ADMIN
+# -------------------------
+
+@admin.register(Product)
+class ProductAdmin(admin.ModelAdmin):
+
+    list_display = (
+        'image_preview',
+        'name',
+        'reference',
+        'quantity',
+        'price',
+        'subblock',
+        'block_name',
+    )
+
+    search_fields = (
+        'name',
+        'reference',
+        'description',
+        'subblock__name',
+        'subblock__block__name',
+    )
+
+    list_filter = (
+        'subblock__block',
+        'subblock',
+    )
+
+    autocomplete_fields = ('subblock',)
+
+    list_per_page = 30
+
+    list_editable = ('quantity', 'price')
+
+    readonly_fields = ('image_preview',)
+
+    ordering = ('name',)
+
+    @admin.display(description="Block")
+    def block_name(self, obj):
+        return obj.subblock.block.name
+
+    @admin.display(description="Image")
+    def image_preview(self, obj):
+        if obj.image:
+            from django.utils.html import format_html
+            return format_html(
+                '<img src="{}" width="50" height="50" '
+                'style="object-fit:cover;border-radius:5px;" />',
+                obj.image.url
+            )
+        return "No image"
+
+
+# -------------------------
+# WORKER ADMIN
+# -------------------------
+
+@admin.register(Worker)
+class WorkerAdmin(admin.ModelAdmin):
+
+    list_display = (
+        'name',
+        'family_name',
+        'role',
+        'number',
+    )
+
+    search_fields = (
+        'name',
+        'family_name',
+        'number',
+    )
+
+    list_filter = ('role',)
+
+    ordering = ('family_name', 'name')
+
+
+# -------------------------
+# STOCK UPDATE ADMIN
+# -------------------------
+
+@admin.register(Stock_Update)
+class StockUpdateAdmin(admin.ModelAdmin):
+
+    list_display = (
+        'update_date',
+        'action_type',
+        'product',
+        'quantity',
+        'worker',
+    )
+
+    search_fields = (
+        'product__name',
+        'product__reference',
+        'worker__name',
+        'worker__family_name',
+    )
+
+    list_filter = (
+        'action_type',
+        'update_date',
+        'product__subblock__block',
+        'worker',
+    )
+
+    autocomplete_fields = (
+        'product',
+        'worker',
+    )
+
+    date_hierarchy = 'update_date'
+
+    list_per_page = 30
+
+    readonly_fields = ('update_date',)
+
+    ordering = ('-update_date',)
+
+    def has_delete_permission(self, request, obj=None):
+        # Avoid accidental deletion of stock history
+        return False
