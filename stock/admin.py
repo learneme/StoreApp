@@ -49,13 +49,14 @@ class SubBlockAdmin(admin.ModelAdmin):
 class ProductAdmin(admin.ModelAdmin):
 
     list_display = (
-        'image_preview',
+        
         'name',
         'reference',
         'quantity',
         'price',
         'subblock',
-        'block_name',
+        'coordinate',
+        'image_preview',
     )
 
     search_fields = (

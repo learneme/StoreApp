@@ -35,7 +35,7 @@ class Product(models.Model):
     name = models.CharField(max_length=200)
     image = models.ImageField(upload_to="products/", blank=True, null=True)
     reference = models.CharField(max_length=100, unique=True)
-    coordinate = models.CharField(max_length=100, blank=True)
+    coordinate = models.PositiveIntegerField(default=0)
     description = models.TextField(blank=True)
     note = models.TextField(blank=True)
 

@@ -7,7 +7,7 @@ class Client(models.Model):
     name = models.CharField(max_length=300)
     family_name = models.CharField(max_length=300)
     company = models.CharField(max_length=300)
-    number = models.IntegerField()
+    number = models.CharField(max_length=30, unique=True)
 
     def __str__(self):
         return f"{self.name} {self.family_name}"
