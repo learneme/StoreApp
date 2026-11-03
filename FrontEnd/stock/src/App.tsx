@@ -1,0 +1,417 @@
+import { useCallback, useEffect, useState } from "react";
+import ProductFormModal from "./components/ProductFormModal";
+import { imageUrl, stockApi } from "./lib/api";
+import type { ApiPage, Block, Product, SubBlock } from "./types/stock";
+import "./App.css";
+
+function formatPrice(value: string | number): string {
+  const amount = Number(value);
+  if (!Number.isFinite(amount)) return String(value);
+  return new Intl.NumberFormat("en-DZ", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(amount) + " DZD";
+}
+
+function initials(value: string): string {
+  return value.trim().split(/\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toUpperCase();
+}
+
+function App() {
+  const [blocks, setBlocks] = useState<Block[]>([]);
+  const [subblocks, setSubblocks] = useState<SubBlock[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [totalProducts, setTotalProducts] = useState(0);
+  const [nextPage, setNextPage] = useState<string | null>(null);
+  const [selectedBlock, setSelectedBlock] = useState<number | null>(null);
+  const [selectedSubblock, setSelectedSubblock] = useState<number | null>(null);
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [directoryError, setDirectoryError] = useState("");
+  const [productError, setProductError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+
+  const selectedBlockData = blocks.find((block) => block.id === selectedBlock) ?? null;
+  const selectedSubblockData = subblocks.find((item) => item.id === selectedSubblock) ?? null;
+  
+
+  const loadDirectory = useCallback(async () => {
+    setDirectoryError("");
+    try {
+      const [blockPage, subblockPage] = await Promise.all([
+        stockApi.getList<Block>("/blocks/"),
+        stockApi.getList<SubBlock>("/subblocks/"),
+      ]);
+      setBlocks(blockPage.items);
+      setSubblocks(subblockPage.items);
+    } catch (error) {
+      setDirectoryError(error instanceof Error ? error.message : "Could not load stock locations.");
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadDirectory();
+  }, [loadDirectory]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setLoading(true);
+      setProductError("");
+      const params = new URLSearchParams();
+      if (search.trim()) params.set("search", search.trim());
+      if (selectedBlock !== null) params.set("block", String(selectedBlock));
+      if (selectedSubblock !== null) params.set("subblock", String(selectedSubblock));
+      params.set("ordering", "name");
+
+      try {
+        const query = params.toString();
+        const page = await stockApi.getList<Product>(`/products/${query ? `?${query}` : ""}`, controller.signal);
+        setProducts(page.items);
+        setTotalProducts(page.count);
+        setNextPage(page.next);
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setProductError(error instanceof Error ? error.message : "Could not load products.");
+          setProducts([]);
+          setTotalProducts(0);
+          setNextPage(null);
+        }
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    }, search.trim() ? 300 : 0);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [search, selectedBlock, selectedSubblock]);
+
+  const lowStockCount = products.filter((product) => product.quantity > 0 && product.quantity <= 5).length;
+  const outOfStockCount = products.filter((product) => product.quantity === 0).length;
+
+  function chooseBlock(blockId: number | null) {
+    setSelectedBlock(blockId);
+    setSelectedSubblock(null);
+  }
+
+  function startCreate() {
+    setEditingProduct(null);
+    setModalOpen(true);
+  }
+
+  function startEdit(product: Product) {
+    setEditingProduct(product);
+    setModalOpen(true);
+  }
+
+  async function saveProduct(formData: FormData) {
+    setSaving(true);
+    try {
+      if (editingProduct) {
+        await stockApi.updateProduct(editingProduct.id, formData);
+        setNotice("Product details updated.");
+      } else {
+        await stockApi.createProduct(formData);
+        setNotice("Product created successfully.");
+      }
+      setModalOpen(false);
+      setEditingProduct(null);
+      await refreshProducts();
+      window.setTimeout(() => setNotice(""), 3500);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function refreshProducts() {
+    const params = new URLSearchParams();
+    if (search.trim()) params.set("search", search.trim());
+    if (selectedBlock !== null) params.set("block", String(selectedBlock));
+    if (selectedSubblock !== null) params.set("subblock", String(selectedSubblock));
+    params.set("ordering", "name");
+    const query = params.toString();
+    const page = await stockApi.getList<Product>(`/products/${query ? `?${query}` : ""}`);
+    setProducts(page.items);
+    setTotalProducts(page.count);
+    setNextPage(page.next);
+  }
+
+  async function deleteProduct(product: Product) {
+    const confirmed = window.confirm(
+      `Delete “${product.name}” (${product.reference})? Products with stock history may not be deletable.`
+    );
+    if (!confirmed) return;
+
+    try {
+      await stockApi.deleteProduct(product.id);
+      setNotice("Product deleted.");
+      await refreshProducts();
+      window.setTimeout(() => setNotice(""), 3500);
+    } catch (error) {
+      setProductError(error instanceof Error ? error.message : "Could not delete this product.");
+    }
+  }
+
+  async function loadMore() {
+    if (!nextPage || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const page: ApiPage<Product> = await stockApi.getPage<Product>(nextPage);
+      setProducts((current) => [...current, ...page.items]);
+      setNextPage(page.next);
+    } catch (error) {
+      setProductError(error instanceof Error ? error.message : "Could not load more products.");
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
+  return (
+    <div className="stock-app-shell">
+      <aside className="sidebar">
+        <div className="brand-lockup">
+          <div className="brand-mark"><span> S </span></div>
+          <div><strong>STORE<span>APP</span></strong><small>INVENTORY WORKSPACE</small></div>
+        </div>
+
+        <div className="sidebar-section-label">WORKSPACE</div>
+        <button className="sidebar-link sidebar-link-active" type="button">
+          <span className="nav-icon">▦</span> Stock overview
+        </button>
+        <div className="sidebar-section-heading">
+          <span>LOCATIONS</span>
+          <span className="count-pill">{blocks.length}</span>
+        </div>
+        <nav className="location-nav" aria-label="Stock locations">
+          <button
+            className={`location-link ${selectedBlock === null ? "location-link-selected" : ""}`}
+            type="button"
+            onClick={() => chooseBlock(null)}
+          >
+            <span className="location-icon">▤</span>
+            <span>All products</span>
+          </button>
+          {blocks.map((block) => {
+            const blockSubblocks = subblocks.filter((item) => item.block === block.id);
+            const isSelected = selectedBlock === block.id;
+            return (
+              <div className="location-group" key={block.id}>
+                <button
+                  className={`location-link ${isSelected ? "location-link-selected" : ""}`}
+                  type="button"
+                  onClick={() => chooseBlock(block.id)}
+                >
+                  <span className="location-icon">▣</span>
+                  <span className="location-name">{block.name}</span>
+                  <span className="location-chevron">{isSelected ? "⌄" : "›"}</span>
+                </button>
+                {isSelected && blockSubblocks.length > 0 && (
+                  <div className="subblock-nav">
+                    <button
+                      type="button"
+                      className={`subblock-link ${selectedSubblock === null ? "subblock-link-selected" : ""}`}
+                      onClick={() => setSelectedSubblock(null)}
+                    >
+                      All in {block.name}
+                    </button>
+                    {blockSubblocks.map((subblock) => (
+                      <button
+                        type="button"
+                        key={subblock.id}
+                        className={`subblock-link ${selectedSubblock === subblock.id ? "subblock-link-selected" : ""}`}
+                        onClick={() => setSelectedSubblock(subblock.id)}
+                      >
+                        <span className="subblock-dot" />
+                        <span>{subblock.name}</span>
+                        <small>{subblock.product_count}</small>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          {!blocks.length && !directoryError && <p className="sidebar-empty">No blocks created yet.</p>}
+        </nav>
+        {directoryError && <p className="sidebar-error">{directoryError}</p>}
+
+        <div className="sidebar-bottom">
+          <div className="sidebar-tip-mark">i</div>
+          <div><strong>Stock tip</strong><p>Keep product references unique and product descriptions informative.</p></div>
+        </div>
+      </aside>
+
+      <main className="main-panel">
+        <header className="topbar">
+          <div className="breadcrumbs"><span>Workspace</span><b>/</b><strong>Stock</strong></div>
+          <div className="topbar-right">
+            <span className="system-status"><i /> Inventory workspace</span>
+            <div className="user-avatar" title="Signed-in user">ST</div>
+          </div>
+        </header>
+
+        <div className="page-content">
+          <section className="page-heading">
+            <div>
+              <span className="eyebrow">INVENTORY MANAGEMENT</span>
+              <h1>Stock overview</h1>
+              <p>Manage your products and organize your storage locations.</p>
+            </div>
+            <button className="button button-primary add-product-button" type="button" onClick={startCreate}>
+              <span className="button-plus">＋</span> Add product
+            </button>
+          </section>
+
+          <section className="summary-grid" aria-label="Product summary">
+            <div className="summary-card summary-card-primary">
+              <div className="summary-topline"><span>PRODUCTS IN VIEW</span><span className="summary-icon">▤</span></div>
+              <strong>{totalProducts.toLocaleString()}</strong>
+              <small>{selectedSubblockData ? selectedSubblockData.name : selectedBlockData ? selectedBlockData.name : "Across all stock locations"}</small>
+            </div>
+            <div className="summary-card">
+              <div className="summary-topline"><span>LOW STOCK</span><span className="summary-icon summary-icon-amber">⌁</span></div>
+              <strong>{lowStockCount}</strong>
+              <small>1–5 units · loaded records</small>
+            </div>
+            <div className="summary-card">
+              <div className="summary-topline"><span>OUT OF STOCK</span><span className="summary-icon summary-icon-red">○</span></div>
+              <strong>{outOfStockCount}</strong>
+              <small>0 units · loaded records</small>
+            </div>
+            <div className="summary-card">
+              <div className="summary-topline"><span>LOCATIONS</span><span className="summary-icon summary-icon-violet">⌖</span></div>
+              <strong>{blocks.length}<em> / {subblocks.length}</em></strong>
+              <small>Blocks / subblocks</small>
+            </div>
+          </section>
+
+          <section className="catalog-panel">
+            <div className="catalog-heading">
+              <div>
+                <div className="catalog-title-line">
+                  <h2>Product catalogue</h2>
+                  <span className="result-count">{totalProducts} {totalProducts === 1 ? "item" : "items"}</span>
+                </div>
+                <p>
+                  {selectedSubblockData
+                    ? `${selectedBlockData?.name ?? selectedSubblockData.block_name} / ${selectedSubblockData.name}`
+                    : selectedBlockData
+                      ? `All products stored in ${selectedBlockData.name}`
+                      : "Browse and manage every product in your inventory"}
+                </p>
+              </div>
+              <div className="catalog-tools">
+                <label className="search-box">
+                  <span className="search-icon">⌕</span>
+                  <input
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    placeholder="Search products, descriptions, references..."
+                    aria-label="Search products"
+                  />
+                  {search && <button type="button" className="clear-search" onClick={() => setSearch("")} aria-label="Clear search">×</button>}
+                  {!search && <kbd>⌘ K</kbd>}
+                </label>
+              </div>
+            </div>
+
+            <div className="filter-bar">
+              <div className="filter-context">
+                <span className="filter-label">LOCATION</span>
+                <button type="button" className={`filter-chip ${selectedBlock === null ? "filter-chip-active" : ""}`} onClick={() => chooseBlock(null)}>All stock</button>
+                {selectedBlockData && <><span className="filter-divider">/</span><span className="filter-current">{selectedBlockData.name}</span></>}
+                {selectedSubblockData && <><span className="filter-divider">/</span><span className="filter-current">{selectedSubblockData.name}</span></>}
+              </div>
+              <span className="filter-hint">Search includes product names, references, descriptions and notes</span>
+            </div>
+
+            {notice && <div className="notice-banner" role="status"><span>✓</span>{notice}<button type="button" onClick={() => setNotice("")}>×</button></div>}
+            {productError && <div className="error-banner" role="alert"><span>!</span><div>{productError}</div><button type="button" onClick={() => setProductError("")}>Dismiss</button></div>}
+
+            <div className="table-wrap">
+              <table className="product-table">
+                <thead>
+                  <tr>
+                    <th>PRODUCT</th>
+                    <th>REFERENCE</th>
+                    <th>STORAGE LOCATION</th>
+                    <th>QUANTITY</th>
+                    <th>PRICE</th>
+                    <th className="actions-heading">ACTIONS</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {loading ? (
+                    <tr><td colSpan={6}><div className="table-state"><span className="spinner" />Loading products...</div></td></tr>
+                  ) : products.length === 0 ? (
+                    <tr><td colSpan={6}>
+                      <div className="empty-state">
+                        <div className="empty-illustration">▤</div>
+                        <h3>{search ? "No matching products" : "No products here yet"}</h3>
+                        <p>{search ? "Try another product name, reference or search term." : "Add your first product or choose another stock location."}</p>
+                        {!search && <button type="button" className="button button-primary button-small" onClick={startCreate}>＋ Add product</button>}
+                      </div>
+                    </td></tr>
+                  ) : products.map((product) => {
+                    const src = imageUrl(product.image);
+                    return (
+                      <tr key={product.id}>
+                        <td>
+                          <div className="product-identity">
+                            {src ? <img className="product-thumbnail" src={src} alt="" /> : <div className="product-thumbnail product-fallback">{initials(product.name)}</div>}
+                            <div className="product-name-cell"><strong>{product.name}</strong><span>{product.description || "No description added"}</span></div>
+                          </div>
+                        </td>
+                        <td><span className="reference-code">{product.reference}</span></td>
+                        <td>
+                          <div className="location-cell"><strong>{product.block_name || "—"}</strong><span>{product.subblock_name || "No subblock"}{product.coordinate ? ` · Shelf ${product.coordinate}` : ""}</span></div>
+                        </td>
+                        <td>
+                          <span className={`quantity-badge ${product.quantity === 0 ? "quantity-empty" : product.quantity <= 5 ? "quantity-low" : "quantity-good"}`}>
+                            <i />{product.quantity} <small>{product.quantity === 1 ? "unit" : "units"}</small>
+                          </span>
+                        </td>
+                        <td><span className="price-value">{formatPrice(product.price)}</span></td>
+                        <td>
+                          <div className="row-actions">
+                            <button className="row-action" type="button" onClick={() => startEdit(product)} aria-label={`Edit ${product.name}`} title="Edit product">✎</button>
+                            <button className="row-action row-action-danger" type="button" onClick={() => void deleteProduct(product)} aria-label={`Delete ${product.name}`} title="Delete product">⌫</button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="table-footer">
+              <span>Showing <strong>{products.length}</strong> of <strong>{totalProducts}</strong> products</span>
+              {nextPage && <button className="button button-secondary button-small" type="button" onClick={() => void loadMore()} disabled={loadingMore}>{loadingMore ? "Loading..." : "Load more products"} <span>↓</span></button>}
+            </div>
+          </section>
+
+          <footer className="page-footer"><span>STOREAPP <b>·</b> STOCK MANAGEMENT</span><span>Product data is updated from your inventory database.</span></footer>
+        </div>
+      </main>
+
+      <ProductFormModal
+        open={modalOpen}
+        product={editingProduct}
+        blocks={blocks}
+        subblocks={subblocks}
+        saving={saving}
+        onClose={() => { if (!saving) setModalOpen(false); }}
+        onSave={saveProduct}
+      />
+    </div>
+  );
+}
+
+export default App;

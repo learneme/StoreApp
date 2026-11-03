@@ -3,7 +3,7 @@
 from django.db import models, transaction
 from django.core.validators import MinValueValidator
 from django.core.exceptions import ValidationError
-
+from django.conf import settings
 
 class Block(models.Model):
     name = models.CharField(max_length=50, unique=True)
@@ -60,20 +60,20 @@ class Product(models.Model):
     def __str__(self):
         return f"{self.reference} - {self.name} (Stock: {self.quantity})"
 
-
-class Worker(models.Model):
-    name = models.CharField(max_length=100)
-    family_name = models.CharField(max_length=100)
-
-    role = models.CharField(max_length=100)
-
-    number = models.CharField(max_length=30, unique=True)
-
-    class Meta:
-        ordering = ["family_name", "name"]
-
-    def __str__(self):
-        return f"{self.name} {self.family_name} - {self.role}"
+# Use user
+#class Worker(models.Model):
+#    name = models.CharField(max_length=100)
+#    family_name = models.CharField(max_length=100)
+#
+#    role = models.CharField(max_length=100)
+#
+#    number = models.CharField(max_length=30, unique=True)
+#
+#    class Meta:
+#        ordering = ["family_name", "name"]
+#
+#    def __str__(self):
+#        return f"{self.name} {self.family_name} - {self.role}"
 
 
 class Stock_Update(models.Model):
@@ -103,8 +103,8 @@ class Stock_Update(models.Model):
         related_name="stock_updates"
     )
 
-    worker = models.ForeignKey(
-        Worker,
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
         related_name="stock_updates"
     )

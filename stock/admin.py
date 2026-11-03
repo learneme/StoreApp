@@ -1,6 +1,6 @@
 
 from django.contrib import admin
-from .models import Block, SubBlock, Product, Worker, Stock_Update
+from .models import Block, SubBlock, Product, Stock_Update
 
 
 # -------------------------
@@ -102,25 +102,25 @@ class ProductAdmin(admin.ModelAdmin):
 # WORKER ADMIN
 # -------------------------
 
-@admin.register(Worker)
-class WorkerAdmin(admin.ModelAdmin):
+#@admin.register(Worker)
+#class WorkerAdmin(admin.ModelAdmin):
 
-    list_display = (
-        'name',
-        'family_name',
-        'role',
-        'number',
-    )
-
-    search_fields = (
-        'name',
-        'family_name',
-        'number',
-    )
-
-    list_filter = ('role',)
-
-    ordering = ('family_name', 'name')
+#    list_display = (
+#        'name',
+#        'family_name',
+#        'role',
+#        'number',
+#    )
+#
+#    search_fields = (
+#        'name',
+#        'family_name',
+#        'number',
+#    )
+#
+#    list_filter = ('role',)
+#
+#    ordering = ('family_name', 'name')
 
 
 # -------------------------
@@ -135,27 +135,28 @@ class StockUpdateAdmin(admin.ModelAdmin):
         'action_type',
         'product',
         'quantity',
-        'worker',
+        "user",
     )
 
     search_fields = (
-        'product__name',
-        'product__reference',
-        'worker__name',
-        'worker__family_name',
+        "product__name",
+        "product__reference",
+        "user__username",
     )
 
     list_filter = (
-        'action_type',
-        'update_date',
-        'product__subblock__block',
-        'worker',
+        "action_type",
+        "update_date",
+        "product__subblock__block",
+        "user",
     )
 
     autocomplete_fields = (
         'product',
-        'worker',
     )
+
+    # The user is assigned automatically from the logged-in admin user.
+    exclude = ("user",)
 
     date_hierarchy = 'update_date'
 

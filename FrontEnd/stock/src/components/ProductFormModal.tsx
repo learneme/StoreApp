@@ -1,0 +1,232 @@
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import type { Block, Product, SubBlock } from "../types/stock";
+import { imageUrl } from "../lib/api";
+
+interface ProductFormModalProps {
+  open: boolean;
+  product: Product | null;
+  blocks: Block[];
+  subblocks: SubBlock[];
+  saving: boolean;
+  onClose: () => void;
+  onSave: (formData: FormData) => Promise<void>;
+}
+
+export default function ProductFormModal({
+  open,
+  product,
+  blocks,
+  subblocks,
+  saving,
+  onClose,
+  onSave,
+}: ProductFormModalProps) {
+  const [initialQuantity, setInitialQuantity] = useState("0");
+  const [name, setName] = useState("");
+  const [reference, setReference] = useState("");
+  const [blockId, setBlockId] = useState("");
+  const [subblockId, setSubblockId] = useState("");
+  const [coordinate, setCoordinate] = useState("0");
+  const [price, setPrice] = useState("0.00");
+  const [description, setDescription] = useState("");
+  const [note, setNote] = useState("");
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [formError, setFormError] = useState("");
+
+  const availableSubblocks = useMemo(
+    () => subblocks.filter((item) => String(item.block) === blockId),
+    [subblocks, blockId]
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    
+    const existingSubblock = product
+      ? subblocks.find((item) => item.id === product.subblock)
+      : undefined;
+    
+    setInitialQuantity("0");
+    setName(product?.name ?? "");
+    setReference(product?.reference ?? "");
+    setBlockId(existingSubblock ? String(existingSubblock.block) : "");
+    setSubblockId(product ? String(product.subblock) : "");
+    setCoordinate(String(product?.coordinate ?? 0));
+    setPrice(product?.price ?? "0.00");
+    setDescription(product?.description ?? "");
+    setNote(product?.note ?? "");
+    setImageFile(null);
+    setImagePreview(imageUrl(product?.image ?? null));
+    setFormError("");
+  }, [open, product, subblocks]);
+
+  useEffect(() => {
+    if (!imageFile) return;
+    const objectUrl = URL.createObjectURL(imageFile);
+    setImagePreview(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [imageFile]);
+
+  if (!open) return null;
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFormError("");
+
+    if (!subblockId) {
+      setFormError("Choose a block and a subblock for this product.");
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append("name", name.trim());
+    formData.append("reference", reference.trim());
+    formData.append("subblock", subblockId);
+    formData.append("coordinate", coordinate || "0");
+    if (!product) {
+      formData.append("initial_quantity", initialQuantity || "0");
+    }
+    formData.append("price", price || "0.00");
+    formData.append("description", description);
+    formData.append("note", note);
+    if (imageFile) formData.append("image", imageFile);
+
+    try {
+      await onSave(formData);
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : "Unable to save this product.");
+    }
+  }
+
+  return (
+    <div className="modal-backdrop" role="presentation" onMouseDown={(event) => {
+      if (event.target === event.currentTarget && !saving) onClose();
+    }}>
+      <section className="product-modal" role="dialog" aria-modal="true" aria-labelledby="product-modal-title">
+        <div className="modal-header">
+          <div>
+            <span className="eyebrow">PRODUCT CATALOGUE</span>
+            <h2 id="product-modal-title">{product ? "Edit product" : "Add a product"}</h2>
+            <p>Keep product details and storage location up to date.</p>
+          </div>
+          <button className="icon-button modal-close" type="button" onClick={onClose} disabled={saving} aria-label="Close">
+            ×
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="product-form">
+          <div className="form-layout">
+            <div className="form-main-column">
+              <div className="form-section">
+                <div className="form-section-heading">
+                  <span className="section-number">01</span>
+                  <div><h3>Product information</h3><p>Core details used to identify the item.</p></div>
+                </div>
+                <div className="form-grid">
+                  <label className="field field-wide">
+                    <span>Product name <b>*</b></span>
+                    <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. 24V power supply" required maxLength={200} />
+                  </label>
+                  <label className="field">
+                    <span>Reference / SKU <b>*</b></span>
+                    <input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="e.g. PSU-024" required maxLength={100} />
+                  </label>
+                  <label className="field">
+                    <span>Price</span>
+                    <div className="input-with-suffix">
+                      <input type="number" min="0" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} />
+                      <span> DZD</span>
+                    </div>
+                  </label>
+                  <label className="field">
+                    <span>Block <b>*</b></span>
+                    <select value={blockId} onChange={(e) => { setBlockId(e.target.value); setSubblockId(""); }} required>
+                      <option value="">Select a block</option>
+                      {blocks.map((block) => <option key={block.id} value={block.id}>{block.name}</option>)}
+                    </select>
+                  </label>
+                  <label className="field">
+                    <span>Subblock <b>*</b></span>
+                    <select value={subblockId} onChange={(e) => setSubblockId(e.target.value)} disabled={!blockId} required>
+                      <option value="">Select a subblock</option>
+                      {availableSubblocks.map((subblock) => <option key={subblock.id} value={subblock.id}>{subblock.name}</option>)}
+                    </select>
+                  </label>
+                  <label className="field">
+                    <span>Coordinate / shelf number</span>
+                    <input type="number" min="0" step="1" value={coordinate} onChange={(e) => setCoordinate(e.target.value)} />
+                  </label>
+                  {!product && (
+                  <label className="field">
+                    <span>Initial quantity</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={initialQuantity}
+                      onChange={(e) => setInitialQuantity(e.target.value)}
+                      placeholder="Enter initial stock"
+                    />
+                  </label>
+                   )}
+                </div>
+              </div>
+
+              <div className="form-section">
+                <div className="form-section-heading">
+                  <span className="section-number">02</span>
+                  <div><h3>Description & notes</h3><p>Add useful product details to make items easier to find.</p></div>
+                </div>
+                <label className="field">
+                  <span>Description</span>
+                  <textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Describe the product, specifications and usage..." />
+                </label>
+                <label className="field field-spaced">
+                  <span>Internal note</span>
+                  <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional internal notes..." />
+                </label>
+              </div>
+            </div>
+
+            <aside className="form-side-column">
+              <div className="image-upload-card">
+                <div className="form-section-heading compact-heading">
+                  <span className="section-number">03</span>
+                  <div><h3>Product image</h3><p>Upload a clear product photo.</p></div>
+                </div>
+                <label className="image-dropzone">
+                  {imagePreview ? (
+                    <img className="image-preview" src={imagePreview} alt="Product preview" />
+                  ) : (
+                    <span className="upload-placeholder"><span className="upload-symbol">↑</span><strong>Choose an image</strong><small>PNG, JPG or WEBP</small></span>
+                  )}
+                  <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={(e) => setImageFile(e.target.files?.[0] ?? null)} />
+                </label>
+                {imageFile && <p className="selected-file">{imageFile.name}</p>}
+                {product?.image && !imageFile && <p className="selected-file">Current image · choose another to replace it</p>}
+              </div>
+
+              <div className="stock-readonly-card">
+                <span className="stock-card-label">CURRENT STOCK</span>
+                <strong>{product ? product.quantity : 0}</strong>
+                <p>Stock quantity is changed through stock movements, not by editing product details.</p>
+              </div>
+            </aside>
+          </div>
+
+          {formError && <div className="form-error" role="alert">{formError}</div>}
+
+          <div className="modal-footer">
+            <span className="required-hint"><b>*</b> Required fields</span>
+            <div className="footer-actions">
+              <button className="button button-secondary" type="button" onClick={onClose} disabled={saving}>Cancel</button>
+              <button className="button button-primary" type="submit" disabled={saving}>
+                {saving ? "Saving..." : product ? "Save changes" : "Create product"}
+              </button>
+            </div>
+          </div>
+        </form>
+      </section>
+    </div>
+  );
+}

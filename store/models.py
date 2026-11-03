@@ -1,7 +1,7 @@
 
 from django.db import models
 from stock import models as StockModel
-
+from django.conf import settings
 
 class Client(models.Model):
     name = models.CharField(max_length=300)
@@ -24,8 +24,8 @@ class Sell(models.Model):
         related_name="sold_at"
     )
 
-    worker = models.ForeignKey(
-        StockModel.Worker,
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
         related_name="sells"
     )
@@ -39,5 +39,5 @@ class Sell(models.Model):
     def __str__(self):
         return (
             f"{self.product} x {self.quantity} "
-            f"sold to {self.client} by {self.worker}"
+            f"sold to {self.client} by {self.user}"
         )

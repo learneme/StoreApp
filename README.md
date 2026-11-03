@@ -8,10 +8,16 @@ Small app that will help to manage learn me store
 - Setting urls for the project and the apps
 - Creating templates and static folder (for styles and static files)
 - Install the app using settings.py
-# TODO
+- Added Vite for front end
+- Configured vite build
+- Configured Django api in settings
 - Create the models for database (finished for fomation stock and store just need feedback)
-- Working on the UI
-- Fixing the routes (urls.py)
+- Configured the jwt in settings
+- Finished the UI for Stock (front end with vite)
+# TODO
+- Targeting the store UI
+- Targeting the homepage
+- Fixing the routes (urls.py) # add the api
 - Add login/register mechanism
 - Build the API
 - maybe add tasks section to keep check on tasks and timeline for them

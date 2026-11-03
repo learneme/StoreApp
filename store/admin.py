@@ -26,20 +26,20 @@ class SellAdmin(admin.ModelAdmin):
         'product',
         'quantity',
         'sold_date',
-        'worker',
+        'user',
         'client',
     )
 
     search_fields = (
         'sold_date',
         'product__name',
-        'worker__name',
+        'user__name',
         'client__name',
         'client__family_name',
     )
 
     list_filter = (
-        'worker',
+        'user',
         'client',
         'product',
         'sold_date',
@@ -49,6 +49,6 @@ class SellAdmin(admin.ModelAdmin):
 
     raw_id_fields = (
         'product',
-        'worker',
+        'user',
         'client',
     )
