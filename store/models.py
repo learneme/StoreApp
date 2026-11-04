@@ -27,7 +27,9 @@ class Sell(models.Model):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
-        related_name="sells"
+        related_name="sells",
+        null=True,
+        blank=True
     )
 
     client = models.ForeignKey(

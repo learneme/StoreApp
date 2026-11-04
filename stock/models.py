@@ -106,7 +106,9 @@ class Stock_Update(models.Model):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
-        related_name="stock_updates"
+        related_name="stock_updates",
+        null=True,
+        blank=True
     )
 
     class Meta:

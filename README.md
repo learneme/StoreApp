@@ -155,3 +155,35 @@ Enrolls ||--|{ Seasons:"Mapped to student"
 
 Enrolls ||--|{ Students:"Study at"
 ```
+
+i am working in store that sell electronic component i am building web project to  help organize the work 
+
+i used django and vite
+
+
+ the project divided into apps 
+for each django app i also created vite app for it ui
+i finished stock app that can be used to add product to the stock and manage items and display and search for them now 
+
+
+i want to make second app thatcalled management i set basic configuration i need to make the models the admin then the views and the api
+
+this app should be accessible only by worker super user can create tasks and reminer users staff can create onlw the reminders or set task as done
+
+fore the model i am thinking of 2 tables 
+
+task have name start date end date timeline user assigned to or group for everyone to work on task
+
+description ofc for the task
+
+reminder table user can also create reminder or to-do so he can check what he didbnt finish or set so he organize himself reminder have name description and created date end time limit
+
+reminder are private users staff cant see each others reminder
+
+
+start by creating model and admin.py and serializers and views
+
+
+ofc in gui it show only undone tasks or inchecked reminder and they can be filtred by group
+
+also user can see only task assigned to him or the group cant see tasks assigned to others

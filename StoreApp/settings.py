@@ -31,6 +31,7 @@ INSTALLED_APPS = [
     'formations',
     'courses',
     'articles',
+    'management',
     'rest_framework',
 ]
 

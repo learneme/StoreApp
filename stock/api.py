@@ -37,7 +37,7 @@ class SubBlockViewSet(viewsets.ModelViewSet):
     serializer_class = SubBlockSerializer
 
     permission_classes = [IsAuthenticated]
-
+    pagination_class = None
 
 # -------------------------
 # PRODUCT VIEWSET
