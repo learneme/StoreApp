@@ -1,0 +1,425 @@
+from django.contrib.auth import get_user_model
+from django.db import transaction
+from django.db.models import Q
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+
+from rest_framework import filters, mixins, status, viewsets
+from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
+from rest_framework.permissions import AllowAny, BasePermission, IsAuthenticated, SAFE_METHODS
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from .models import (
+    Attendance,
+    Category,
+    ClassSession,
+    Enrollment,
+    EnrollmentStatusHistory,
+    Formation,
+    Payment,
+    Program,
+    Season,
+    StudentProfile,
+    Tag,
+    WishlistEntry,
+)
+from .serializers import (
+    AttendanceSerializer,
+    CategorySerializer,
+    ClassSessionSerializer,
+    EnrollmentSerializer,
+    EnrollmentStatusChangeSerializer,
+    EnrollmentStatusHistorySerializer,
+    FormationSerializer,
+    PaymentSerializer,
+    ProgramSerializer,
+    SeasonSerializer,
+    StudentCreateSerializer,
+    StudentProfileSerializer,
+    StudentProfileUpdateSerializer,
+    StudentRegistrationSerializer,
+    TagSerializer,
+    WishlistEntrySerializer,
+)
+
+User = get_user_model()
+
+
+class IsWorker(BasePermission):
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(user and user.is_authenticated and (user.is_staff or user.is_superuser))
+
+
+class IsWorkerOrReadOnly(BasePermission):
+    def has_permission(self, request, view):
+        if request.method in SAFE_METHODS:
+            return True
+        user = request.user
+        return bool(user and user.is_authenticated and (user.is_staff or user.is_superuser))
+
+
+class IsStudentAccount(BasePermission):
+    def has_permission(self, request, view):
+        return bool(
+            request.user and request.user.is_authenticated
+            and not request.user.is_staff
+            and not request.user.is_superuser
+            and hasattr(request.user, "student_profile")
+        )
+
+
+class CategoryViewSet(viewsets.ModelViewSet):
+    queryset = Category.objects.all()
+    serializer_class = CategorySerializer
+    permission_classes = [IsWorkerOrReadOnly]
+    lookup_field = "slug"
+    search_fields = ["name", "description"]
+    filter_backends = [filters.SearchFilter, filters.OrderingFilter]
+
+
+class TagViewSet(viewsets.ModelViewSet):
+    queryset = Tag.objects.all()
+    serializer_class = TagSerializer
+    permission_classes = [IsWorkerOrReadOnly]
+    lookup_field = "slug"
+    search_fields = ["name"]
+    filter_backends = [filters.SearchFilter, filters.OrderingFilter]
+
+
+class FormationViewSet(viewsets.ModelViewSet):
+    serializer_class = FormationSerializer
+    lookup_field = "slug"
+    permission_classes = [IsWorkerOrReadOnly]
+    filter_backends = [filters.SearchFilter, filters.OrderingFilter]
+    search_fields = ["title", "short_description", "description", "categories__name", "tags__name"]
+    ordering_fields = ["title", "price", "duration_hours", "created_at"]
+    ordering = ["title"]
+
+    def get_queryset(self):
+        queryset = Formation.objects.prefetch_related("categories", "tags", "programs")
+        user = self.request.user
+        if not (user.is_authenticated and (user.is_staff or user.is_superuser)):
+            queryset = queryset.filter(is_published=True)
+
+        category = self.request.query_params.get("category")
+        tag = self.request.query_params.get("tag")
+        level = self.request.query_params.get("level")
+        program = self.request.query_params.get("program")
+
+        if category:
+            if category.isdigit():
+                queryset = queryset.filter(Q(categories__id=int(category)) | Q(categories__slug=category))
+            else:
+                queryset = queryset.filter(categories__slug=category)
+        if tag:
+            if tag.isdigit():
+                queryset = queryset.filter(Q(tags__id=int(tag)) | Q(tags__slug=tag))
+            else:
+                queryset = queryset.filter(tags__slug=tag)
+        if level:
+            queryset = queryset.filter(level=level)
+        if program:
+            queryset = queryset.filter(programs__id=program)
+        return queryset.distinct()
+
+
+class ProgramViewSet(viewsets.ModelViewSet):
+    serializer_class = ProgramSerializer
+    lookup_field = "slug"
+    permission_classes = [IsWorkerOrReadOnly]
+    filter_backends = [filters.SearchFilter, filters.OrderingFilter]
+    search_fields = ["title", "description", "formations__title"]
+    ordering_fields = ["title", "price", "created_at"]
+    ordering = ["title"]
+
+    def get_queryset(self):
+        queryset = Program.objects.prefetch_related("formation_links__formation")
+        user = self.request.user
+        if not (user.is_authenticated and (user.is_staff or user.is_superuser)):
+            queryset = queryset.filter(is_published=True)
+        return queryset.distinct()
+
+
+class StudentRegistrationView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = StudentRegistrationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        profile = serializer.save()
+        return Response(StudentProfileSerializer(profile).data, status=status.HTTP_201_CREATED)
+
+
+class StudentMeView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        profile = get_object_or_404(StudentProfile.objects.select_related("user"), user=request.user)
+        return Response(StudentProfileSerializer(profile).data)
+
+
+class StudentViewSet(
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.CreateModelMixin,
+    mixins.UpdateModelMixin,
+    viewsets.GenericViewSet,
+):
+    permission_classes = [IsWorker]
+    queryset = StudentProfile.objects.select_related("user").all()
+
+    def get_serializer_class(self):
+        if self.action == "create":
+            return StudentCreateSerializer
+        if self.action in ("update", "partial_update"):
+            return StudentProfileUpdateSerializer
+        return StudentProfileSerializer
+
+
+class WishlistViewSet(
+    mixins.ListModelMixin,
+    mixins.CreateModelMixin,
+    mixins.DestroyModelMixin,
+    viewsets.GenericViewSet,
+):
+    serializer_class = WishlistEntrySerializer
+    permission_classes = [IsStudentAccount]
+
+    def get_queryset(self):
+        return WishlistEntry.objects.filter(
+            student=self.request.user.student_profile
+        ).select_related("formation")
+
+    def perform_create(self, serializer):
+        serializer.save(student=self.request.user.student_profile)
+
+
+class SeasonViewSet(viewsets.ModelViewSet):
+    serializer_class = SeasonSerializer
+    permission_classes = [IsWorkerOrReadOnly]
+    filter_backends = [filters.SearchFilter, filters.OrderingFilter]
+    search_fields = ["name", "formation__title", "program__title"]
+    ordering_fields = ["starts_on", "ends_on", "capacity", "created_at"]
+    ordering = ["starts_on"]
+
+    def get_queryset(self):
+        queryset = Season.objects.select_related("formation", "program", "created_by", "started_by")
+        user = self.request.user
+        if not (user.is_authenticated and (user.is_staff or user.is_superuser)):
+            queryset = queryset.filter(status=Season.Status.OPEN)
+        status_filter = self.request.query_params.get("status")
+        if status_filter:
+            queryset = queryset.filter(status=status_filter.upper())
+        formation_id = self.request.query_params.get("formation")
+        program_id = self.request.query_params.get("program")
+        if formation_id:
+            queryset = queryset.filter(formation_id=formation_id)
+        if program_id:
+            queryset = queryset.filter(program_id=program_id)
+        return queryset
+
+    def perform_create(self, serializer):
+        serializer.save(created_by=self.request.user)
+
+    @action(detail=True, methods=["post"], permission_classes=[IsWorker])
+    def start(self, request, pk=None):
+        force = str(request.data.get("force", "false")).lower() in ("1", "true", "yes")
+        with transaction.atomic():
+            season = Season.objects.select_for_update().get(pk=self.get_object().pk)
+            if season.status != Season.Status.OPEN:
+                raise ValidationError("Only an open season can be started.")
+            confirmed = season.confirmed_count
+            if confirmed == 0:
+                raise ValidationError("At least one confirmed student is required to start a season.")
+            if confirmed < season.capacity and not force:
+                raise ValidationError({
+                    "detail": "The season has not reached capacity. Send force=true to start it anyway.",
+                    "confirmed_students": confirmed,
+                    "capacity": season.capacity,
+                    "remaining_places": season.capacity - confirmed,
+                })
+            season.status = Season.Status.STARTED
+            season.force_started = confirmed < season.capacity
+            season.started_at = timezone.now()
+            season.started_by = request.user
+            season.save(update_fields=["status", "force_started", "started_at", "started_by", "updated_at"])
+
+            # Starting the season moves all paid/confirmed students into the class.
+            confirmed_enrollments = list(
+                season.enrollments.filter(status=Enrollment.Status.CONFIRMED)
+            )
+            for enrollment in confirmed_enrollments:
+                enrollment.status = Enrollment.Status.IN_PROGRESS
+                enrollment.save(update_fields=["status", "updated_at"])
+                EnrollmentStatusHistory.objects.create(
+                    enrollment=enrollment,
+                    old_status=Enrollment.Status.CONFIRMED,
+                    new_status=Enrollment.Status.IN_PROGRESS,
+                    note="Season started.",
+                    changed_by=request.user,
+                )
+        return Response(self.get_serializer(season).data)
+
+    @action(detail=True, methods=["get"], permission_classes=[IsWorker])
+    def roster(self, request, pk=None):
+        season = self.get_object()
+        enrollments = season.enrollments.select_related("student__user").all()
+        serializer = EnrollmentSerializer(enrollments, many=True, context=self.get_serializer_context())
+        return Response(serializer.data)
+
+
+class EnrollmentViewSet(
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.CreateModelMixin,
+    viewsets.GenericViewSet,
+):
+    serializer_class = EnrollmentSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        queryset = Enrollment.objects.select_related("student__user", "season", "season__formation", "season__program").prefetch_related("payments")
+        if self.request.user.is_staff or self.request.user.is_superuser:
+            return queryset
+        profile = get_object_or_404(StudentProfile, user=self.request.user)
+        return queryset.filter(student=profile)
+
+    def perform_create(self, serializer):
+        if self.request.user.is_staff or self.request.user.is_superuser:
+            student = serializer.validated_data.get("student")
+            if student is None:
+                raise ValidationError({"student_id": "A student must be selected by staff."})
+        else:
+            student = get_object_or_404(StudentProfile, user=self.request.user)
+        season = serializer.validated_data["season"]
+        with transaction.atomic():
+            enrollment = serializer.save(student=student, price_at_enrollment=season.effective_price)
+            EnrollmentStatusHistory.objects.create(
+                enrollment=enrollment,
+                old_status="",
+                new_status=Enrollment.Status.APPLIED,
+                note="Application created.",
+                changed_by=self.request.user,
+            )
+
+    @action(detail=True, methods=["post"], url_path="change-status", permission_classes=[IsWorker])
+    def change_status(self, request, pk=None):
+        enrollment = self.get_object()
+        data = EnrollmentStatusChangeSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        new_status = data.validated_data["status"]
+        note = data.validated_data.get("note", "")
+        old_status = enrollment.status
+        if new_status == old_status:
+            return Response(self.get_serializer(enrollment).data)
+
+        transitions = {
+            Enrollment.Status.APPLIED: {Enrollment.Status.CONTACTED, Enrollment.Status.SELECTED, Enrollment.Status.REJECTED, Enrollment.Status.WITHDRAWN},
+            Enrollment.Status.CONTACTED: {Enrollment.Status.SELECTED, Enrollment.Status.REJECTED, Enrollment.Status.WITHDRAWN},
+            Enrollment.Status.SELECTED: {Enrollment.Status.PAYMENT_PENDING, Enrollment.Status.REJECTED, Enrollment.Status.WITHDRAWN},
+            Enrollment.Status.PAYMENT_PENDING: {Enrollment.Status.CONFIRMED, Enrollment.Status.REJECTED, Enrollment.Status.WITHDRAWN},
+            Enrollment.Status.CONFIRMED: {Enrollment.Status.IN_PROGRESS, Enrollment.Status.LEFT, Enrollment.Status.COMPLETED},
+            Enrollment.Status.IN_PROGRESS: {Enrollment.Status.LEFT, Enrollment.Status.COMPLETED},
+            Enrollment.Status.LEFT: {Enrollment.Status.IN_PROGRESS},
+        }
+        if new_status not in transitions.get(old_status, set()):
+            raise ValidationError(f"Cannot change status from {old_status} to {new_status}.")
+        if new_status == Enrollment.Status.CONFIRMED and not enrollment.is_fully_paid:
+            raise ValidationError("The enrollment cannot be confirmed until the full price has been paid.")
+        with transaction.atomic():
+            enrollment.status = new_status
+            enrollment.save(update_fields=["status", "updated_at"])
+            EnrollmentStatusHistory.objects.create(
+                enrollment=enrollment, old_status=old_status, new_status=new_status,
+                note=note, changed_by=request.user,
+            )
+        return Response(self.get_serializer(enrollment).data)
+
+    @action(detail=True, methods=["get"], permission_classes=[IsWorker])
+    def history(self, request, pk=None):
+        enrollment = self.get_object()
+        records = enrollment.status_history.select_related("changed_by")
+        return Response(EnrollmentStatusHistorySerializer(records, many=True).data)
+
+
+class PaymentViewSet(
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.CreateModelMixin,
+    viewsets.GenericViewSet,
+):
+    serializer_class = PaymentSerializer
+    queryset = Payment.objects.select_related("enrollment__student__user", "enrollment__season", "received_by")
+
+    def get_permissions(self):
+        if self.action in ("create", "update", "partial_update", "destroy"):
+            return [IsWorker()]
+        return [IsAuthenticated()]
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if not (self.request.user.is_staff or self.request.user.is_superuser):
+            profile = get_object_or_404(StudentProfile, user=self.request.user)
+            queryset = queryset.filter(enrollment__student=profile)
+        return queryset
+
+    def perform_create(self, serializer):
+        enrollment = serializer.validated_data["enrollment"]
+        if enrollment.status not in (Enrollment.Status.SELECTED, Enrollment.Status.PAYMENT_PENDING, Enrollment.Status.CONFIRMED):
+            raise ValidationError("Payments can only be recorded for selected students awaiting payment or confirmed students.")
+        with transaction.atomic():
+            payment = serializer.save(received_by=self.request.user)
+            enrollment.refresh_from_db()
+            old_status = enrollment.status
+            if enrollment.is_fully_paid and enrollment.status != Enrollment.Status.CONFIRMED:
+                enrollment.status = Enrollment.Status.CONFIRMED
+                enrollment.save(update_fields=["status", "updated_at"])
+                EnrollmentStatusHistory.objects.create(
+                    enrollment=enrollment, old_status=old_status,
+                    new_status=Enrollment.Status.CONFIRMED,
+                    note="Full payment received.", changed_by=self.request.user,
+                )
+
+
+class ClassSessionViewSet(viewsets.ModelViewSet):
+    serializer_class = ClassSessionSerializer
+    queryset = ClassSession.objects.select_related("season").all()
+    permission_classes = [IsWorker]
+    filter_backends = [filters.OrderingFilter]
+    ordering_fields = ["date", "session_number"]
+    ordering = ["date", "session_number"]
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        season_id = self.request.query_params.get("season")
+        if season_id:
+            queryset = queryset.filter(season_id=season_id)
+        return queryset
+
+
+class AttendanceViewSet(viewsets.ModelViewSet):
+    serializer_class = AttendanceSerializer
+    permission_classes = [IsWorker]
+    queryset = Attendance.objects.select_related("session", "enrollment__student__user")
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        session_id = self.request.query_params.get("session")
+        enrollment_id = self.request.query_params.get("enrollment")
+        season_id = self.request.query_params.get("season")
+        if session_id:
+            queryset = queryset.filter(session_id=session_id)
+        if enrollment_id:
+            queryset = queryset.filter(enrollment_id=enrollment_id)
+        if season_id:
+            queryset = queryset.filter(session__season_id=season_id)
+        return queryset
+
+    def perform_create(self, serializer):
+        serializer.save(marked_by=self.request.user)
+
+    def perform_update(self, serializer):
+        serializer.save(marked_by=self.request.user)

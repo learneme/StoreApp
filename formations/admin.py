@@ -1,3 +1,235 @@
 from django.contrib import admin
 
-# Register your models here.
+from .models import (
+    Attendance,
+    Category,
+    ClassSession,
+    Enrollment,
+    EnrollmentStatusHistory,
+    Formation,
+    Payment,
+    Program,
+    ProgramFormation,
+    Season,
+    StudentProfile,
+    Tag,
+    WishlistEntry,
+)
+
+
+@admin.register(Category)
+class CategoryAdmin(admin.ModelAdmin):
+    list_display = ("name", "slug")
+    search_fields = ("name", "description")
+    prepopulated_fields = {"slug": ("name",)}
+    ordering = ("name",)
+
+
+@admin.register(Tag)
+class TagAdmin(admin.ModelAdmin):
+    list_display = ("name", "slug")
+    search_fields = ("name",)
+    prepopulated_fields = {"slug": ("name",)}
+    ordering = ("name",)
+
+
+class ProgramFormationInline(admin.TabularInline):
+    model = ProgramFormation
+    extra = 1
+    autocomplete_fields = ("formation",)
+    ordering = ("position",)
+
+
+@admin.register(Program)
+class ProgramAdmin(admin.ModelAdmin):
+    list_display = ("title", "price", "is_published", "updated_at")
+    list_filter = ("is_published",)
+    search_fields = ("title", "description")
+    prepopulated_fields = {"slug": ("title",)}
+    inlines = (ProgramFormationInline,)
+    readonly_fields = ("created_at", "updated_at")
+
+
+@admin.register(Formation)
+class FormationAdmin(admin.ModelAdmin):
+    list_display = ("title", "level", "duration_hours", "duration_weeks", "price", "is_published")
+    list_filter = ("level", "is_published", "categories", "tags")
+    search_fields = ("title", "short_description", "description")
+    prepopulated_fields = {"slug": ("title",)}
+    filter_horizontal = ("categories", "tags")
+    readonly_fields = ("created_at", "updated_at")
+
+
+@admin.register(StudentProfile)
+class StudentProfileAdmin(admin.ModelAdmin):
+    list_display = ("full_name", "username", "email", "phone_number", "created_at")
+    search_fields = ("user__username", "user__first_name", "user__last_name", "user__email", "phone_number")
+    readonly_fields = ("created_at", "updated_at")
+
+    @admin.display(description="Student")
+    def full_name(self, obj):
+        return obj.user.get_full_name() or obj.user.username
+
+    @admin.display(description="Username")
+    def username(self, obj):
+        return obj.user.username
+
+    @admin.display(description="Email")
+    def email(self, obj):
+        return obj.user.email
+
+
+class EnrollmentInline(admin.TabularInline):
+    model = Enrollment
+    extra = 0
+    autocomplete_fields = ("student",)
+    fields = ("student", "status", "price_at_enrollment", "applied_at")
+    readonly_fields = ("student", "status", "price_at_enrollment", "applied_at")
+    show_change_link = True
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(Season)
+class SeasonAdmin(admin.ModelAdmin):
+    list_display = (
+        "name", "target", "starts_on", "ends_on", "capacity", "confirmed_count",
+        "status", "force_started",
+    )
+    list_filter = ("status", "starts_on", "formation", "program")
+    search_fields = ("name", "formation__title", "program__title")
+    autocomplete_fields = ("formation", "program")
+    readonly_fields = ("force_started", "started_at", "started_by", "created_by", "created_at", "updated_at")
+    inlines = (EnrollmentInline,)
+    date_hierarchy = "starts_on"
+
+    @admin.display(description="Formation / Program")
+    def target(self, obj):
+        return obj.target_title
+
+    @admin.display(description="Confirmed")
+    def confirmed_count(self, obj):
+        return obj.confirmed_count
+
+    def save_model(self, request, obj, form, change):
+        if not change:
+            obj.created_by = request.user
+        super().save_model(request, obj, form, change)
+
+
+class PaymentInline(admin.TabularInline):
+    model = Payment
+    extra = 0
+    can_delete = False
+    readonly_fields = ("amount", "method", "reference", "note", "received_at", "received_by")
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
+class EnrollmentStatusHistoryInline(admin.TabularInline):
+    model = EnrollmentStatusHistory
+    extra = 0
+    can_delete = False
+    readonly_fields = ("old_status", "new_status", "note", "changed_by", "changed_at")
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(Enrollment)
+class EnrollmentAdmin(admin.ModelAdmin):
+    list_display = ("student_name", "season", "status", "price_at_enrollment", "paid_total", "applied_at")
+    list_filter = ("status", "season", "applied_at")
+    search_fields = ("student__user__username", "student__user__first_name", "student__user__last_name", "student__user__email", "season__name")
+    autocomplete_fields = ("student", "season")
+    readonly_fields = (
+        "student", "season", "status", "price_at_enrollment", "applied_at",
+        "updated_at", "paid_total", "balance_due",
+    )
+    inlines = (PaymentInline, EnrollmentStatusHistoryInline)
+
+    def has_add_permission(self, request):
+        # Enrollments are created through the API so capacity and history checks run.
+        return False
+
+    @admin.display(description="Student")
+    def student_name(self, obj):
+        return obj.student.user.get_full_name() or obj.student.user.username
+
+    @admin.display(description="Paid")
+    def paid_total(self, obj):
+        return obj.amount_paid
+
+    @admin.display(description="Balance")
+    def balance_due(self, obj):
+        return obj.balance_due
+
+
+@admin.register(Payment)
+class PaymentAdmin(admin.ModelAdmin):
+    list_display = ("enrollment", "amount", "method", "received_at", "received_by")
+    list_filter = ("method", "received_at")
+    search_fields = ("enrollment__student__user__username", "enrollment__student__user__email", "reference")
+    autocomplete_fields = ("enrollment", "received_by")
+    readonly_fields = ("amount", "method", "reference", "note", "received_at", "received_by")
+
+    def has_add_permission(self, request):
+        # Payments are recorded through the API so totals and status history stay synchronized.
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        if obj is not None:
+            return False
+        return super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(ClassSession)
+class ClassSessionAdmin(admin.ModelAdmin):
+    list_display = ("season", "session_number", "date", "starts_at", "ends_at", "topic")
+    list_filter = ("season", "date")
+    search_fields = ("season__name", "topic", "notes")
+    autocomplete_fields = ("season",)
+
+
+@admin.register(Attendance)
+class AttendanceAdmin(admin.ModelAdmin):
+    list_display = ("student_name", "session", "status", "marked_at", "marked_by")
+    list_filter = ("status", "session__season", "session__date")
+    search_fields = ("enrollment__student__user__username", "enrollment__student__user__first_name", "enrollment__student__user__last_name")
+    autocomplete_fields = ("session", "enrollment", "marked_by")
+    readonly_fields = ("marked_at",)
+
+    @admin.display(description="Student")
+    def student_name(self, obj):
+        user = obj.enrollment.student.user
+        return user.get_full_name() or user.username
+
+
+@admin.register(WishlistEntry)
+class WishlistEntryAdmin(admin.ModelAdmin):
+    list_display = ("student", "formation", "created_at")
+    search_fields = ("student__user__username", "student__user__email", "formation__title")
+    list_filter = ("created_at",)
+    autocomplete_fields = ("student", "formation")
+
+
+@admin.register(EnrollmentStatusHistory)
+class EnrollmentStatusHistoryAdmin(admin.ModelAdmin):
+    list_display = ("enrollment", "old_status", "new_status", "changed_by", "changed_at")
+    list_filter = ("old_status", "new_status", "changed_at")
+    search_fields = ("enrollment__student__user__username", "note")
+    readonly_fields = ("enrollment", "old_status", "new_status", "note", "changed_by", "changed_at")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

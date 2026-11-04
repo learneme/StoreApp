@@ -187,3 +187,48 @@ start by creating model and admin.py and serializers and views
 ofc in gui it show only undone tasks or inchecked reminder and they can be filtred by group
 
 also user can see only task assigned to him or the group cant see tasks assigned to others
+
+
+
+The store also represent small school that teach formation
+
+i created django app to for the formations 
+
+i want it to cover the following functionality
+
+first nrml user can check our fomation lists filter or search them by category or tag or level
+
+each formation have title ofc descipton and image and it also good to include video we represent it
+
+also each formation have hours (how much hourse) it take to finish it for example 25 hours divided by 7 week or something
+
+formation also can be grouped into program like electronic 1 2 3 ...
+
+formation have price and program also have price
+
+when clicking formation we can see it page the page that descib it with images and stuffs
+
+peoples can make account as studend and when they do they can add formations to want to learn or something like that and also they can apply to formation student must include phone number and email and ofc their password
+
+
+when applying for formation they need to be validated by worker this done by step they call to make sure they are really interested in this state they become selected for formation and before season start he call again asking for payment and then validate them
+
+if they pay they become validated if not they get rejected or some other state
+
+worker can see all formation and edite them
+
+worker can edit student state and create student for example if they call or send email asking to be added for formation
+
+worker can create season which has start and end date , season also have fixed number of student set and worker can start it when all number of student are set or force start it even number isnt complated in this case it should show that number is not complated
+
+worker can also see all seasons
+
+worker can manage attandance for student each time they have class till season end
+
+worker can see the student atandacne
+
+worker can also change state of student when they finish the payment or set them as left if they left or some other state if they left without finishing like if they quit if the finish end pay he can set this
+
+feel free to improve my idea and add to it so far i think this all what i got
+
+worker ofc can also see all student and he can see season and formations they took

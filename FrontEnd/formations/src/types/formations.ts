@@ -1,0 +1,181 @@
+export type UserRole = "guest" | "student" | "worker";
+
+export interface Category {
+  id: number;
+  name: string;
+  slug: string;
+  description?: string;
+}
+
+export interface Tag {
+  id: number;
+  name: string;
+  slug: string;
+}
+
+export interface ProgramSummary {
+  id: number;
+  title: string;
+  slug: string;
+}
+
+export interface Formation {
+  id: number;
+  title: string;
+  slug: string;
+  short_description: string;
+  description: string;
+  image: string | null;
+  video_url: string;
+  categories: Category[];
+  tags: Tag[];
+  programs: ProgramSummary[];
+  level: "BEGINNER" | "INTERMEDIATE" | "ADVANCED" | "ALL_LEVELS";
+  duration_hours: number;
+  duration_weeks: number | null;
+  price: string;
+  is_published: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Program {
+  id: number;
+  title: string;
+  slug: string;
+  description: string;
+  image: string | null;
+  price: string;
+  is_published: boolean;
+  formations: Array<{
+    id: number;
+    title: string;
+    slug: string;
+    duration_hours: number;
+    position: number;
+  }>;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Season {
+  id: number;
+  name: string;
+  formation: number | null;
+  program: number | null;
+  target_title: string;
+  starts_on: string;
+  ends_on: string;
+  capacity: number;
+  price_override: string | null;
+  effective_price: string;
+  status: "DRAFT" | "OPEN" | "STARTED" | "COMPLETED" | "CANCELLED";
+  confirmed_count: number;
+  remaining_places: number;
+  is_under_capacity: boolean;
+  force_started: boolean;
+  started_at: string | null;
+  started_by_name: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface StudentProfile {
+  id: number;
+  username: string;
+  email: string;
+  first_name: string;
+  last_name: string;
+  full_name: string;
+  phone_number: string;
+  created_at: string;
+}
+
+export interface WishlistEntry {
+  id: number;
+  formation: number;
+  formation_title: string;
+  formation_slug: string;
+  created_at: string;
+}
+
+export type EnrollmentStatus =
+  | "APPLIED"
+  | "CONTACTED"
+  | "SELECTED"
+  | "PAYMENT_PENDING"
+  | "CONFIRMED"
+  | "IN_PROGRESS"
+  | "COMPLETED"
+  | "REJECTED"
+  | "WITHDRAWN"
+  | "LEFT";
+
+export interface Enrollment {
+  id: number;
+  student_id?: number;
+  student_name: string;
+  season: number;
+  season_name: string;
+  target_title: string;
+  status: EnrollmentStatus;
+  price_at_enrollment: string;
+  amount_paid: string;
+  balance_due: string;
+  is_fully_paid: boolean;
+  applied_at: string;
+  updated_at: string;
+  internal_notes?: string;
+}
+
+export interface Payment {
+  id: number;
+  enrollment_id?: number;
+  enrollment_summary: {
+    id: number;
+    student: string;
+    season: string;
+  };
+  amount: string;
+  method: "CASH" | "BANK_TRANSFER" | "CARD" | "OTHER";
+  reference: string;
+  note: string;
+  received_at: string;
+  received_by_name: string;
+}
+
+export interface ClassSession {
+  id: number;
+  season: number;
+  season_name: string;
+  session_number: number;
+  date: string;
+  starts_at: string | null;
+  ends_at: string | null;
+  topic: string;
+  notes: string;
+  created_at: string;
+}
+
+export interface Attendance {
+  id: number;
+  session: number;
+  session_number: number;
+  enrollment: number;
+  student_name: string;
+  status: "PRESENT" | "ABSENT" | "LATE" | "EXCUSED";
+  note: string;
+  marked_at: string;
+}
+
+export interface ApiPage<T> {
+  items: T[];
+  count: number;
+  next: string | null;
+  previous: string | null;
+}
+
+export interface ApiUser {
+  role: UserRole;
+  profile: StudentProfile | null;
+}

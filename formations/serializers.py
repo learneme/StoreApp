@@ -1,0 +1,379 @@
+from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
+from django.db import transaction
+from rest_framework import serializers
+
+from .models import (
+    Attendance,
+    Category,
+    ClassSession,
+    Enrollment,
+    EnrollmentStatusHistory,
+    Formation,
+    Payment,
+    Program,
+    ProgramFormation,
+    Season,
+    StudentProfile,
+    Tag,
+    WishlistEntry,
+)
+
+User = get_user_model()
+
+
+class CategorySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Category
+        fields = ["id", "name", "slug", "description"]
+
+
+class TagSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Tag
+        fields = ["id", "name", "slug"]
+
+
+class FormationSerializer(serializers.ModelSerializer):
+    categories = CategorySerializer(many=True, read_only=True)
+    category_ids = serializers.PrimaryKeyRelatedField(
+        source="_categories", many=True, queryset=Category.objects.all(), write_only=True, required=False
+    )
+    tags = TagSerializer(many=True, read_only=True)
+    tag_ids = serializers.PrimaryKeyRelatedField(
+        source="_tags", many=True, queryset=Tag.objects.all(), write_only=True, required=False
+    )
+    programs = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Formation
+        fields = [
+            "id", "title", "slug", "short_description", "description", "image", "video_url",
+            "categories", "category_ids", "tags", "tag_ids", "programs", "level",
+            "duration_hours", "duration_weeks", "price", "is_published", "created_at", "updated_at",
+        ]
+        read_only_fields = ["id", "created_at", "updated_at", "programs"]
+
+    def get_programs(self, obj):
+        return [{"id": p.id, "title": p.title, "slug": p.slug} for p in obj.programs.all()]
+
+    def create(self, validated_data):
+        categories = validated_data.pop("_categories", [])
+        tags = validated_data.pop("_tags", [])
+        with transaction.atomic():
+            formation = Formation.objects.create(**validated_data)
+            formation.categories.set(categories)
+            formation.tags.set(tags)
+        return formation
+
+    def update(self, instance, validated_data):
+        categories = validated_data.pop("_categories", None)
+        tags = validated_data.pop("_tags", None)
+        with transaction.atomic():
+            for attr, value in validated_data.items():
+                setattr(instance, attr, value)
+            instance.save()
+            if categories is not None:
+                instance.categories.set(categories)
+            if tags is not None:
+                instance.tags.set(tags)
+        return instance
+
+
+class ProgramFormationSummarySerializer(serializers.ModelSerializer):
+    id = serializers.IntegerField(source="formation.id", read_only=True)
+    title = serializers.CharField(source="formation.title", read_only=True)
+    slug = serializers.CharField(source="formation.slug", read_only=True)
+    duration_hours = serializers.IntegerField(source="formation.duration_hours", read_only=True)
+    position = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = ProgramFormation
+        fields = ["id", "title", "slug", "duration_hours", "position"]
+
+
+class ProgramSerializer(serializers.ModelSerializer):
+    formations = ProgramFormationSummarySerializer(source="formation_links", many=True, read_only=True)
+    formation_ids = serializers.PrimaryKeyRelatedField(
+        many=True, queryset=Formation.objects.all(), write_only=True, required=False
+    )
+
+    class Meta:
+        model = Program
+        fields = [
+            "id", "title", "slug", "description", "image", "price", "is_published",
+            "formations", "formation_ids", "created_at", "updated_at",
+        ]
+        read_only_fields = ["id", "created_at", "updated_at", "formations"]
+
+    def _replace_formations(self, program, formations):
+        ProgramFormation.objects.filter(program=program).delete()
+        ProgramFormation.objects.bulk_create([
+            ProgramFormation(program=program, formation=formation, position=index)
+            for index, formation in enumerate(formations, start=1)
+        ])
+
+    def create(self, validated_data):
+        formations = validated_data.pop("formation_ids", [])
+        with transaction.atomic():
+            program = Program.objects.create(**validated_data)
+            self._replace_formations(program, formations)
+        return program
+
+    def update(self, instance, validated_data):
+        formations = validated_data.pop("formation_ids", None)
+        with transaction.atomic():
+            for attr, value in validated_data.items():
+                setattr(instance, attr, value)
+            instance.save()
+            if formations is not None:
+                self._replace_formations(instance, formations)
+        return instance
+
+
+class StudentRegistrationSerializer(serializers.Serializer):
+    username = serializers.CharField(max_length=150)
+    email = serializers.EmailField()
+    first_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    last_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    phone_number = serializers.CharField(max_length=30)
+    password = serializers.CharField(write_only=True, validators=[validate_password], style={"input_type": "password"})
+
+    def validate_username(self, value):
+        if User.objects.filter(username__iexact=value).exists():
+            raise serializers.ValidationError("This username is already in use.")
+        return value
+
+    def validate_email(self, value):
+        if User.objects.filter(email__iexact=value).exists():
+            raise serializers.ValidationError("An account with this email already exists.")
+        return value
+
+    def validate_phone_number(self, value):
+        if StudentProfile.objects.filter(phone_number=value).exists():
+            raise serializers.ValidationError("This phone number is already registered.")
+        return value
+
+    @transaction.atomic
+    def create(self, validated_data):
+        password = validated_data.pop("password")
+        user = User.objects.create_user(password=password, is_staff=False, is_superuser=False, **validated_data_without_phone(validated_data))
+        profile = StudentProfile.objects.create(user=user, phone_number=validated_data["phone_number"])
+        return profile
+
+
+def validated_data_without_phone(data):
+    return {key: value for key, value in data.items() if key != "phone_number"}
+
+
+class StudentCreateSerializer(StudentRegistrationSerializer):
+    """Same account fields, used by staff when registering a student manually."""
+
+
+class StudentProfileSerializer(serializers.ModelSerializer):
+    username = serializers.CharField(source="user.username", read_only=True)
+    email = serializers.EmailField(source="user.email", read_only=True)
+    first_name = serializers.CharField(source="user.first_name", read_only=True)
+    last_name = serializers.CharField(source="user.last_name", read_only=True)
+    full_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = StudentProfile
+        fields = ["id", "username", "email", "first_name", "last_name", "full_name", "phone_number", "created_at"]
+        read_only_fields = fields
+
+    def get_full_name(self, obj):
+        return obj.user.get_full_name() or obj.user.username
+
+
+class StudentProfileUpdateSerializer(serializers.ModelSerializer):
+    first_name = serializers.CharField(source="user.first_name", required=False, allow_blank=True)
+    last_name = serializers.CharField(source="user.last_name", required=False, allow_blank=True)
+    email = serializers.EmailField(source="user.email", required=False)
+
+    class Meta:
+        model = StudentProfile
+        fields = ["phone_number", "first_name", "last_name", "email"]
+
+    @transaction.atomic
+    def update(self, instance, validated_data):
+        user_data = validated_data.pop("user", {})
+        for key, value in user_data.items():
+            setattr(instance.user, key, value)
+        if user_data:
+            instance.user.save()
+        return super().update(instance, validated_data)
+
+
+class WishlistEntrySerializer(serializers.ModelSerializer):
+    formation_title = serializers.CharField(source="formation.title", read_only=True)
+    formation_slug = serializers.CharField(source="formation.slug", read_only=True)
+
+    class Meta:
+        model = WishlistEntry
+        fields = ["id", "formation", "formation_title", "formation_slug", "created_at"]
+        read_only_fields = ["id", "created_at", "formation_title", "formation_slug"]
+
+
+class SeasonSerializer(serializers.ModelSerializer):
+    target_title = serializers.CharField(read_only=True)
+    effective_price = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
+    confirmed_count = serializers.IntegerField(read_only=True)
+    remaining_places = serializers.IntegerField(read_only=True)
+    is_under_capacity = serializers.BooleanField(read_only=True)
+    started_by_name = serializers.CharField(source="started_by.username", read_only=True)
+
+    class Meta:
+        model = Season
+        fields = [
+            "id", "name", "formation", "program", "target_title", "starts_on", "ends_on",
+            "capacity", "price_override", "effective_price", "status", "confirmed_count",
+            "remaining_places", "is_under_capacity", "force_started", "started_at", "started_by_name",
+            "created_at", "updated_at",
+        ]
+        read_only_fields = [
+            "id", "force_started", "started_at", "started_by_name", "created_at", "updated_at",
+            "confirmed_count", "remaining_places", "is_under_capacity", "effective_price", "target_title",
+        ]
+
+    def validate(self, attrs):
+        formation = attrs.get("formation", getattr(self.instance, "formation", None))
+        program = attrs.get("program", getattr(self.instance, "program", None))
+        if bool(formation) == bool(program):
+            raise serializers.ValidationError("Choose exactly one: formation or program.")
+        starts_on = attrs.get("starts_on", getattr(self.instance, "starts_on", None))
+        ends_on = attrs.get("ends_on", getattr(self.instance, "ends_on", None))
+        if starts_on and ends_on and ends_on < starts_on:
+            raise serializers.ValidationError({"ends_on": "End date cannot be before start date."})
+        return attrs
+
+
+class EnrollmentSerializer(serializers.ModelSerializer):
+    student_name = serializers.SerializerMethodField()
+    student_id = serializers.PrimaryKeyRelatedField(
+        source="student", queryset=StudentProfile.objects.select_related("user"), required=False
+    )
+    season_name = serializers.CharField(source="season.name", read_only=True)
+    target_title = serializers.CharField(source="season.target_title", read_only=True)
+    amount_paid = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
+    balance_due = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
+    is_fully_paid = serializers.BooleanField(read_only=True)
+    internal_notes = serializers.CharField(required=False, allow_blank=True)
+
+    class Meta:
+        model = Enrollment
+        fields = [
+            "id", "student_id", "student_name", "season", "season_name", "target_title", "status",
+            "price_at_enrollment", "amount_paid", "balance_due", "is_fully_paid", "applied_at",
+            "updated_at", "internal_notes",
+        ]
+        read_only_fields = ["id", "status", "price_at_enrollment", "applied_at", "updated_at", "amount_paid", "balance_due", "is_fully_paid"]
+
+    def get_student_name(self, obj):
+        return obj.student.user.get_full_name() or obj.student.user.username
+
+    def get_fields(self):
+        fields = super().get_fields()
+        request = self.context.get("request")
+        if request and not (request.user.is_staff or request.user.is_superuser):
+            fields["student_id"].read_only = True
+            # Internal staff notes must not be returned to student accounts.
+            fields.pop("internal_notes", None)
+        return fields
+
+    def validate_season(self, season):
+        if season.status != Season.Status.OPEN:
+            raise serializers.ValidationError("Applications are not open for this season.")
+        active_statuses = [
+            Enrollment.Status.APPLIED, Enrollment.Status.CONTACTED, Enrollment.Status.SELECTED,
+            Enrollment.Status.PAYMENT_PENDING, Enrollment.Status.CONFIRMED, Enrollment.Status.IN_PROGRESS,
+        ]
+        existing_count = season.enrollments.filter(status__in=active_statuses).count()
+        if existing_count >= season.capacity and not self.instance:
+            raise serializers.ValidationError("This season has reached its application capacity.")
+        return season
+
+
+class EnrollmentStatusChangeSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(choices=Enrollment.Status.choices)
+    note = serializers.CharField(required=False, allow_blank=True)
+
+
+class PaymentSerializer(serializers.ModelSerializer):
+    enrollment_id = serializers.PrimaryKeyRelatedField(source="enrollment", queryset=Enrollment.objects.all(), write_only=True)
+    enrollment_summary = serializers.SerializerMethodField()
+    received_by_name = serializers.CharField(source="received_by.username", read_only=True)
+
+    class Meta:
+        model = Payment
+        fields = [
+            "id", "enrollment_id", "enrollment_summary", "amount", "method", "reference", "note",
+            "received_at", "received_by_name",
+        ]
+        read_only_fields = ["id", "enrollment_summary", "received_at", "received_by_name"]
+
+    def validate(self, attrs):
+        enrollment = attrs.get("enrollment")
+        amount = attrs.get("amount")
+        if enrollment and amount is not None and amount > enrollment.balance_due:
+            raise serializers.ValidationError({
+                "amount": f"Payment exceeds the remaining balance ({enrollment.balance_due})."
+            })
+        return attrs
+
+    def get_enrollment_summary(self, obj):
+        return {
+            "id": obj.enrollment_id,
+            "student": obj.enrollment.student.user.get_full_name() or obj.enrollment.student.user.username,
+            "season": obj.enrollment.season.name,
+        }
+
+
+class ClassSessionSerializer(serializers.ModelSerializer):
+    season_name = serializers.CharField(source="season.name", read_only=True)
+
+    class Meta:
+        model = ClassSession
+        fields = ["id", "season", "season_name", "session_number", "date", "starts_at", "ends_at", "topic", "notes", "created_at"]
+        read_only_fields = ["id", "created_at", "season_name"]
+
+    def validate(self, attrs):
+        instance = self.instance
+        season = attrs.get("season", instance.season if instance else None)
+        date = attrs.get("date", instance.date if instance else None)
+        starts_at = attrs.get("starts_at", instance.starts_at if instance else None)
+        ends_at = attrs.get("ends_at", instance.ends_at if instance else None)
+        if starts_at and ends_at and ends_at <= starts_at:
+            raise serializers.ValidationError({"ends_at": "End time must be later than start time."})
+        if season and date and not (season.starts_on <= date <= season.ends_on):
+            raise serializers.ValidationError({"date": "Session date must be within the season dates."})
+        return attrs
+
+
+class AttendanceSerializer(serializers.ModelSerializer):
+    student_name = serializers.SerializerMethodField()
+    session_number = serializers.IntegerField(source="session.session_number", read_only=True)
+
+    class Meta:
+        model = Attendance
+        fields = ["id", "session", "session_number", "enrollment", "student_name", "status", "note", "marked_at"]
+        read_only_fields = ["id", "marked_at", "student_name", "session_number"]
+
+    def get_student_name(self, obj):
+        user = obj.enrollment.student.user
+        return user.get_full_name() or user.username
+
+    def validate(self, attrs):
+        session = attrs.get("session", self.instance.session if self.instance else None)
+        enrollment = attrs.get("enrollment", self.instance.enrollment if self.instance else None)
+        if session and enrollment and session.season_id != enrollment.season_id:
+            raise serializers.ValidationError("The session and enrollment must belong to the same season.")
+        return attrs
+
+
+class EnrollmentStatusHistorySerializer(serializers.ModelSerializer):
+    changed_by_name = serializers.CharField(source="changed_by.username", read_only=True)
+
+    class Meta:
+        model = EnrollmentStatusHistory
+        fields = ["id", "old_status", "new_status", "note", "changed_by_name", "changed_at"]

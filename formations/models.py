@@ -1,27 +1,395 @@
+from decimal import Decimal
 
-# Clients
-# Sells
-
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator
 from django.db import models
+from django.db.models import Q
+from django.utils import timezone
+
+
+class Category(models.Model):
+    name = models.CharField(max_length=100, unique=True)
+    slug = models.SlugField(max_length=120, unique=True)
+    description = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name_plural = "categories"
+
+    def __str__(self):
+        return self.name
+
+
+class Tag(models.Model):
+    name = models.CharField(max_length=60, unique=True)
+    slug = models.SlugField(max_length=80, unique=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+class Program(models.Model):
+    title = models.CharField(max_length=200)
+    slug = models.SlugField(max_length=220, unique=True)
+    description = models.TextField(blank=True)
+    image = models.ImageField(upload_to="formation_programs/", blank=True, null=True)
+    price = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.00"))],
+    )
+    is_published = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["title"]
+
+    def __str__(self):
+        return self.title
+
 
 class Formation(models.Model):
-    name = models.CharField(max_length=300)
-    description = models.TextField()
-    level = models.CharField(max_length=300)
-    price = models.IntegerField()
+    class Level(models.TextChoices):
+        BEGINNER = "BEGINNER", "Beginner"
+        INTERMEDIATE = "INTERMEDIATE", "Intermediate"
+        ADVANCED = "ADVANCED", "Advanced"
+        ALL_LEVELS = "ALL_LEVELS", "All levels"
 
+    title = models.CharField(max_length=200)
+    slug = models.SlugField(max_length=220, unique=True)
+    short_description = models.CharField(max_length=300, blank=True)
+    description = models.TextField()
+    image = models.ImageField(upload_to="formations/", blank=True, null=True)
+    # Store an embeddable or public video URL (YouTube, Vimeo, etc.), not a large video file.
+    video_url = models.URLField(blank=True)
+    categories = models.ManyToManyField(Category, related_name="formations", blank=True)
+    tags = models.ManyToManyField(Tag, related_name="formations", blank=True)
+    programs = models.ManyToManyField(
+        Program,
+        through="ProgramFormation",
+        related_name="formations",
+        blank=True,
+    )
+    level = models.CharField(max_length=20, choices=Level.choices, default=Level.BEGINNER)
+    duration_hours = models.PositiveSmallIntegerField(validators=[MinValueValidator(1)])
+    duration_weeks = models.PositiveSmallIntegerField(
+        blank=True,
+        null=True,
+        validators=[MinValueValidator(1)],
+        help_text="Optional estimated number of weeks.",
+    )
+    price = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.00"))],
+    )
+    is_published = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["title"]
+        indexes = [
+            models.Index(fields=["is_published", "level"], name="formation_pub_level_idx"),
+        ]
+
+    def __str__(self):
+        return self.title
+
+
+class ProgramFormation(models.Model):
+    program = models.ForeignKey(Program, on_delete=models.CASCADE, related_name="formation_links")
+    formation = models.ForeignKey(Formation, on_delete=models.PROTECT, related_name="program_links")
+    position = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["position", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["program", "formation"], name="unique_formation_in_program"),
+        ]
+
+    def __str__(self):
+        return f"{self.program}: {self.formation}"
+
+
+class StudentProfile(models.Model):
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="student_profile",
+    )
+    phone_number = models.CharField(max_length=30, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["user__last_name", "user__first_name", "user__username"]
+
+    def __str__(self):
+        return self.user.get_full_name() or self.user.get_username()
+
+
+class WishlistEntry(models.Model):
+    student = models.ForeignKey(StudentProfile, on_delete=models.CASCADE, related_name="wishlist_entries")
+    formation = models.ForeignKey(Formation, on_delete=models.CASCADE, related_name="wishlisted_by")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["student", "formation"], name="unique_student_formation_wishlist"),
+        ]
+
+    def __str__(self):
+        return f"{self.student} – {self.formation}"
 
 
 class Season(models.Model):
-    start_date = models.DateField(auto_now_add=True)
-    end_date = models.DateField(auto_now_add=True)
-    formation = models.ForeignKey(Formation,on_delete=models.PROTECT, related_name="season")
+    class Status(models.TextChoices):
+        DRAFT = "DRAFT", "Draft"
+        OPEN = "OPEN", "Open for applications"
+        STARTED = "STARTED", "Started"
+        COMPLETED = "COMPLETED", "Completed"
+        CANCELLED = "CANCELLED", "Cancelled"
+
+    name = models.CharField(max_length=180)
+    formation = models.ForeignKey(
+        Formation,
+        on_delete=models.PROTECT,
+        related_name="seasons",
+        blank=True,
+        null=True,
+    )
+    program = models.ForeignKey(
+        Program,
+        on_delete=models.PROTECT,
+        related_name="seasons",
+        blank=True,
+        null=True,
+    )
+    starts_on = models.DateField()
+    ends_on = models.DateField()
+    capacity = models.PositiveSmallIntegerField(validators=[MinValueValidator(1)])
+    # Optional override. If empty, the formation/program price is used.
+    price_override = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        blank=True,
+        null=True,
+        validators=[MinValueValidator(Decimal("0.00"))],
+    )
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.DRAFT)
+    force_started = models.BooleanField(default=False, editable=False)
+    started_at = models.DateTimeField(blank=True, null=True, editable=False)
+    started_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="started_formation_seasons",
+        editable=False,
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_formation_seasons",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["starts_on", "name"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    (Q(formation__isnull=False) & Q(program__isnull=True))
+                    | (Q(formation__isnull=True) & Q(program__isnull=False))
+                ),
+                name="season_exactly_one_formation_or_program",
+            ),
+        ]
+        indexes = [models.Index(fields=["status", "starts_on"], name="season_status_start_idx")]
+
+    def clean(self):
+        super().clean()
+        if bool(self.formation_id) == bool(self.program_id):
+            raise ValidationError("Choose exactly one target: a formation or a program.")
+        if self.starts_on and self.ends_on and self.ends_on < self.starts_on:
+            raise ValidationError({"ends_on": "End date cannot be before start date."})
+
+    @property
+    def target_title(self):
+        return self.formation.title if self.formation_id else self.program.title if self.program_id else "—"
+
+    @property
+    def effective_price(self):
+        if self.price_override is not None:
+            return self.price_override
+        if self.formation_id:
+            return self.formation.price
+        if self.program_id:
+            return self.program.price
+        return Decimal("0.00")
+
+    @property
+    def confirmed_count(self):
+        return self.enrollments.filter(
+            status__in=[Enrollment.Status.CONFIRMED, Enrollment.Status.IN_PROGRESS, Enrollment.Status.COMPLETED]
+        ).count()
+
+    @property
+    def remaining_places(self):
+        return max(self.capacity - self.confirmed_count, 0)
+
+    @property
+    def is_under_capacity(self):
+        return self.confirmed_count < self.capacity
+
+    def __str__(self):
+        return f"{self.name} ({self.starts_on})"
 
 
-class Student(models.Model):
-    name = models.CharField(max_length=300)
-    family_name = models.CharField(max_length=300)
-    education = models.CharField(max_length=300)
-    note = models.TextField()
-    number = models.IntegerField()
-    formation = models.ManyToManyField(Season, related_name="active_formation",blank=True)
+class Enrollment(models.Model):
+    class Status(models.TextChoices):
+        APPLIED = "APPLIED", "Application received"
+        CONTACTED = "CONTACTED", "Contacted"
+        SELECTED = "SELECTED", "Selected"
+        PAYMENT_PENDING = "PAYMENT_PENDING", "Payment pending"
+        CONFIRMED = "CONFIRMED", "Confirmed / paid"
+        IN_PROGRESS = "IN_PROGRESS", "In progress"
+        COMPLETED = "COMPLETED", "Completed"
+        REJECTED = "REJECTED", "Rejected"
+        WITHDRAWN = "WITHDRAWN", "Withdrawn"
+        LEFT = "LEFT", "Left before completion"
+
+    student = models.ForeignKey(StudentProfile, on_delete=models.PROTECT, related_name="enrollments")
+    season = models.ForeignKey(Season, on_delete=models.PROTECT, related_name="enrollments")
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.APPLIED)
+    price_at_enrollment = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(Decimal("0.00"))])
+    applied_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    internal_notes = models.TextField(blank=True, help_text="Staff-only notes; not exposed to students.")
+
+    class Meta:
+        ordering = ["-applied_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["student", "season"], name="unique_student_enrollment_per_season"),
+        ]
+        indexes = [
+            models.Index(fields=["season", "status"], name="enroll_season_status_idx"),
+            models.Index(fields=["student", "status"], name="enroll_student_status_idx"),
+        ]
+
+    @property
+    def amount_paid(self):
+        return self.payments.aggregate(total=models.Sum("amount"))["total"] or Decimal("0.00")
+
+    @property
+    def balance_due(self):
+        return max(self.price_at_enrollment - self.amount_paid, Decimal("0.00"))
+
+    @property
+    def is_fully_paid(self):
+        return self.amount_paid >= self.price_at_enrollment
+
+    def __str__(self):
+        return f"{self.student} – {self.season}"
+
+
+class EnrollmentStatusHistory(models.Model):
+    enrollment = models.ForeignKey(Enrollment, on_delete=models.CASCADE, related_name="status_history")
+    old_status = models.CharField(max_length=20, choices=Enrollment.Status.choices, blank=True)
+    new_status = models.CharField(max_length=20, choices=Enrollment.Status.choices)
+    note = models.TextField(blank=True)
+    changed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="formation_status_changes")
+    changed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-changed_at"]
+        verbose_name_plural = "enrollment status histories"
+
+    def __str__(self):
+        return f"{self.enrollment_id}: {self.old_status or 'NEW'} → {self.new_status}"
+
+
+class Payment(models.Model):
+    class Method(models.TextChoices):
+        CASH = "CASH", "Cash"
+        BANK_TRANSFER = "BANK_TRANSFER", "Bank transfer"
+        CARD = "CARD", "Card"
+        OTHER = "OTHER", "Other"
+
+    enrollment = models.ForeignKey(Enrollment, on_delete=models.PROTECT, related_name="payments")
+    amount = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))])
+    method = models.CharField(max_length=20, choices=Method.choices, default=Method.CASH)
+    reference = models.CharField(max_length=120, blank=True)
+    note = models.TextField(blank=True)
+    received_at = models.DateTimeField(default=timezone.now)
+    received_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="received_formation_payments")
+
+    class Meta:
+        ordering = ["-received_at"]
+
+    def __str__(self):
+        return f"{self.enrollment} – {self.amount}"
+
+
+class ClassSession(models.Model):
+    season = models.ForeignKey(Season, on_delete=models.CASCADE, related_name="class_sessions")
+    session_number = models.PositiveSmallIntegerField()
+    date = models.DateField()
+    starts_at = models.TimeField(blank=True, null=True)
+    ends_at = models.TimeField(blank=True, null=True)
+    topic = models.CharField(max_length=200, blank=True)
+    notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["date", "session_number"]
+        constraints = [
+            models.UniqueConstraint(fields=["season", "session_number"], name="unique_session_number_per_season"),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.starts_at and self.ends_at and self.ends_at <= self.starts_at:
+            raise ValidationError({"ends_at": "End time must be later than start time."})
+        if self.season_id and self.date and not (self.season.starts_on <= self.date <= self.season.ends_on):
+            raise ValidationError({"date": "Session date must be within the season dates."})
+
+    def __str__(self):
+        return f"{self.season.name} – Session {self.session_number}"
+
+
+class Attendance(models.Model):
+    class Status(models.TextChoices):
+        PRESENT = "PRESENT", "Present"
+        ABSENT = "ABSENT", "Absent"
+        LATE = "LATE", "Late"
+        EXCUSED = "EXCUSED", "Excused absence"
+
+    session = models.ForeignKey(ClassSession, on_delete=models.CASCADE, related_name="attendance_records")
+    enrollment = models.ForeignKey(Enrollment, on_delete=models.CASCADE, related_name="attendance_records")
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PRESENT)
+    note = models.CharField(max_length=300, blank=True)
+    marked_at = models.DateTimeField(auto_now=True)
+    marked_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="marked_formation_attendance")
+
+    class Meta:
+        ordering = ["enrollment__student__user__last_name", "enrollment__student__user__first_name"]
+        constraints = [
+            models.UniqueConstraint(fields=["session", "enrollment"], name="unique_attendance_per_session_enrollment"),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.session_id and self.enrollment_id and self.session.season_id != self.enrollment.season_id:
+            raise ValidationError("The session and enrollment must belong to the same season.")
+
+    def __str__(self):
+        return f"{self.enrollment} – {self.session}: {self.get_status_display()}"
