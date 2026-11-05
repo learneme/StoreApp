@@ -13,14 +13,18 @@ Small app that will help to manage learn me store
 - Configured Django api in settings
 - Create the models for database (finished for fomation stock and store just need feedback)
 - Configured the jwt in settings
-- Finished the UI for Stock (front end with vite)
-# TODO
-- Targeting the store UI
-- Targeting the homepage
+- Finished management app it help give tasks and also it can be used zith reminder to remind worker 
 - Fixing the routes (urls.py) # add the api
-- Add login/register mechanism
+- Finished formations app it include formation/program (group of related formations) student can sing in and join formation  
+- Worker can manage student and formation and make formation groups
+- Worker can take student attandence
+- Finished the UI for Stock (front end with vite)
 - Build the API
 - maybe add tasks section to keep check on tasks and timeline for them
+# TODO
+- Working on the homepage
+- Working on the store app
+
 
 
 
