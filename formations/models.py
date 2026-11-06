@@ -42,12 +42,24 @@ class Program(models.Model):
         decimal_places=2,
         validators=[MinValueValidator(Decimal("0.00"))],
     )
+    entrance_fee = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        validators=[MinValueValidator(Decimal("0.00"))],
+        help_text="Amount a student pays to hold the place. The rest of the price can be paid later.",
+    )
     is_published = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ["title"]
+
+    def clean(self):
+        super().clean()
+        if self.entrance_fee is not None and self.price is not None and self.entrance_fee > self.price:
+            raise ValidationError({"entrance_fee": "Entrance fee cannot be higher than the price."})
 
     def __str__(self):
         return self.title
@@ -88,6 +100,13 @@ class Formation(models.Model):
         decimal_places=2,
         validators=[MinValueValidator(Decimal("0.00"))],
     )
+    entrance_fee = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        validators=[MinValueValidator(Decimal("0.00"))],
+        help_text="Amount a student pays to hold the place. The rest of the price can be paid later.",
+    )
     is_published = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -97,6 +116,11 @@ class Formation(models.Model):
         indexes = [
             models.Index(fields=["is_published", "level"], name="formation_pub_level_idx"),
         ]
+
+    def clean(self):
+        super().clean()
+        if self.entrance_fee is not None and self.price is not None and self.entrance_fee > self.price:
+            raise ValidationError({"entrance_fee": "Entrance fee cannot be higher than the formation price."})
 
     def __str__(self):
         return self.title
@@ -237,9 +261,24 @@ class Season(models.Model):
         return Decimal("0.00")
 
     @property
+    def effective_entrance_fee(self):
+        if self.formation_id:
+            fee = self.formation.entrance_fee
+        elif self.program_id:
+            fee = self.program.entrance_fee
+        else:
+            fee = Decimal("0.00")
+        return min(fee or Decimal("0.00"), self.effective_price)
+
+    @property
     def confirmed_count(self):
         return self.enrollments.filter(
-            status__in=[Enrollment.Status.CONFIRMED, Enrollment.Status.IN_PROGRESS, Enrollment.Status.COMPLETED]
+            status__in=[
+                Enrollment.Status.ENTRANCE_PAID,
+                Enrollment.Status.CONFIRMED,
+                Enrollment.Status.IN_PROGRESS,
+                Enrollment.Status.COMPLETED,
+            ]
         ).count()
 
     @property
@@ -260,6 +299,7 @@ class Enrollment(models.Model):
         CONTACTED = "CONTACTED", "Contacted"
         SELECTED = "SELECTED", "Selected"
         PAYMENT_PENDING = "PAYMENT_PENDING", "Payment pending"
+        ENTRANCE_PAID = "ENTRANCE_PAID", "Entrance fee paid"
         CONFIRMED = "CONFIRMED", "Confirmed / paid"
         IN_PROGRESS = "IN_PROGRESS", "In progress"
         COMPLETED = "COMPLETED", "Completed"
@@ -271,6 +311,12 @@ class Enrollment(models.Model):
     season = models.ForeignKey(Season, on_delete=models.PROTECT, related_name="enrollments")
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.APPLIED)
     price_at_enrollment = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(Decimal("0.00"))])
+    entrance_fee_at_enrollment = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        validators=[MinValueValidator(Decimal("0.00"))],
+    )
     applied_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     internal_notes = models.TextField(blank=True, help_text="Staff-only notes; not exposed to students.")
@@ -296,6 +342,20 @@ class Enrollment(models.Model):
     @property
     def is_fully_paid(self):
         return self.amount_paid >= self.price_at_enrollment
+
+    @property
+    def entrance_fee_due(self):
+        return max(self.entrance_fee_at_enrollment - self.amount_paid, Decimal("0.00"))
+
+    @property
+    def payment_status(self):
+        if self.is_fully_paid:
+            return "PAID_IN_FULL"
+        if self.entrance_fee_at_enrollment > 0 and self.amount_paid >= self.entrance_fee_at_enrollment:
+            return "ENTRANCE_PAID"
+        if self.amount_paid > 0:
+            return "PARTIAL"
+        return "UNPAID"
 
     def __str__(self):
         return f"{self.student} – {self.season}"
@@ -324,8 +384,15 @@ class Payment(models.Model):
         CARD = "CARD", "Card"
         OTHER = "OTHER", "Other"
 
+    class Kind(models.TextChoices):
+        ENTRANCE_FEE = "ENTRANCE_FEE", "Entrance fee"
+        FULL = "FULL", "Total payment"
+        BALANCE = "BALANCE", "Balance"
+        PAYMENT = "PAYMENT", "Payment"
+
     enrollment = models.ForeignKey(Enrollment, on_delete=models.PROTECT, related_name="payments")
     amount = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))])
+    kind = models.CharField(max_length=20, choices=Kind.choices, default=Kind.PAYMENT)
     method = models.CharField(max_length=20, choices=Method.choices, default=Method.CASH)
     reference = models.CharField(max_length=120, blank=True)
     note = models.TextField(blank=True)

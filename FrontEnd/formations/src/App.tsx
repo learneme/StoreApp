@@ -1,29 +1,35 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
+import { createPortal } from "react-dom";
+import {
+  ArrowRight, ArrowUpRight, Award, Bell, BookOpen, CalendarDays, Check, CheckCircle2,
+  ChevronDown, ChevronRight, CircleHelp, Clock3, Cpu, Download, Filter, GraduationCap, Grid2X2,
+  Layers3, LayoutDashboard, LogOut, Mail, Menu, Phone, Play, Plus, Search,
+  Sparkles, Users, X, Zap, ClipboardCheck, BookMarked, CalendarCheck,
+  ChartNoAxesCombined, Edit3, Bot, Code2, Laptop,
+} from "lucide-react";
+import logo from "./assets/learn-me-logo.png";
+import { api, errorMessage, mediaUrl } from "./aaa/lib/api";
 import type {
-  ApiUser,
-  Attendance,
-  Category,
-  ClassSession,
-  Enrollment,
-  EnrollmentStatus,
-  Formation,
-  Payment,
-  Program,
-  Season,
-  StudentProfile,
-  Tag,
-  UserRole,
-  WishlistEntry,
-} from "./types/formations";
-import { api, errorMessage, mediaUrl } from "./lib/api";
-import "./App.css";
+  Attendance, Category, ClassSession, Enrollment, EnrollmentStatus, Formation,
+  Payment, Program, Season, StudentProfile, Tag, UserRole, WishlistEntry,
+} from "./aaa/types/formations";
 
-type StaffTab = "overview" | "formations" | "programs" | "seasons" | "applications" | "students" | "attendance";
-type ModalKind = "login" | "register" | "formation" | "program" | "season" | "student" | "session" | "payment" | null;
+type View = "discover" | "programs" | "detail" | "student" | "staff";
+type StaffPage = "overview" | "applications" | "seasons" | "students" | "attendance" | "catalogue" | "programs";
 type Toast = { kind: "success" | "error" | "info"; text: string };
+type Editor =
+  | { kind: "formation"; item?: Formation }
+  | { kind: "program"; item?: Program }
+  | { kind: "season"; item?: Season }
+  | { kind: "student"; item?: StudentProfile }
+  | { kind: "session" }
+  | { kind: "payment"; item: Enrollment }
+  | { kind: "enrollment" }
+  | null;
 
 const LEVELS = [
+  { value: "", label: "All levels" },
   { value: "BEGINNER", label: "Beginner" },
   { value: "INTERMEDIATE", label: "Intermediate" },
   { value: "ADVANCED", label: "Advanced" },
@@ -31,86 +37,157 @@ const LEVELS = [
 ] as const;
 
 const ENROLLMENT_STATUSES: EnrollmentStatus[] = [
-  "APPLIED", "CONTACTED", "SELECTED", "PAYMENT_PENDING", "CONFIRMED",
+  "APPLIED", "CONTACTED", "SELECTED", "PAYMENT_PENDING", "ENTRANCE_PAID", "CONFIRMED",
   "IN_PROGRESS", "COMPLETED", "REJECTED", "WITHDRAWN", "LEFT",
 ];
 
 const STATUS_LABELS: Record<string, string> = {
-  APPLIED: "Application received",
-  CONTACTED: "Contacted",
-  SELECTED: "Selected",
-  PAYMENT_PENDING: "Payment pending",
-  CONFIRMED: "Confirmed / paid",
-  IN_PROGRESS: "In progress",
-  COMPLETED: "Completed",
-  REJECTED: "Rejected",
-  WITHDRAWN: "Withdrawn",
-  LEFT: "Left before completion",
-  DRAFT: "Draft",
-  OPEN: "Open for applications",
-  PUBLISHED: "Published",
-  STARTED: "Started",
-  CANCELLED: "Cancelled",
-  PRESENT: "Present",
-  ABSENT: "Absent",
-  LATE: "Late",
-  EXCUSED: "Excused",
+  APPLIED: "Pending review", CONTACTED: "Contacted", SELECTED: "Selected",
+  PAYMENT_PENDING: "Payment pending", ENTRANCE_PAID: "Entrance fee paid", CONFIRMED: "Confirmed", IN_PROGRESS: "In progress",
+  UNPAID: "Not paid", PARTIAL: "Part paid", PAID_IN_FULL: "Paid in full",
+  ENTRANCE_FEE: "Entrance fee", FULL: "Total payment", BALANCE: "Balance", PAYMENT: "Payment",
+  COMPLETED: "Completed", REJECTED: "Rejected", WITHDRAWN: "Withdrawn", LEFT: "Left",
+  DRAFT: "Draft", OPEN: "Open", PUBLISHED: "Published", STARTED: "In progress",
+  CANCELLED: "Cancelled", PRESENT: "Present", ABSENT: "Absent", LATE: "Late", EXCUSED: "Excused",
 };
 
-function Icon({ name, size = 18 }: { name: string; size?: number }) {
-  const common = {
-    width: size,
-    height: size,
-    viewBox: "0 0 24 24",
-    fill: "none",
-    stroke: "currentColor",
-    strokeWidth: 1.8,
-    strokeLinecap: "round" as const,
-    strokeLinejoin: "round" as const,
-    "aria-hidden": true as const,
-  };
-  const paths: Record<string, ReactNode> = {
-    search: <><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 5 5" /></>,
-    book: <><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22z" /><path d="M4 5.5V22M8 7h8M8 11h7" /></>,
-    layers: <><path d="m12 3 9 5-9 5-9-5z" /><path d="m3 12 9 5 9-5M3 16l9 5 9-5" /></>,
-    calendar: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18" /></>,
-    users: <><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="10" cy="7" r="4" /><path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></>,
-    chart: <><path d="M4 19V5M4 19h17" /><path d="m7 15 4-4 3 2 5-6" /></>,
-    plus: <><path d="M12 5v14M5 12h14" /></>,
-    close: <><path d="m6 6 12 12M18 6 6 18" /></>,
-    arrow: <><path d="M5 12h14M13 6l6 6-6 6" /></>,
-    clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
-    check: <><path d="m5 12 4 4L19 6" /></>,
-    edit: <><path d="m15 5 4 4M4 20l4-.8L19 8a2.1 2.1 0 0 0-3-3L5 16z" /></>,
-    trash: <><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6" /><path d="M10 11v5M14 11v5" /></>,
-    logout: <><path d="M10 17l5-5-5-5M15 12H3" /><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6" /></>,
-    filter: <><path d="M4 6h16M7 12h10m-7 6h4" /></>,
-    bell: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" /><path d="M10 21h4" /></>,
-    heart: <><path d="M20.8 8.8c0 5.2-8.8 11-8.8 11s-8.8-5.8-8.8-11A4.8 4.8 0 0 1 12 6.2a4.8 4.8 0 0 1 8.8 2.6Z" /></>,
-  };
-  return <svg {...common}>{paths[name] || <circle cx="12" cy="12" r="8" />}</svg>;
+const CANCELLED_ENROLLMENTS = new Set(["REJECTED", "WITHDRAWN", "LEFT"]);
+
+function seasonIncludesFormation(season: Season, formationId: string, programs: Program[]) {
+  if (!formationId || formationId === "all") return true;
+  if (season.formation && String(season.formation) === formationId) return true;
+  if (!season.program) return false;
+  const program = programs.find((item) => item.id === season.program);
+  return Boolean(program?.formations.some((item) => String(item.id) === formationId));
 }
 
-function money(value: string | number | null | undefined): string {
-  const number = Number(value || 0);
-  return new Intl.NumberFormat(undefined, { style: "currency", currency: "DZD", maximumFractionDigits: 0 }).format(number);
+function enrollmentMatchesFormation(item: Enrollment, formationId: string, seasons: Season[], programs: Program[]) {
+  if (!formationId || formationId === "all") return true;
+  if (item.formation_id && String(item.formation_id) === formationId) return true;
+  if (item.program_id) {
+    const program = programs.find((entry) => entry.id === item.program_id);
+    if (program?.formations.some((formation) => String(formation.id) === formationId)) return true;
+  }
+  const season = seasons.find((entry) => entry.id === item.season);
+  return season ? seasonIncludesFormation(season, formationId, programs) : false;
 }
 
-function dateLabel(value: string | null | undefined): string {
+function enrollmentMatchesProgram(item: Enrollment, programId: string) {
+  if (!programId || programId === "all") return true;
+  return String(item.program_id || "") === programId;
+}
+
+function isCancelledEnrollment(item: Enrollment) {
+  return CANCELLED_ENROLLMENTS.has(item.status) || item.season_status === "CANCELLED";
+}
+
+function downloadCsv(filename: string, rows: string[][]) {
+  const csv = rows.map((row) => row.map((cell) => `"${String(cell ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function SelectMenu({ value, onChange, options, placeholder = "Choose", label, compact, disabled }: {
+  value: string;
+  onChange: (value: string) => void;
+  options: Array<{ value: string; label: string }>;
+  placeholder?: string;
+  label: string;
+  compact?: boolean;
+  disabled?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [box, setBox] = useState<{ top: number; left: number; width: number } | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const current = options.find((option) => option.value === value);
+  const visible = options.filter((option) => option.label.toLowerCase().includes(query.trim().toLowerCase()));
+
+  const place = () => {
+    const rect = triggerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const width = Math.max(rect.width, 240);
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+    const below = window.innerHeight - rect.bottom;
+    const top = below < 260 && rect.top > 260 ? Math.max(8, rect.top - 280) : rect.bottom + 6;
+    setBox({ top, left, width });
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (triggerRef.current?.contains(target) || panelRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open]);
+
+  return <div className={`select-menu ${compact ? "compact" : ""} ${disabled ? "disabled" : ""}`}>
+    <button
+      ref={triggerRef}
+      type="button"
+      className="select-menu-trigger"
+      aria-label={label}
+      aria-haspopup="listbox"
+      aria-expanded={open}
+      disabled={disabled}
+      onClick={() => {
+        if (disabled) return;
+        if (open) setOpen(false);
+        else { setQuery(""); place(); setOpen(true); }
+      }}
+    >
+      <span>{current?.label || placeholder}</span>
+      <ChevronDown size={15} />
+    </button>
+    {open && box && createPortal(
+      <div ref={panelRef} className="select-menu-panel" role="listbox" aria-label={label} style={{ top: box.top, left: box.left, width: box.width }}>
+        {options.length > 6 && <input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search this list..." />}
+        <div className="select-menu-options">
+          {visible.map((option) => <button type="button" key={`${option.value}-${option.label}`} role="option" aria-selected={option.value === value} className={option.value === value ? "selected" : ""} onClick={() => { onChange(option.value); setOpen(false); }}>{option.label}</button>)}
+          {!visible.length && <p>No matches in this list.</p>}
+        </div>
+      </div>,
+      document.body,
+    )}
+  </div>;
+}
+
+const levelLabel = (value: string) => LEVELS.find((item) => item.value === value)?.label || value;
+const statusClass = (value: string) => value.toLowerCase().replace(/_/g, "-");
+const money = (value: string | number | null | undefined) => {
+  const amount = Number(value || 0);
+  return `${new Intl.NumberFormat("fr-DZ").format(Number.isFinite(amount) ? amount : 0)} DA`;
+};
+const dateLabel = (value: string | null | undefined) => {
   if (!value) return "—";
-  const date = new Date(`${value}T00:00:00`);
-  return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(date);
-}
-
-function dateTimeLabel(value: string | null | undefined): string {
+  const date = new Date(value.includes("T") ? value : `${value}T12:00:00`);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+};
+const dateTimeLabel = (value: string | null | undefined) => {
   if (!value) return "—";
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(date);
-}
-
-function slugify(value: string): string {
-  return value.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
-}
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+};
+const slugify = (value: string) => value.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+const categoryIcon = (index: number) => [Grid2X2, Cpu, Bot, Code2, Laptop][index % 5];
 
 function videoEmbedUrl(value: string): string | null {
   if (!value) return null;
@@ -118,13 +195,12 @@ function videoEmbedUrl(value: string): string | null {
     const url = new URL(value);
     if (url.hostname.includes("youtu.be")) return `https://www.youtube-nocookie.com/embed/${url.pathname.slice(1)}`;
     if (url.hostname.includes("youtube.com")) {
-      const pathParts = url.pathname.split("/").filter(Boolean);
-      const id = url.searchParams.get("v") || pathParts[pathParts.length - 1];
+      const parts = url.pathname.split("/").filter(Boolean);
+      const id = url.searchParams.get("v") || parts[parts.length - 1];
       return id ? `https://www.youtube-nocookie.com/embed/${id}` : null;
     }
     if (url.hostname.includes("vimeo.com")) {
-      const pathParts = url.pathname.split("/").filter(Boolean);
-      const id = pathParts[pathParts.length - 1];
+      const id = url.pathname.split("/").filter(Boolean).pop();
       return id && /^\d+$/.test(id) ? `https://player.vimeo.com/video/${id}` : null;
     }
   } catch {
@@ -133,72 +209,39 @@ function videoEmbedUrl(value: string): string | null {
   return null;
 }
 
-function allowedEnrollmentTransitions(status: EnrollmentStatus, isPaid: boolean): EnrollmentStatus[] {
+function allowedEnrollmentTransitions(status: EnrollmentStatus, isPaid: boolean, entranceCovered = false): EnrollmentStatus[] {
   const transitions: Record<EnrollmentStatus, EnrollmentStatus[]> = {
     APPLIED: ["CONTACTED", "SELECTED", "REJECTED", "WITHDRAWN"],
     CONTACTED: ["SELECTED", "REJECTED", "WITHDRAWN"],
     SELECTED: ["PAYMENT_PENDING", "REJECTED", "WITHDRAWN"],
-    PAYMENT_PENDING: ["REJECTED", "WITHDRAWN", ...(isPaid ? (["CONFIRMED"] as EnrollmentStatus[]) : [])],
+    PAYMENT_PENDING: [...(entranceCovered && !isPaid ? (["ENTRANCE_PAID"] as EnrollmentStatus[]) : []), "REJECTED", "WITHDRAWN", ...(isPaid ? (["CONFIRMED"] as EnrollmentStatus[]) : [])],
+    ENTRANCE_PAID: ["WITHDRAWN", "LEFT", ...(isPaid ? (["CONFIRMED"] as EnrollmentStatus[]) : [])],
     CONFIRMED: ["IN_PROGRESS", "LEFT", "COMPLETED"],
     IN_PROGRESS: ["LEFT", "COMPLETED"],
-    COMPLETED: [],
-    REJECTED: [],
-    WITHDRAWN: [],
+    COMPLETED: [], REJECTED: [], WITHDRAWN: [],
     LEFT: ["IN_PROGRESS"],
   };
   return transitions[status];
 }
 
-function StatusBadge({ value }: { value: string }) {
-  return <span className={`status-badge status-${value.toLowerCase().replace(/_/g, "-")}`}>{STATUS_LABELS[value] || value}</span>;
-}
-
-function ModalShell({ title, children, onClose, wide = false }: { title: string; children: ReactNode; onClose: () => void; wide?: boolean }) {
-  return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <section className={`modal-card ${wide ? "modal-wide" : ""}`} role="dialog" aria-modal="true" aria-label={title}>
-        <div className="modal-heading"><div><span className="eyebrow">FORMATIONS</span><h2>{title}</h2></div><button className="icon-button" onClick={onClose} aria-label="Close"><Icon name="close" /></button></div>
-        {children}
-      </section>
-    </div>
-  );
-}
-
-function EmptyState({ title, detail }: { title: string; detail: string }) {
-  return <div className="empty-state"><div className="empty-icon"><Icon name="book" size={25} /></div><h3>{title}</h3><p>{detail}</p></div>;
-}
-
-function ToastView({ toast, onClose }: { toast: Toast; onClose: () => void }) {
-  return <div className={`toast toast-${toast.kind}`}><span>{toast.text}</span><button onClick={onClose} aria-label="Dismiss"><Icon name="close" size={15} /></button></div>;
-}
-
-function FormationCard({ formation, onOpen }: { formation: Formation; onOpen: () => void }) {
-  return (
-    <article className="formation-card">
-      <button className="card-image-button" onClick={onOpen} aria-label={`Open ${formation.title}`}>
-        {formation.image ? <img src={mediaUrl(formation.image)} alt={formation.title} /> : <div className="image-placeholder"><Icon name="book" size={32} /><span>Formation</span></div>}
-        <span className="level-pill">{LEVELS.find((item) => item.value === formation.level)?.label || formation.level}</span>
-      </button>
-      <div className="formation-card-body">
-        <div className="tag-row">{formation.categories.slice(0, 2).map((category) => <span className="mini-tag" key={category.id}>{category.name}</span>)}</div>
-        <button className="title-button" onClick={onOpen}><h3>{formation.title}</h3></button>
-        <p className="card-description">{formation.short_description || formation.description.slice(0, 110)}</p>
-        <div className="card-meta"><span><Icon name="clock" size={15} /> {formation.duration_hours} hours</span>{formation.duration_weeks ? <span>{formation.duration_weeks} weeks</span> : null}</div>
-        <div className="card-footer"><strong>{money(formation.price)}</strong><button className="text-action" onClick={onOpen}>Explore <Icon name="arrow" size={15} /></button></div>
-      </div>
-    </article>
-  );
+function canRecordPayment(item: Enrollment) {
+  return Number(item.balance_due) > 0 && ["SELECTED", "PAYMENT_PENDING", "ENTRANCE_PAID", "CONFIRMED", "IN_PROGRESS"].includes(item.status);
 }
 
 function App() {
+  const [view, setView] = useState<View>("discover");
+  const [staffPage, setStaffPage] = useState<StaffPage>("overview");
   const [role, setRole] = useState<UserRole>("guest");
   const [profile, setProfile] = useState<StudentProfile | null>(null);
-  const [topPage, setTopPage] = useState<"catalog" | "programs" | "student" | "workspace">("catalog");
-  const [staffTab, setStaffTab] = useState<StaffTab>("overview");
-  const [modal, setModal] = useState<ModalKind>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [mobileMenu, setMobileMenu] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
+  const [editor, setEditor] = useState<Editor>(null);
+  const [authMode, setAuthMode] = useState<"login" | "register" | null>(null);
+  const [applyFormation, setApplyFormation] = useState<Formation | null>(null);
 
   const [formations, setFormations] = useState<Formation[]>([]);
   const [programs, setPrograms] = useState<Program[]>([]);
@@ -209,14 +252,13 @@ function App() {
   const [categoryFilter, setCategoryFilter] = useState("");
   const [tagFilter, setTagFilter] = useState("");
   const [levelFilter, setLevelFilter] = useState("");
-  const [selectedFormation, setSelectedFormation] = useState<Formation | null>(null);
-  const [selectedProgram, setSelectedProgram] = useState<Program | null>(null);
-  const [selectedSeasonId, setSelectedSeasonId] = useState<number | null>(null);
+  const [sort, setSort] = useState("title");
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [activeTab, setActiveTab] = useState("Overview");
 
   const [wishlist, setWishlist] = useState<WishlistEntry[]>([]);
   const [myEnrollments, setMyEnrollments] = useState<Enrollment[]>([]);
   const [myPayments, setMyPayments] = useState<Payment[]>([]);
-
   const [students, setStudents] = useState<StudentProfile[]>([]);
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
@@ -228,7 +270,7 @@ function App() {
 
   const notify = useCallback((kind: Toast["kind"], text: string) => {
     setToast({ kind, text });
-    window.setTimeout(() => setToast((current) => current?.text === text ? null : current), 5200);
+    window.setTimeout(() => setToast((current) => (current?.text === text ? null : current)), 4200);
   }, []);
 
   const loadPublicData = useCallback(async () => {
@@ -246,15 +288,13 @@ function App() {
     if (results[2].status === "fulfilled") setCategories(results[2].value);
     if (results[3].status === "fulfilled") setTags(results[3].value);
     if (results[4].status === "fulfilled") setSeasons(results[4].value);
+    setLoading(false);
   }, []);
 
-  const detectRole = useCallback(async (): Promise<ApiUser> => {
+  const detectRole = useCallback(async (): Promise<{ role: UserRole; profile: StudentProfile | null }> => {
     try {
-      const student = await api.get<StudentProfile>("/students/me/");
-      return { role: "student", profile: student };
-    } catch {
-      // StudentMe returns 404 for workers; anonymous users are denied.
-    }
+      return { role: "student", profile: await api.get<StudentProfile>("/students/me/") };
+    } catch { /* workers and guests do not have a student profile */ }
     try {
       await api.list<StudentProfile>("/students/");
       return { role: "worker", profile: null };
@@ -290,7 +330,6 @@ function App() {
     const assign = <T,>(index: number, setter: (data: T[]) => void) => {
       const result = results[index];
       if (result.status === "fulfilled") setter(result.value as T[]);
-      else notify("error", errorMessage(result.reason));
     };
     assign<StudentProfile>(0, setStudents);
     assign<Enrollment>(1, setEnrollments);
@@ -302,19 +341,19 @@ function App() {
     assign<Program>(7, setPrograms);
     assign<Category>(8, setCategories);
     assign<Tag>(9, setTags);
-  }, [notify]);
+  }, []);
 
-  const refreshRole = useCallback(async () => {
+  const refreshRole = useCallback(async (land = false) => {
     const account = await detectRole();
     setRole(account.role);
     setProfile(account.profile);
-    if (account.role === "student") setTopPage("student");
-    if (account.role === "worker") setTopPage("workspace");
+    if (land && account.role === "student") setView("student");
+    if (land && account.role === "worker") setView("staff");
   }, [detectRole]);
 
   useEffect(() => {
     void loadPublicData();
-    void refreshRole();
+    void refreshRole(true);
   }, [loadPublicData, refreshRole]);
 
   useEffect(() => {
@@ -325,38 +364,52 @@ function App() {
   const visibleFormations = useMemo(() => {
     const term = search.trim().toLowerCase();
     return formations.filter((formation) => {
-      const matchesTerm = !term || [formation.title, formation.short_description, formation.description,
-        ...formation.categories.map((item) => item.name), ...formation.tags.map((item) => item.name)]
-        .join(" ").toLowerCase().includes(term);
+      const matchesTerm = !term || [formation.title, formation.short_description, formation.description, ...formation.categories.map((item) => item.name), ...formation.tags.map((item) => item.name)].join(" ").toLowerCase().includes(term);
       const matchesCategory = !categoryFilter || formation.categories.some((item) => String(item.id) === categoryFilter);
       const matchesTag = !tagFilter || formation.tags.some((item) => String(item.id) === tagFilter);
       const matchesLevel = !levelFilter || formation.level === levelFilter;
       return matchesTerm && matchesCategory && matchesTag && matchesLevel;
-    });
-  }, [formations, search, categoryFilter, tagFilter, levelFilter]);
+    }).sort((a, b) => sort === "price-low" ? Number(a.price) - Number(b.price) : sort === "price-high" ? Number(b.price) - Number(a.price) : sort === "hours" ? a.duration_hours - b.duration_hours : a.title.localeCompare(b.title));
+  }, [formations, search, categoryFilter, tagFilter, levelFilter, sort]);
+
+  const selected = formations.find((item) => item.id === selectedId) ?? null;
+  const displayName = profile?.full_name || profile?.first_name || (role === "worker" ? "School staff" : "Learner");
+
+  const go = (next: View) => {
+    setView(next);
+    setMobileMenu(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
   const openFormation = (formation: Formation) => {
-    setSelectedFormation(formation);
-    setSelectedSeasonId(null);
-    setModal("formation");
+    setSelectedId(formation.id);
+    setActiveTab("Overview");
+    go("detail");
   };
 
-  const openProgram = (program: Program) => {
-    setSelectedProgram(program);
-    setSelectedSeasonId(null);
-    setModal("program");
-  };
-
-  const openAuth = (mode: "login" | "register") => {
-    setModal(mode);
+  const runMutation = async (work: () => Promise<unknown>, success: string) => {
+    setBusy(true);
+    try {
+      await work();
+      notify("success", success);
+      await loadPublicData();
+      if (role === "worker") await loadWorkerData();
+      if (role === "student") await loadStudentData();
+      return true;
+    } catch (err) {
+      notify("error", errorMessage(err));
+      return false;
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleLogin = async (username: string, password: string) => {
     setBusy(true);
     try {
       await api.login(username, password);
-      await refreshRole();
-      setModal(null);
+      await refreshRole(true);
+      setAuthMode(null);
       notify("success", "You are signed in.");
     } catch (err) {
       notify("error", errorMessage(err));
@@ -369,9 +422,8 @@ function App() {
     setBusy(true);
     try {
       await api.post("/students/register/", payload);
-      setModal(null);
-      notify("success", "Your student account has been created. Sign in to apply for formations.");
-      openAuth("login");
+      setAuthMode("login");
+      notify("success", "Your student account is ready. Sign in to apply.");
     } catch (err) {
       notify("error", errorMessage(err));
     } finally {
@@ -386,30 +438,27 @@ function App() {
     setWishlist([]);
     setMyEnrollments([]);
     setMyPayments([]);
-    setTopPage("catalog");
-    notify("info", "You have been signed out from this interface.");
+    go("discover");
+    notify("info", "You have signed out.");
   };
 
-  const addToWishlist = async (formation: Formation) => {
+  const toggleWishlist = async (formation: Formation) => {
+    const existing = wishlist.find((item) => item.formation === formation.id);
     if (role !== "student") {
       notify("info", "Create a student account and sign in to save formations.");
-      openAuth("register");
+      setAuthMode("register");
       return;
     }
     try {
-      const entry = await api.post<WishlistEntry>("/wishlist/", { formation: formation.id });
-      setWishlist((current) => [entry, ...current]);
-      notify("success", "Formation added to your wishlist.");
-    } catch (err) {
-      notify("error", errorMessage(err));
-    }
-  };
-
-  const removeWishlist = async (entry: WishlistEntry) => {
-    try {
-      await api.delete(`/wishlist/${entry.id}/`);
-      setWishlist((current) => current.filter((item) => item.id !== entry.id));
-      notify("success", "Removed from wishlist.");
+      if (existing) {
+        await api.delete(`/wishlist/${existing.id}/`);
+        setWishlist((current) => current.filter((item) => item.id !== existing.id));
+        notify("success", "Removed from your learning list.");
+      } else {
+        const entry = await api.post<WishlistEntry>("/wishlist/", { formation: formation.id });
+        setWishlist((current) => [entry, ...current]);
+        notify("success", "Saved to your learning list.");
+      }
     } catch (err) {
       notify("error", errorMessage(err));
     }
@@ -417,309 +466,600 @@ function App() {
 
   const applyToSeason = async (seasonId: number) => {
     if (role !== "student") {
-      notify("info", "Please sign in with your student account before applying.");
-      openAuth("login");
+      notify("info", "Sign in with your student account before applying.");
+      setAuthMode("login");
       return;
     }
-    setBusy(true);
-    try {
-      await api.post<Enrollment>("/enrollments/", { season: seasonId });
-      await loadStudentData();
-      setModal(null);
-      notify("success", "Your application has been submitted. The school will contact you.");
-    } catch (err) {
-      notify("error", errorMessage(err));
-    } finally {
-      setBusy(false);
+    const ok = await runMutation(() => api.post("/enrollments/", { season: seasonId }), "Application submitted. Our team will contact you.");
+    if (ok) {
+      setApplyFormation(null);
+      go("student");
     }
   };
 
-  const runMutation = async (work: () => Promise<unknown>, success: string, reload = true) => {
-    setBusy(true);
-    try {
-      await work();
-      notify("success", success);
-      if (reload) {
-        await loadPublicData();
-        if (role === "worker") await loadWorkerData();
-      }
-      return true;
-    } catch (err) {
-      notify("error", errorMessage(err));
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
+  const pendingCount = enrollments.filter((item) => ["APPLIED", "CONTACTED", "SELECTED", "PAYMENT_PENDING"].includes(item.status)).length;
+  const totalCapacity = seasons.reduce((sum, season) => sum + season.capacity, 0);
+  const totalEnrolled = seasons.reduce((sum, season) => sum + season.confirmed_count, 0);
+  const categoryChoices = [{ id: "", name: "All topics" }, ...categories.map((item) => ({ id: String(item.id), name: item.name }))];
 
-  const refreshAll = async () => {
-    await loadPublicData();
-    if (role === "worker") await loadWorkerData();
-    if (role === "student") await loadStudentData();
-    notify("success", "Data refreshed.");
-  };
-
-  const staffTitle = staffTab === "overview" ? "Overview" : staffTab[0].toUpperCase() + staffTab.slice(1);
-
-  return (
-    <div className="app-shell">
+  return <div className="app-shell">
+    {view === "staff" && role === "worker" ? <StaffShell
+      page={staffPage} setPage={setStaffPage} onExit={() => go("discover")} name={displayName}
+      formations={formations} programs={programs} categories={categories} tags={tags} seasons={seasons}
+      students={students} enrollments={enrollments} payments={payments} sessions={sessions} attendance={attendance}
+      applicationFilter={applicationFilter} setApplicationFilter={setApplicationFilter}
+      attendanceSeasonId={attendanceSeasonId} setAttendanceSeasonId={setAttendanceSeasonId}
+      attendanceSessionId={attendanceSessionId} setAttendanceSessionId={setAttendanceSessionId}
+      pendingCount={pendingCount} totalCapacity={totalCapacity} totalEnrolled={totalEnrolled}
+      busy={busy} onEdit={setEditor} runMutation={runMutation} onRefresh={() => void runMutation(async () => undefined, "Data refreshed.")}
+      onNotify={notify}
+    /> : <>
       <header className="site-header">
-        <button className="brand" onClick={() => setTopPage("catalog")} aria-label="Go to formations home">
-          <span className="brand-mark"><Icon name="book" size={21} /></span>
-          <span><strong>Workshop</strong><small>LEARNING CENTER</small></span>
-        </button>
-        <nav className="main-nav" aria-label="Main navigation">
-          <button className={topPage === "catalog" ? "active" : ""} onClick={() => setTopPage("catalog")}>Formations</button>
-          <button className={topPage === "programs" ? "active" : ""} onClick={() => setTopPage("programs")}>Programs</button>
-          {role === "student" && <button className={topPage === "student" ? "active" : ""} onClick={() => setTopPage("student")}>My learning</button>}
-          {role === "worker" && <button className={topPage === "workspace" ? "active" : ""} onClick={() => setTopPage("workspace")}>Staff workspace</button>}
-        </nav>
-        <div className="header-actions">
-          {role === "guest" ? <><button className="button button-quiet" onClick={() => openAuth("login")}>Sign in</button><button className="button button-dark" onClick={() => openAuth("register")}>Create account</button></> : <>
-            <span className="account-chip"><span className="avatar">{(profile?.full_name || profile?.username || "S").slice(0, 1).toUpperCase()}</span><span>{profile?.full_name || profile?.username || (role === "worker" ? "Staff account" : "Student")}</span></span>
-            <button className="icon-button" onClick={handleLogout} title="Sign out"><Icon name="logout" /></button>
-          </>}
+        <div className="header-inner">
+          <button className="brand" onClick={() => go("discover")} aria-label="Learn Me home"><img src={logo} alt="Learn Me" /></button>
+          <button className="mobile-toggle icon-btn" onClick={() => setMobileMenu(!mobileMenu)}><Menu size={21} /></button>
+          <nav className={`main-nav ${mobileMenu ? "open" : ""}`}>
+            <button className={view === "discover" ? "active" : ""} onClick={() => go("discover")}>Explore</button>
+            <button className={view === "programs" ? "active" : ""} onClick={() => go("programs")}>Programs</button>
+            {role === "student" && <button className={view === "student" ? "active" : ""} onClick={() => go("student")}>My learning</button>}
+            {role === "worker" && <button onClick={() => go("staff")}>Staff workspace</button>}
+            <a href="#why" onClick={() => setMobileMenu(false)}>Why Learn Me</a>
+            <a href="#contact" onClick={() => setMobileMenu(false)}>Contact</a>
+          </nav>
+          <div className="header-actions">
+            {role === "guest" ? <>
+              <button className="login-link" onClick={() => setAuthMode("login")}>Log in</button>
+              <button className="btn btn-primary btn-small" onClick={() => setAuthMode("register")}>Join Learn Me <ArrowUpRight size={15} /></button>
+            </> : <div className="user-menu">
+              <button className="avatar-btn" onClick={() => go(role === "worker" ? "staff" : "student")}><span className="avatar">{displayName.slice(0, 1)}</span><span className="user-name">{displayName.split(" ")[0]}</span><ChevronDown size={14} /></button>
+              <button className="icon-btn" title="Sign out" onClick={handleLogout}><LogOut size={17} /></button>
+            </div>}
+          </div>
         </div>
       </header>
 
-      {topPage === "catalog" && (
-        <>
-          <section className="hero-section">
-            <div className="hero-copy"><span className="eyebrow light">PRACTICAL LEARNING · REAL SKILLS</span><h1>Build skills that<br /><em>move you forward.</em></h1><p>Hands-on electronics and technology training, taught step by step by people who work with the tools every day.</p><div className="hero-actions"><button className="button button-accent" onClick={() => document.getElementById("catalog")?.scrollIntoView({ behavior: "smooth" })}>Explore formations <Icon name="arrow" size={16} /></button><span className="hero-caption"><Icon name="check" size={15} /> Practical, focused, accessible</span></div></div>
-            <div className="hero-art"><div className="hero-orbit orbit-one" /><div className="hero-orbit orbit-two" /><div className="hero-core"><span>01</span><strong>LEARN<br />BY DOING</strong><small>electronics · engineering · skills</small></div><div className="hero-floating float-top">◌ <span>Microcontrollers</span></div><div className="hero-floating float-bottom">⌁ <span>Hands-on projects</span></div></div>
-          </section>
-          <section className="trust-strip"><div><strong>{formations.length || "—"}</strong><span>Formations</span></div><div><strong>{programs.length || "—"}</strong><span>Learning programs</span></div><div><strong>Practical</strong><span>Project-focused teaching</span></div><div><strong>Flexible</strong><span>Scheduled seasons</span></div></section>
-          <main id="catalog" className="content-section">
-            <div className="section-heading"><div><span className="eyebrow">FIND YOUR NEXT SKILL</span><h2>Explore formations</h2><p>Search the catalogue or narrow it down by topic and level.</p></div><div className="result-count">{visibleFormations.length} formation{visibleFormations.length === 1 ? "" : "s"}</div></div>
-            <div className="filter-panel">
-              <label className="search-box"><Icon name="search" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search electronics, Arduino, soldering…" /></label>
-              <label className="select-field"><span>Category</span><select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)}><option value="">All categories</option>{categories.map((category) => <option value={category.id} key={category.id}>{category.name}</option>)}</select></label>
-              <label className="select-field"><span>Tag</span><select value={tagFilter} onChange={(event) => setTagFilter(event.target.value)}><option value="">All tags</option>{tags.map((tag) => <option value={tag.id} key={tag.id}>{tag.name}</option>)}</select></label>
-              <label className="select-field"><span>Level</span><select value={levelFilter} onChange={(event) => setLevelFilter(event.target.value)}><option value="">All levels</option>{LEVELS.map((level) => <option value={level.value} key={level.value}>{level.label}</option>)}</select></label>
-              <button className="filter-reset" onClick={() => { setSearch(""); setCategoryFilter(""); setTagFilter(""); setLevelFilter(""); }}>Reset</button>
+      {view === "discover" && <main>
+        <section className="hero-section">
+          <div className="hero-grid">
+            <div className="hero-copy">
+              <div className="eyebrow"><span className="eyebrow-dot"></span> LEARN DIFFERENTLY. BUILD WHAT'S NEXT.</div>
+              <h1>Curiosity is the<br /><span>beginning</span> of<br />everything<span className="orange-dot">.</span></h1>
+              <p className="hero-description">Real skills. Real projects. A whole new way to see what you're capable of. Find your next formation and take your mind up.</p>
+              <div className="hero-actions"><button className="btn btn-primary" onClick={() => document.getElementById("catalogue")?.scrollIntoView({ behavior: "smooth" })}>Explore formations <ArrowRight size={17} /></button><button className="text-btn" onClick={() => go("programs")}>Discover our programs <ArrowUpRight size={16} /></button></div>
+              <div className="hero-proof"><div className="avatar-stack"><span>Y</span><span>A</span><span>L</span><span>+</span></div><div><strong>{formations.length || "—"} formations</strong><small>{programs.length} learning programs</small></div><div className="proof-stars">★★★★★</div></div>
             </div>
-            {error && <div className="inline-error">{error}</div>}
-            {visibleFormations.length ? <div className="formation-grid">{visibleFormations.map((formation) => <FormationCard key={formation.id} formation={formation} onOpen={() => openFormation(formation)} />)}</div> : <EmptyState title="No formations found" detail="Try changing your search or filters. New courses may be added soon." />}
-          </main>
-          <section className="program-promo"><div><span className="eyebrow light">LEARN IN SEQUENCE</span><h2>Prefer a structured path?</h2><p>Explore programs that combine related formations into a guided learning journey.</p><button className="button button-accent" onClick={() => setTopPage("programs")}>Explore programs <Icon name="arrow" size={16} /></button></div><div className="promo-stack"><div className="stack-card stack-back">ELECTRONICS 03</div><div className="stack-card stack-mid">ELECTRONICS 02</div><div className="stack-card stack-front"><span>LEARNING PATH</span><strong>Electronics<br />from the ground up</strong><small>CURATED PROGRAM</small></div></div></section>
-        </>
-      )}
+            <div className="hero-art">
+              <div className="art-orbit orbit-one"></div><div className="art-orbit orbit-two"></div>
+              <div className="hero-photo"><img src="https://images.unsplash.com/photo-1581092160562-40aa08e78837?auto=format&fit=crop&w=1100&q=90" alt="Students working on a practical electronics project" /></div>
+              <div className="floating-card float-course"><span className="float-icon cyan"><Cpu size={19} /></span><div><b>Think. Build. Repeat.</b><small>Hands-on learning</small></div><Sparkles size={16} className="float-spark" /></div>
+              <div className="floating-card float-hours"><div className="hours-ring"><span>25<small>HRS</small></span></div><div><b>Learn at your pace</b><small>Structured, practical sessions</small></div></div>
+              <div className="hero-sticker"><span>TAKE</span><b>YOUR<br />MIND UP</b><ArrowUpRight size={20} /></div>
+              <div className="art-dots dots-a"></div><div className="art-dots dots-b"></div>
+            </div>
+          </div>
+          <div className="hero-bottom"><span><Zap size={15} /> Practical-first formations</span><span><Users size={15} /> Small learning groups</span><span><Award size={15} /> Skills that move you forward</span></div>
+        </section>
 
-      {topPage === "programs" && <main className="content-section page-section"><div className="section-heading"><div><span className="eyebrow">STRUCTURED LEARNING</span><h2>Learning programs</h2><p>Follow a sequence of formations with one program price.</p></div><div className="result-count">{programs.length} program{programs.length === 1 ? "" : "s"}</div></div>{programs.length ? <div className="program-grid">{programs.map((program) => <article className="program-card" key={program.id}><button className="program-image" onClick={() => openProgram(program)}>{program.image ? <img src={mediaUrl(program.image)} alt={program.title} /> : <div className="image-placeholder"><Icon name="layers" size={32} /><span>Learning path</span></div>}</button><div className="program-card-body"><span className="eyebrow">{program.formations.length} FORMATIONS</span><button className="title-button" onClick={() => openProgram(program)}><h3>{program.title}</h3></button><p>{program.description || "A structured program built from related formations."}</p><div className="program-card-footer"><strong>{money(program.price)}</strong><button className="text-action" onClick={() => openProgram(program)}>View program <Icon name="arrow" size={15} /></button></div></div></article>)}</div> : <EmptyState title="No published programs yet" detail="Our learning programs will appear here when they are published." />}</main>}
+        <section className="catalogue-section section-wrap" id="catalogue">
+          <div className="section-heading"><div><div className="eyebrow">FIND YOUR NEXT CHALLENGE</div><h2>Explore <span>formations.</span></h2><p>Choose a skill. Follow your curiosity. Make something real.</p></div><button className="outline-btn" onClick={() => go("programs")}>View learning programs <ArrowUpRight size={16} /></button></div>
+          <div className="catalogue-toolbar">
+            <div className="search-box"><Search size={18} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search formations, skills or topics..." />{search && <button onClick={() => setSearch("")}><X size={15} /></button>}</div>
+            <button className={`filter-toggle ${showFilters ? "selected" : ""}`} onClick={() => setShowFilters(!showFilters)}><Filter size={17} /> Filters <span>{(categoryFilter ? 1 : 0) + (levelFilter ? 1 : 0) + (tagFilter ? 1 : 0)}</span></button>
+            <div className="sort-select"><span>Sort by</span><SelectMenu label="Sort formations" value={sort} onChange={setSort} options={[{ value: "title", label: "Name" }, { value: "price-low", label: "Price: low to high" }, { value: "price-high", label: "Price: high to low" }, { value: "hours", label: "Duration" }]} /></div>
+          </div>
+          {showFilters && <div className="filter-panel">
+            <div><label>Category</label><div className="filter-chips">{categoryChoices.map((item) => <button key={item.id || "all"} className={categoryFilter === item.id ? "chosen" : ""} onClick={() => setCategoryFilter(item.id)}>{item.name}</button>)}</div></div>
+            <div><label>Tag</label><div className="filter-chips"><button className={tagFilter === "" ? "chosen" : ""} onClick={() => setTagFilter("")}>All tags</button>{tags.map((tag) => <button key={tag.id} className={tagFilter === String(tag.id) ? "chosen" : ""} onClick={() => setTagFilter(String(tag.id))}>#{tag.name}</button>)}</div></div>
+            <div><label>Experience level</label><div className="filter-chips">{LEVELS.map((level) => <button key={level.value || "all"} className={levelFilter === level.value ? "chosen" : ""} onClick={() => setLevelFilter(level.value)}>{level.label}</button>)}</div></div>
+            <button className="clear-filters" onClick={() => { setCategoryFilter(""); setLevelFilter(""); setTagFilter(""); setSearch(""); }}>Clear all</button>
+          </div>}
+          <div className="category-row">{categoryChoices.map((item, index) => { const Icon = categoryIcon(index); return <button key={item.id || "all"} className={`category-pill ${categoryFilter === item.id ? "active" : ""}`} onClick={() => setCategoryFilter(item.id)}><Icon size={15} /> {item.name}</button>; })}</div>
+          {error && <div className="inline-error">{error}</div>}
+          <div className="results-meta"><span><b>{loading ? "…" : visibleFormations.length}</b> formations to explore</span><span>Built around real-world practice <Sparkles size={14} /></span></div>
+          {visibleFormations.length ? <div className="formation-grid">{visibleFormations.map((formation) => <FormationCard key={formation.id} formation={formation} saved={wishlist.some((item) => item.formation === formation.id)} onOpen={() => openFormation(formation)} onSave={() => void toggleWishlist(formation)} />)}</div> : !loading && <EmptyState title="No formations found" body="Try a different search or clear your filters." action={() => { setSearch(""); setCategoryFilter(""); setLevelFilter(""); setTagFilter(""); }} />}
+        </section>
+        <section className="program-promo"><div className="promo-inner"><div><div className="eyebrow light">GO FURTHER, STEP BY STEP</div><h2>One skill opens a door.<br /><span>A program opens a path.</span></h2><p>Follow a structured learning journey, from the fundamentals to more advanced projects.</p><button className="btn btn-white" onClick={() => go("programs")}>Explore our programs <ArrowRight size={16} /></button></div><div className="promo-path"><div className="path-line"></div>{["Discover", "Experiment", "Build", "Master"].map((step, index) => <div className="path-step" key={step}><span>{`0${index + 1}`}</span><b>{step}</b></div>)}</div><div className="promo-orb"></div></div></section>
+        <section className="why-section section-wrap" id="why"><div className="section-heading"><div><div className="eyebrow">THE LEARN ME WAY</div><h2>Knowledge is good.<br /><span>Knowing how is better.</span></h2></div><p className="heading-side">We believe the best way to learn is to get your hands busy, ask better questions, and turn ideas into things that work.</p></div><div className="why-grid"><WhyCard icon={<Cpu />} number="01" title="Learn by doing" text="Work with real tools, components and technology—not just slides." /><WhyCard icon={<Users />} number="02" title="Learn together" text="Grow with supportive instructors and a community of curious minds." /><WhyCard icon={<Award />} number="03" title="Build confidence" text="Finish with practical projects that show what you can do." /></div></section>
+        <section className="cta-section" id="contact"><div className="cta-inner"><div className="cta-mark"><Sparkles size={28} /></div><div><div className="eyebrow light">YOUR NEXT CHAPTER STARTS HERE</div><h2>Have an idea?<br />Let's make it real.</h2><p>Find the formation that gets you moving.</p></div><button className="btn btn-white" onClick={() => document.getElementById("catalogue")?.scrollIntoView({ behavior: "smooth" })}>Find your formation <ArrowUpRight size={17} /></button></div></section>
+      </main>}
 
-      {topPage === "student" && role === "student" && <StudentDashboard profile={profile} wishlist={wishlist} enrollments={myEnrollments} payments={myPayments} onOpenFormation={(slug) => { const item = formations.find((formation) => formation.slug === slug); if (item) openFormation(item); }} onRemoveWishlist={removeWishlist} onBrowse={() => setTopPage("catalog")} />}
+      {view === "programs" && <main className="inner-page section-wrap">
+        <div className="breadcrumb"><button onClick={() => go("discover")}>Home</button><ChevronRight size={14} /> Programs</div>
+        <div className="page-intro"><div className="eyebrow">LEARNING JOURNEYS</div><h1>Go beyond a single <span>formation.</span></h1><p>Programs connect formations into a clear path, so every new skill builds on the last.</p></div>
+        {programs.length ? <div className="program-grid">{programs.map((program) => <ProgramCard key={program.id} program={program} formations={formations} onOpen={openFormation} />)}</div> : <EmptyState title="No published programs yet" body="Learning programs will appear here when the school publishes them." action={() => go("discover")} />}
+      </main>}
 
-      {topPage === "workspace" && role === "worker" && <StaffWorkspace
-        tab={staffTab} setTab={setStaffTab} staffTitle={staffTitle} busy={busy}
-        formations={formations} programs={programs} categories={categories} tags={tags} seasons={seasons}
-        students={students} enrollments={enrollments} payments={payments} sessions={sessions} attendance={attendance}
-        applicationFilter={applicationFilter} setApplicationFilter={setApplicationFilter}
-        attendanceSeasonId={attendanceSeasonId} setAttendanceSeasonId={setAttendanceSeasonId}
-        attendanceSessionId={attendanceSessionId} setAttendanceSessionId={setAttendanceSessionId}
-        refresh={refreshAll} runMutation={runMutation} notify={notify}
+      {view === "detail" && selected && <FormationDetail
+        formation={selected}
+        seasons={seasons.filter((season) => season.formation === selected.id && season.status === "OPEN")}
+        programs={programs}
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        saved={wishlist.some((item) => item.formation === selected.id)}
+        onBack={() => go("discover")}
+        onApply={() => setApplyFormation(selected)}
+        onSave={() => void toggleWishlist(selected)}
       />}
 
-      {modal === "login" && <AuthModal mode="login" busy={busy} onClose={() => setModal(null)} onSubmit={handleLogin} onSwitch={() => openAuth("register")} />}
-      {modal === "register" && <AuthModal mode="register" busy={busy} onClose={() => setModal(null)} onRegister={handleRegister} onSwitch={() => openAuth("login")} />}
-      {modal === "formation" && selectedFormation && <FormationDetailModal
-        formation={selectedFormation}
-        seasons={seasons.filter((season) => season.formation === selectedFormation.id && season.status === "OPEN")}
-        wished={wishlist.some((item) => item.formation === selectedFormation.id)}
-        selectedSeasonId={selectedSeasonId} setSelectedSeasonId={setSelectedSeasonId}
-        role={role} busy={busy} onClose={() => setModal(null)} onWishlist={() => addToWishlist(selectedFormation)}
-        onApply={applyToSeason} onLogin={() => openAuth("login")} onRegister={() => openAuth("register")}
-      />}
-      {modal === "program" && selectedProgram && <ProgramDetailModal
-        program={selectedProgram}
+      {view === "student" && role === "student" && <StudentPortal
+        profile={profile}
+        enrollments={myEnrollments}
+        payments={myPayments}
+        wishlist={wishlist}
         formations={formations}
-        seasons={seasons.filter((season) => season.program === selectedProgram.id && season.status === "OPEN")}
-        selectedSeasonId={selectedSeasonId} setSelectedSeasonId={setSelectedSeasonId}
-        role={role} busy={busy} onClose={() => setModal(null)} onApply={applyToSeason}
-        onOpenFormation={openFormation} onLogin={() => openAuth("login")}
+        onOpen={openFormation}
+        onBrowse={() => go("discover")}
+        onRemove={(entry) => void toggleWishlist(formations.find((item) => item.id === entry.formation) || { id: entry.formation } as Formation)}
       />}
 
-      {toast && <ToastView toast={toast} onClose={() => setToast(null)} />}
+      <Footer onExplore={() => go("discover")} onPrograms={() => go("programs")} />
+    </>}
+
+    {authMode && <AuthModal mode={authMode} busy={busy} onClose={() => setAuthMode(null)} onLogin={handleLogin} onRegister={handleRegister} onSwitch={() => setAuthMode(authMode === "login" ? "register" : "login")} />}
+    {applyFormation && <ApplyModal formation={applyFormation} seasons={seasons.filter((season) => season.formation === applyFormation.id && season.status === "OPEN")} busy={busy} needsAccount={role !== "student"} onClose={() => setApplyFormation(null)} onApply={applyToSeason} onLogin={() => { setApplyFormation(null); setAuthMode("login"); }} />}
+    {editor?.kind === "formation" && <FormationEditor item={editor.item} categories={categories} tags={tags} busy={busy} onClose={() => setEditor(null)} onSave={(payload) => runMutation(() => editor.item ? api.patch(`/catalog/${editor.item.slug}/`, payload) : api.post("/catalog/", payload), editor.item ? "Formation updated." : "Formation created.").then((ok) => { if (ok) setEditor(null); return ok; })} />}
+    {editor?.kind === "program" && <ProgramEditor item={editor.item} formations={formations} busy={busy} onClose={() => setEditor(null)} onSave={(payload) => runMutation(() => editor.item ? api.patch(`/programs/${editor.item.slug}/`, payload) : api.post("/programs/", payload), editor.item ? "Program updated." : "Program created.").then((ok) => { if (ok) setEditor(null); return ok; })} />}
+    {editor?.kind === "season" && <SeasonEditor item={editor.item} formations={formations} programs={programs} busy={busy} onClose={() => setEditor(null)} onSave={(payload) => runMutation(() => editor.item ? api.patch(`/seasons/${editor.item.id}/`, payload) : api.post("/seasons/", payload), editor.item ? "Season updated." : "Season created.").then((ok) => { if (ok) setEditor(null); return ok; })} />}
+    {editor?.kind === "student" && <StudentEditor item={editor.item} busy={busy} onClose={() => setEditor(null)} onSave={(payload) => runMutation(() => editor.item ? api.patch(`/students/${editor.item.id}/`, payload) : api.post("/students/", payload), editor.item ? "Student updated." : "Student account created.").then((ok) => { if (ok) setEditor(null); return ok; })} />}
+    {editor?.kind === "session" && <SessionEditor seasons={seasons.filter((season) => season.status === "STARTED")} busy={busy} onClose={() => setEditor(null)} onSave={(payload) => runMutation(() => api.post("/sessions/", payload), "Class session created.").then((ok) => { if (ok) setEditor(null); return ok; })} />}
+    {editor?.kind === "payment" && <PaymentEditor enrollment={editor.item} busy={busy} onClose={() => setEditor(null)} onSave={(payload) => runMutation(() => api.post("/payments/", payload), "Payment recorded.").then((ok) => { if (ok) setEditor(null); return ok; })} />}
+    {editor?.kind === "enrollment" && <EnrollmentEditor students={students} seasons={seasons.filter((season) => season.status === "OPEN")} busy={busy} onClose={() => setEditor(null)} onSave={(payload) => runMutation(() => api.post("/enrollments/", payload), "Application created.").then((ok) => { if (ok) setEditor(null); return ok; })} />}
+    {toast && <div className="toast"><CheckCircle2 size={18} />{toast.text}<button onClick={() => setToast(null)}><X size={15} /></button></div>}
+  </div>;
+}
+
+function FormationCard({ formation, saved, onOpen, onSave }: { formation: Formation; saved: boolean; onOpen: () => void; onSave: () => void }) {
+  const category = formation.categories[0]?.name || "Formation";
+  return <article className="formation-card">
+    <div className="card-image" onClick={onOpen}>
+      {formation.image ? <img src={mediaUrl(formation.image)} alt={formation.title} /> : <div className="image-fallback"><BookOpen size={28} /></div>}
+      <span className="image-category">{category}</span>
+      <button className={`save-btn ${saved ? "saved" : ""}`} aria-label="Save formation" onClick={(event) => { event.stopPropagation(); onSave(); }}><BookMarked size={17} /></button>
     </div>
-  );
+    <div className="card-content">
+      <div className="card-meta"><span className={`level-dot ${formation.level.toLowerCase()}`}></span>{levelLabel(formation.level)}<span className="meta-sep">·</span><Clock3 size={13} />{formation.duration_hours} hours</div>
+      <h3 onClick={onOpen}>{formation.title}</h3>
+      <p>{formation.short_description || formation.description}</p>
+      <div className="tag-row">{formation.tags.slice(0, 3).map((tag) => <span key={tag.id}>#{tag.name}</span>)}</div>
+      <div className="card-footer"><div><small>FORMATION PRICE</small><strong>{money(formation.price)}</strong>{Number(formation.entrance_fee) > 0 && <small>Entrance {money(formation.entrance_fee)}</small>}</div><button className="card-arrow" onClick={onOpen} aria-label={`View ${formation.title}`}><ArrowUpRight size={19} /></button></div>
+    </div>
+  </article>;
 }
 
-function AuthModal({ mode, busy, onClose, onSubmit, onRegister, onSwitch }: {
-  mode: "login" | "register"; busy: boolean; onClose: () => void;
-  onSubmit?: (username: string, password: string) => void;
-  onRegister?: (payload: Record<string, string>) => void;
-  onSwitch: () => void;
-}) {
-  const [form, setForm] = useState({ username: "", email: "", first_name: "", last_name: "", phone_number: "", password: "" });
-  const update = (field: keyof typeof form, value: string) => setForm((current) => ({ ...current, [field]: value }));
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (mode === "login") onSubmit?.(form.username, form.password);
-    else onRegister?.(form);
-  };
-  return <ModalShell title={mode === "login" ? "Welcome back" : "Create your student account"} onClose={onClose}>
-    <form className="form-stack" onSubmit={submit}>
-      {mode === "register" && <><div className="form-two"><label className="form-field"><span>First name</span><input required value={form.first_name} onChange={(event) => update("first_name", event.target.value)} /></label><label className="form-field"><span>Last name</span><input required value={form.last_name} onChange={(event) => update("last_name", event.target.value)} /></label></div><label className="form-field"><span>Email address</span><input type="email" required value={form.email} onChange={(event) => update("email", event.target.value)} /></label><label className="form-field"><span>Phone number</span><input type="tel" required value={form.phone_number} onChange={(event) => update("phone_number", event.target.value)} /></label></>}
-      <label className="form-field"><span>Username</span><input autoComplete="username" required value={form.username} onChange={(event) => update("username", event.target.value)} /></label>
-      <label className="form-field"><span>Password</span><input type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} required value={form.password} onChange={(event) => update("password", event.target.value)} /></label>
-      {mode === "register" && <p className="form-hint">Use a strong password. Your application is reviewed by the school team before your place is confirmed.</p>}
-      <button className="button button-dark button-full" disabled={busy}>{busy ? "Please wait…" : mode === "login" ? "Sign in" : "Create account"}</button>
-    </form>
-    <div className="modal-switch">{mode === "login" ? "Don't have a student account?" : "Already have an account?"} <button onClick={onSwitch}>{mode === "login" ? "Register" : "Sign in"}</button></div>
-  </ModalShell>;
+function ProgramCard({ program, formations, onOpen }: { program: Program; formations: Formation[]; onOpen: (formation: Formation) => void }) {
+  return <article className="program-card">
+    <div className="program-image">{program.image ? <img src={mediaUrl(program.image)} alt={program.title} /> : <div className="image-fallback"><Layers3 size={28} /></div>}<span><Layers3 size={14} /> LEARNING PROGRAM</span></div>
+    <div className="program-body">
+      <div className="program-level">{program.formations.length} formations</div>
+      <h2>{program.title}</h2>
+      <h4>{money(program.price)}</h4>
+      <p>{program.description || "A structured path built from related formations."}</p>
+      <div className="program-members">{program.formations.map((item, index) => <button key={item.id} onClick={() => { const match = formations.find((formation) => formation.id === item.id); if (match) onOpen(match); }}><span>0{index + 1}</span>{item.title}<ArrowUpRight size={14} /></button>)}</div>
+      <div className="program-price"><div><small>PROGRAM PRICE</small><strong>{money(program.price)}</strong></div><span>{program.formations.length} formations</span></div>
+    </div>
+  </article>;
 }
 
-function FormationDetailModal({ formation, seasons, wished, selectedSeasonId, setSelectedSeasonId, role, busy, onClose, onWishlist, onApply, onLogin, onRegister }: {
-  formation: Formation; seasons: Season[]; wished: boolean; selectedSeasonId: number | null; setSelectedSeasonId: (id: number | null) => void;
-  role: UserRole; busy: boolean; onClose: () => void; onWishlist: () => void; onApply: (id: number) => void; onLogin: () => void; onRegister: () => void;
+function FormationDetail({ formation, seasons, programs, activeTab, setActiveTab, onBack, onApply, onSave, saved }: {
+  formation: Formation; seasons: Season[]; programs: Program[]; activeTab: string; setActiveTab: (value: string) => void;
+  onBack: () => void; onApply: () => void; onSave: () => void; saved: boolean;
 }) {
-  const selected = seasons.find((season) => season.id === selectedSeasonId) || seasons[0];
-  return <ModalShell title={formation.title} onClose={onClose} wide>
-    <div className="detail-layout"><div className="detail-media">{formation.image ? <img src={mediaUrl(formation.image)} alt={formation.title} /> : <div className="image-placeholder large"><Icon name="book" size={42} /><span>Formation</span></div>}{formation.video_url && (videoEmbedUrl(formation.video_url) ? <div className="video-frame"><iframe src={videoEmbedUrl(formation.video_url) || undefined} title={`${formation.title} introduction`} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen /></div> : <a className="video-link" href={formation.video_url} target="_blank" rel="noreferrer">▶ Watch introduction video</a>)}</div><div className="detail-main"><div className="tag-row">{formation.categories.map((item) => <span className="mini-tag" key={item.id}>{item.name}</span>)}<span className="level-pill static">{LEVELS.find((item) => item.value === formation.level)?.label}</span></div><p className="detail-description">{formation.description}</p><div className="detail-facts"><div><strong>{formation.duration_hours}h</strong><span>Total hours</span></div><div><strong>{formation.duration_weeks || "Flexible"}</strong><span>Weeks</span></div><div><strong>{money(formation.price)}</strong><span>Formation price</span></div></div>{formation.tags.length > 0 && <div className="detail-tags"><span>Topics</span>{formation.tags.map((tag) => <span className="tag-outline" key={tag.id}>#{tag.name}</span>)}</div>}
-      <div className="apply-panel"><div><span className="eyebrow">NEXT STEP</span><h3>Join an upcoming season</h3><p>Submit an application. The school team will contact you to confirm your interest and explain payment.</p></div>{seasons.length ? <><label className="form-field"><span>Available season</span><select value={selectedSeasonId ?? seasons[0].id} onChange={(event) => setSelectedSeasonId(Number(event.target.value))}>{seasons.map((season) => <option key={season.id} value={season.id}>{season.name} · {dateLabel(season.starts_on)} · {season.remaining_places} places left</option>)}</select></label><div className="apply-price"><strong>{money(selected?.effective_price || formation.price)}</strong><small>{selected ? `Starts ${dateLabel(selected.starts_on)}` : "Formation price"}</small></div><button className="button button-dark button-full" disabled={busy || !selected} onClick={() => selected && onApply(selected.id)}>{busy ? "Submitting…" : "Apply for this season"}</button></> : <div className="no-season">No open season is available right now. Save this formation and check again later.</div>}
-      <button className="button button-outline button-full" onClick={onWishlist} disabled={wished}>{wished ? "Already in your wishlist" : "Save to my wishlist"}</button>{role === "guest" && <div className="auth-inline">You need a student account to apply. <button onClick={onRegister}>Create account</button> or <button onClick={onLogin}>sign in</button>.</div>}</div>
-    </div></div>
-  </ModalShell>;
+  const program = programs.find((item) => item.formations.some((link) => link.id === formation.id));
+  const embed = videoEmbedUrl(formation.video_url);
+  return <main className="detail-page"><div className="section-wrap">
+    <div className="breadcrumb"><button onClick={onBack}>Formations</button><ChevronRight size={14} />{formation.categories[0]?.name || "Catalogue"}<ChevronRight size={14} />{formation.title}</div>
+    <div className="detail-hero">
+      <div className="detail-copy">
+        <div className="detail-label"><span>{formation.categories[0]?.name || "Formation"}</span><span>{levelLabel(formation.level)}</span></div>
+        <h1>{formation.title}</h1>
+        <p>{formation.description}</p>
+        <div className="detail-stats"><span><Clock3 />{formation.duration_hours} total hours</span><span><CalendarDays />{formation.duration_weeks || "Flexible"} weeks</span><span><GraduationCap />Practical projects</span></div>
+        <div className="detail-cta"><button className="btn btn-primary" onClick={onApply}>Apply for this formation <ArrowRight size={17} /></button><button className={`outline-btn ${saved ? "saved-outline" : ""}`} onClick={onSave}><BookMarked size={16} />{saved ? "Saved" : "Save for later"}</button></div>
+      </div>
+      <div className="detail-visual">
+        {formation.image ? <img src={mediaUrl(formation.image)} alt={formation.title} /> : <div className="image-fallback"><BookOpen size={36} /></div>}
+        <div className="detail-price"><small>FORMATION FEE</small><strong>{money(formation.price)}</strong><span>{Number(formation.entrance_fee) > 0 ? `Entrance fee ${money(formation.entrance_fee)} · the rest can be paid later` : "Reviewed by the school team"}</span></div>
+        {embed ? <a className="video-play" href={formation.video_url} target="_blank" rel="noreferrer"><Play size={20} fill="currentColor" /> Watch introduction</a> : formation.video_url ? <a className="video-play" href={formation.video_url} target="_blank" rel="noreferrer"><Play size={20} /> Watch introduction</a> : null}
+      </div>
+    </div>
+    <div className="detail-layout">
+      <div className="detail-main">
+        <div className="detail-tabs">{["Overview", "Topics", "Seasons"].map((tab) => <button key={tab} className={activeTab === tab ? "active" : ""} onClick={() => setActiveTab(tab)}>{tab}</button>)}</div>
+        {activeTab === "Overview" && <div className="detail-tab-content"><h2>{formation.short_description || "About this formation"}</h2><p>{formation.description}</p>{program && <div className="belongs-program"><Layers3 size={21} /><div><small>PART OF A LEARNING PATH</small><b>{program.title}</b><span>{program.formations.length} formations · {money(program.price)}</span></div></div>}</div>}
+        {activeTab === "Topics" && <div className="detail-tab-content"><h2>Categories and tags</h2><div className="tag-row">{formation.categories.map((item) => <span key={item.id}>{item.name}</span>)}{formation.tags.map((item) => <span key={item.id}>#{item.name}</span>)}</div>{!formation.categories.length && !formation.tags.length && <p>Topics will appear here when the school adds them.</p>}</div>}
+        {activeTab === "Seasons" && <div className="detail-tab-content"><h2>Open seasons</h2>{seasons.length ? seasons.map((season) => <div className="season-mini" key={season.id}><b>{season.name}</b><span>{dateLabel(season.starts_on)} – {dateLabel(season.ends_on)}</span><div className="seat-meter"><span style={{ width: `${Math.min(100, season.capacity ? (season.confirmed_count / season.capacity) * 100 : 0)}%` }} /></div><small>{season.remaining_places} places left · {money(season.effective_price)}</small></div>) : <p className="muted">No upcoming season is currently open. Save this formation and check again later.</p>}</div>}
+      </div>
+      <aside className="detail-aside"><div className="aside-card"><div className="aside-heading"><CalendarCheck size={19} /><b>Upcoming seasons</b></div>{seasons.length ? seasons.map((season) => <div className="season-mini" key={season.id}><b>{season.name}</b><span>{dateLabel(season.starts_on)} – {dateLabel(season.ends_on)}</span><small>{season.remaining_places} places left</small></div>) : <p className="muted">No upcoming season is currently open.</p>}<button className="btn btn-primary full-btn" onClick={onApply}>Apply now <ArrowRight size={16} /></button></div><div className="aside-help"><CircleHelp size={19} /><div><b>Need help choosing?</b><span>Our team can help you find the right level.</span></div></div></aside>
+    </div>
+  </div></main>;
 }
 
-function ProgramDetailModal({ program, formations, seasons, selectedSeasonId, setSelectedSeasonId, role, busy, onClose, onApply, onOpenFormation, onLogin }: {
-  program: Program; formations: Formation[]; seasons: Season[]; selectedSeasonId: number | null; setSelectedSeasonId: (id: number | null) => void;
-  role: UserRole; busy: boolean; onClose: () => void; onApply: (id: number) => void; onOpenFormation: (item: Formation) => void; onLogin: () => void;
+function StudentPortal({ profile, enrollments, payments, wishlist, formations, onOpen, onBrowse, onRemove }: {
+  profile: StudentProfile | null; enrollments: Enrollment[]; payments: Payment[]; wishlist: WishlistEntry[]; formations: Formation[];
+  onOpen: (formation: Formation) => void; onBrowse: () => void; onRemove: (entry: WishlistEntry) => void;
 }) {
-  const selected = seasons.find((season) => season.id === selectedSeasonId) || seasons[0];
-  const formationDetails = program.formations.map((summary) => formations.find((item) => item.id === summary.id)).filter((item): item is Formation => Boolean(item));
-  return <ModalShell title={program.title} onClose={onClose} wide>
-    <div className="detail-layout"><div className="detail-media">{program.image ? <img src={mediaUrl(program.image)} alt={program.title} /> : <div className="image-placeholder large"><Icon name="layers" size={42} /><span>Program</span></div>}<div className="program-total"><span>PROGRAM PRICE</span><strong>{money(program.price)}</strong></div></div><div className="detail-main"><span className="eyebrow">LEARNING PROGRAM</span><p className="detail-description">{program.description}</p><h3 className="subsection-title">Your learning path</h3><div className="program-timeline">{program.formations.map((item, index) => <div className="timeline-row" key={item.id}><span className="timeline-number">{index + 1}</span><div><strong>{item.title}</strong><small>{item.duration_hours} hours</small></div><button className="text-action" onClick={() => { const match = formationDetails.find((formation) => formation.id === item.id); if (match) onOpenFormation(match); }}>Details <Icon name="arrow" size={14} /></button></div>)}</div><div className="apply-panel"><div><span className="eyebrow">ENROLL IN THE PROGRAM</span><h3>Upcoming program season</h3></div>{seasons.length ? <><label className="form-field"><span>Available season</span><select value={selectedSeasonId ?? seasons[0].id} onChange={(event) => setSelectedSeasonId(Number(event.target.value))}>{seasons.map((season) => <option key={season.id} value={season.id}>{season.name} · {dateLabel(season.starts_on)} · {season.remaining_places} places left</option>)}</select></label><button className="button button-dark button-full" disabled={busy || !selected} onClick={() => selected && onApply(selected.id)}>{busy ? "Submitting…" : `Apply · ${money(selected?.effective_price || program.price)}`}</button></> : <div className="no-season">No open program season is available right now.</div>}{role === "guest" && <div className="auth-inline">Student account required. <button onClick={onLogin}>Sign in to apply</button>.</div>}</div></div></div>
-  </ModalShell>;
-}
-
-function StudentDashboard({ profile, wishlist, enrollments, payments, onOpenFormation, onRemoveWishlist, onBrowse }: {
-  profile: StudentProfile | null; wishlist: WishlistEntry[]; enrollments: Enrollment[]; payments: Payment[];
-  onOpenFormation: (slug: string) => void; onRemoveWishlist: (entry: WishlistEntry) => void; onBrowse: () => void;
-}) {
-  const totalBalance = enrollments.reduce((sum, item) => sum + Number(item.balance_due || 0), 0);
-  return <main className="content-section dashboard-page"><div className="dashboard-welcome"><div><span className="eyebrow">STUDENT AREA</span><h1>Welcome, {profile?.first_name || profile?.username || "student"}.</h1><p>Keep track of your applications, saved formations and payments.</p></div><div className="student-avatar">{(profile?.full_name || "S").slice(0, 1).toUpperCase()}</div></div>
-    <div className="stats-grid student-stats"><div className="stat-card"><span>My applications</span><strong>{enrollments.length}</strong><small>All seasons</small></div><div className="stat-card"><span>Saved formations</span><strong>{wishlist.length}</strong><small>In your wishlist</small></div><div className="stat-card"><span>Payments made</span><strong>{payments.length}</strong><small>Recorded transactions</small></div><div className="stat-card"><span>Outstanding balance</span><strong>{money(totalBalance)}</strong><small>Across your applications</small></div></div>
-    <div className="student-columns"><section className="panel"><div className="panel-heading"><div><span className="eyebrow">YOUR PROGRESS</span><h2>Applications</h2></div></div>{enrollments.length ? <div className="simple-list">{enrollments.map((item) => <div className="simple-list-row" key={item.id}><div><strong>{item.target_title}</strong><small>{item.season_name} · Applied {dateTimeLabel(item.applied_at)}</small></div><StatusBadge value={item.status} /><div className="list-amount"><strong>{money(item.amount_paid)}</strong><small>of {money(item.price_at_enrollment)}</small></div></div>)}</div> : <EmptyState title="No applications yet" detail="When you apply for a season, its progress will appear here." />}</section>
-      <section className="panel"><div className="panel-heading"><div><span className="eyebrow">SAVED FOR LATER</span><h2>My wishlist</h2></div><button className="text-action" onClick={onBrowse}>Browse <Icon name="arrow" size={15} /></button></div>{wishlist.length ? <div className="simple-list">{wishlist.map((item) => <div className="simple-list-row" key={item.id}><div><strong>{item.formation_title}</strong><small>Saved {dateTimeLabel(item.created_at)}</small></div><button className="button button-small button-outline" onClick={() => onOpenFormation(item.formation_slug)}>View</button><button className="icon-button subtle-danger" onClick={() => onRemoveWishlist(item)} title="Remove"><Icon name="trash" size={16} /></button></div>)}</div> : <EmptyState title="Your wishlist is empty" detail="Save formations that interest you and come back when a new season opens." />}</section></div>
-    <section className="panel payment-panel"><div className="panel-heading"><div><span className="eyebrow">PAYMENT HISTORY</span><h2>Payments</h2></div></div>{payments.length ? <div className="table-scroll"><table><thead><tr><th>Formation / season</th><th>Amount</th><th>Method</th><th>Received</th></tr></thead><tbody>{payments.map((payment) => <tr key={payment.id}><td><strong>{payment.enrollment_summary?.student}</strong><small>{payment.enrollment_summary?.season}</small></td><td>{money(payment.amount)}</td><td>{payment.method.replace(/_/g, " ")}</td><td>{dateTimeLabel(payment.received_at)}</td></tr>)}</tbody></table></div> : <p className="muted-text">No payments have been recorded yet.</p>}</section>
+  const [tab, setTab] = useState("My applications");
+  const name = profile?.full_name || profile?.username || "learner";
+  const balance = enrollments.reduce((sum, item) => sum + Number(item.balance_due || 0), 0);
+  return <main className="portal-page section-wrap">
+    <div className="portal-welcome"><div><div className="eyebrow">YOUR LEARNING SPACE</div><h1>Welcome back, <span>{name.split(" ")[0]}.</span></h1><p>Track applications, saved formations and payments.</p></div><div className="portal-quick"><span className="avatar large">{name.slice(0, 1)}</span><div><b>{name}</b><small>{profile?.email}</small></div></div></div>
+    <div className="profile-strip"><span><Mail size={15} />{profile?.email || "—"}</span><span><Phone size={15} />{profile?.phone_number || "—"}</span><span><BookMarked size={15} />Student account</span></div>
+    <div className="portal-stats four">
+      <div><span className="stat-icon blue"><BookOpen /></span><small>APPLICATIONS</small><b>{enrollments.length}</b></div>
+      <div><span className="stat-icon orange"><CalendarDays /></span><small>PAYMENTS</small><b>{payments.length}</b></div>
+      <div><span className="stat-icon green"><BookMarked /></span><small>SAVED</small><b>{wishlist.length}</b></div>
+      <div><span className="stat-icon orange"><ChartNoAxesCombined /></span><small>BALANCE</small><b>{money(balance)}</b></div>
+    </div>
+    <div className="portal-content">
+      <div className="portal-tabs">{["My applications", "Saved formations", "Payments"].map((item) => <button key={item} className={tab === item ? "active" : ""} onClick={() => setTab(item)}>{item}</button>)}</div>
+      {tab === "My applications" && <div className="application-list">{enrollments.length ? enrollments.map((item) => {
+        const formation = formations.find((entry) => entry.title === item.target_title);
+        return <div className="application-row" key={item.id}>{formation?.image ? <img src={mediaUrl(formation.image)} alt="" /> : <div className="image-fallback" style={{ width: 66, height: 55, borderRadius: 7 }}><BookOpen size={16} /></div>}<div className="application-info"><b>{item.target_title}</b><span>{item.season_name}</span><small>Applied {dateTimeLabel(item.applied_at)} · paid {money(item.amount_paid)}</small></div><span className={`status-badge ${statusClass(item.status)}`}>{STATUS_LABELS[item.status]}</span>{formation && <button className="icon-btn" onClick={() => onOpen(formation)}><ArrowUpRight size={17} /></button>}</div>;
+      }) : <EmptyState title="Your learning journey starts here" body="Explore our formations and apply for the one that interests you." action={onBrowse} />}</div>}
+      {tab === "Saved formations" && <div className="saved-grid">{wishlist.length ? wishlist.map((item) => {
+        const formation = formations.find((entry) => entry.id === item.formation);
+        return <div className="saved-item" key={item.id}>{formation?.image ? <img src={mediaUrl(formation.image)} alt="" /> : <div className="image-fallback" style={{ width: 65, height: 55 }}><BookOpen size={16} /></div>}<div><b>{item.formation_title}</b><small>Saved {dateTimeLabel(item.created_at)}</small>{formation && <button onClick={() => onOpen(formation)}>View formation <ArrowRight size={14} /></button>}</div><button className="icon-btn" onClick={() => onRemove(item)}><X size={16} /></button></div>;
+      }) : <EmptyState title="Nothing saved yet" body="Save formations you’re interested in and find them here." action={onBrowse} />}</div>}
+      {tab === "Payments" && <div className="table-scroll">{payments.length ? <table><thead><tr><th>SEASON</th><th>AMOUNT</th><th>TYPE</th><th>METHOD</th><th>RECEIVED</th></tr></thead><tbody>{payments.map((payment) => <tr key={payment.id}><td><b>{payment.enrollment_summary?.season || "Payment"}</b></td><td>{money(payment.amount)}</td><td>{STATUS_LABELS[payment.kind] || payment.kind}</td><td>{payment.method.replace(/_/g, " ")}</td><td>{dateTimeLabel(payment.received_at)}</td></tr>)}</tbody></table> : <EmptyState title="No payments yet" body="Payments recorded by the school will appear here." action={onBrowse} />}</div>}
+    </div>
   </main>;
 }
 
-function StaffWorkspace(props: {
-  tab: StaffTab; setTab: (tab: StaffTab) => void; staffTitle: string; busy: boolean;
+function StaffShell(props: {
+  page: StaffPage; setPage: (page: StaffPage) => void; onExit: () => void; name: string;
   formations: Formation[]; programs: Program[]; categories: Category[]; tags: Tag[]; seasons: Season[];
   students: StudentProfile[]; enrollments: Enrollment[]; payments: Payment[]; sessions: ClassSession[]; attendance: Attendance[];
   applicationFilter: string; setApplicationFilter: (value: string) => void;
   attendanceSeasonId: string; setAttendanceSeasonId: (value: string) => void;
   attendanceSessionId: string; setAttendanceSessionId: (value: string) => void;
-  refresh: () => void; runMutation: (work: () => Promise<unknown>, success: string, reload?: boolean) => Promise<boolean>; notify: (kind: Toast["kind"], text: string) => void;
+  pendingCount: number; totalCapacity: number; totalEnrolled: number; busy: boolean;
+  onEdit: (editor: Editor) => void; runMutation: (work: () => Promise<unknown>, success: string) => Promise<boolean>;
+  onRefresh: () => void; onNotify: (kind: Toast["kind"], text: string) => void;
 }) {
-  const [editor, setEditor] = useState<{ kind: "formation" | "program" | "season" | "student" | "session" | "payment" | "enrollment"; item?: Formation | Program | Season | StudentProfile | ClassSession | Enrollment } | null>(null);
-  const [categoryName, setCategoryName] = useState("");
-  const [categorySlug, setCategorySlug] = useState("");
-  const [tagName, setTagName] = useState("");
-  const [tagSlug, setTagSlug] = useState("");
-  const [taxonomiesOpen, setTaxonomiesOpen] = useState(false);
-  const [statusNotes, setStatusNotes] = useState<Record<number, string>>({});
-  const [statusValues, setStatusValues] = useState<Record<number, EnrollmentStatus>>({});
-  const [forceStart, setForceStart] = useState<Record<number, boolean>>({});
-
-  const activeStudents = props.students.length;
-  const pendingApplications = props.enrollments.filter((item) => ["APPLIED", "CONTACTED", "SELECTED", "PAYMENT_PENDING"].includes(item.status)).length;
-  const inProgress = props.enrollments.filter((item) => item.status === "IN_PROGRESS").length;
-  const totalReceived = props.payments.reduce((sum, item) => sum + Number(item.amount || 0), 0);
-  const visibleEnrollments = props.enrollments.filter((item) => props.applicationFilter === "ALL" || item.status === props.applicationFilter);
-
-  const staffNav: Array<{ id: StaffTab; label: string; icon: string }> = [
-    { id: "overview", label: "Overview", icon: "chart" },
-    { id: "formations", label: "Formations", icon: "book" },
-    { id: "programs", label: "Programs", icon: "layers" },
-    { id: "seasons", label: "Seasons", icon: "calendar" },
-    { id: "applications", label: "Applications", icon: "bell" },
-    { id: "students", label: "Students", icon: "users" },
-    { id: "attendance", label: "Sessions & attendance", icon: "check" },
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const nav: Array<[StaffPage, string, typeof LayoutDashboard]> = [
+    ["overview", "Overview", LayoutDashboard], ["applications", "Applications", ClipboardCheck],
+    ["seasons", "Seasons", CalendarDays], ["students", "Students", Users],
+    ["attendance", "Attendance", CalendarCheck], ["catalogue", "Catalogue", BookOpen], ["programs", "Programs", Layers3],
   ];
-
-  const saveTaxonomy = async (kind: "categories" | "tags") => {
-    const name = kind === "categories" ? categoryName : tagName;
-    const slug = (kind === "categories" ? categorySlug : tagSlug) || slugify(name);
-    if (!name.trim()) return;
-    const success = await props.runMutation(() => api.post(`/${kind}/`, { name, slug }), `${kind === "categories" ? "Category" : "Tag"} created.`);
-    if (success) {
-      if (kind === "categories") { setCategoryName(""); setCategorySlug(""); }
-      else { setTagName(""); setTagSlug(""); }
-    }
+  const titles: Record<StaffPage, string> = { overview: "Overview", applications: "Applications", seasons: "Seasons", students: "Students", attendance: "Attendance", catalogue: "Formation catalogue", programs: "Programs" };
+  const primary = () => {
+    if (props.page === "catalogue") props.onEdit({ kind: "formation" });
+    else if (props.page === "programs") props.onEdit({ kind: "program" });
+    else if (props.page === "seasons") props.onEdit({ kind: "season" });
+    else if (props.page === "students") props.onEdit({ kind: "student" });
+    else if (props.page === "attendance") props.onEdit({ kind: "session" });
+    else if (props.page === "applications") props.onEdit({ kind: "enrollment" });
+    else props.onEdit({ kind: "season" });
   };
-
-  const saveStatus = async (item: Enrollment) => {
-    const status = statusValues[item.id] || item.status;
-    if (status === item.status) return;
-    const ok = await props.runMutation(() => api.post(`/enrollments/${item.id}/change-status/`, { status, note: statusNotes[item.id] || "" }), "Application status updated.");
-    if (ok) setStatusNotes((current) => ({ ...current, [item.id]: "" }));
-  };
-
-  const startSeason = async (season: Season) => {
-    const force = Boolean(forceStart[season.id]);
-    const ok = await props.runMutation(() => api.post(`/seasons/${season.id}/start/`, { force }), force ? "Season started below capacity." : "Season started.");
-    if (ok) setForceStart((current) => ({ ...current, [season.id]: false }));
-  };
-
-  const selectedSeason = props.seasons.find((season) => String(season.id) === props.attendanceSeasonId);
-  const seasonSessions = props.sessions.filter((session) => !props.attendanceSeasonId || String(session.season) === props.attendanceSeasonId);
-  const selectedSession = seasonSessions.find((session) => String(session.id) === props.attendanceSessionId);
-  const roster = props.enrollments.filter((item) => String(item.season) === props.attendanceSeasonId && ["CONFIRMED", "IN_PROGRESS", "COMPLETED", "LEFT"].includes(item.status));
-
-  const setAttendanceFor = async (enrollment: Enrollment, status: Attendance["status"]) => {
-    if (!selectedSession) return;
-    const existing = props.attendance.find((record) => record.session === selectedSession.id && record.enrollment === enrollment.id);
-    await props.runMutation(
-      () => existing
-        ? api.patch(`/attendance/${existing.id}/`, { status })
-        : api.post("/attendance/", { session: selectedSession.id, enrollment: enrollment.id, status }),
-      "Attendance saved."
-    );
-  };
-
-  return <main className="workspace-page">
-    <aside className="workspace-sidebar"><div className="workspace-side-brand"><span className="brand-mark"><Icon name="book" /></span><div><strong>School desk</strong><small>STAFF WORKSPACE</small></div></div><span className="sidebar-label">WORKSPACE</span><nav>{staffNav.map((item) => <button key={item.id} className={props.tab === item.id ? "active" : ""} onClick={() => props.setTab(item.id)}><Icon name={item.icon} size={17} />{item.label}{item.id === "applications" && pendingApplications > 0 && <span className="nav-count">{pendingApplications}</span>}</button>)}</nav><div className="sidebar-bottom"><div className="sidebar-help"><strong>Keep things moving.</strong><p>Manage your catalogue, students and course activity from one place.</p></div><button className="sidebar-refresh" onClick={props.refresh}><Icon name="clock" size={15} /> Refresh data</button></div></aside>
-    <section className="workspace-main"><div className="workspace-topbar"><div><span className="eyebrow">MANAGEMENT CONSOLE</span><h1>{props.staffTitle}</h1></div><button className="button button-dark" onClick={() => { if (props.tab === "formations") setEditor({ kind: "formation" }); else if (props.tab === "programs") setEditor({ kind: "program" }); else if (props.tab === "seasons") setEditor({ kind: "season" }); else if (props.tab === "students") setEditor({ kind: "student" }); else if (props.tab === "attendance") setEditor({ kind: "session" }); else if (props.tab === "applications") setEditor({ kind: "enrollment" }); else setEditor({ kind: "season" }); }}><Icon name="plus" size={16} />{props.tab === "formations" ? "Add formation" : props.tab === "programs" ? "Add program" : props.tab === "seasons" ? "Create season" : props.tab === "students" ? "Add student" : props.tab === "attendance" ? "Add class session" : props.tab === "applications" ? "Add application" : "New season"}</button></div>
-      {props.tab === "overview" && <>
-        <div className="workspace-intro"><div><h2>Training at a glance</h2><p>Here is the current activity across your school.</p></div><span className="date-stamp">{new Intl.DateTimeFormat(undefined, { dateStyle: "full" }).format(new Date())}</span></div>
-        <div className="stats-grid workspace-stats"><div className="stat-card"><span>Students</span><strong>{activeStudents}</strong><small>Registered accounts</small></div><div className="stat-card"><span>Pending applications</span><strong>{pendingApplications}</strong><small>Need follow-up</small></div><div className="stat-card"><span>Active learners</span><strong>{inProgress}</strong><small>Currently in training</small></div><div className="stat-card"><span>Payments received</span><strong>{money(totalReceived)}</strong><small>Recorded payments</small></div></div>
-        <div className="overview-grid"><section className="panel"><div className="panel-heading"><div><span className="eyebrow">NEEDS ATTENTION</span><h2>Recent applications</h2></div><button className="text-action" onClick={() => props.setTab("applications")}>View all <Icon name="arrow" size={14} /></button></div>{props.enrollments.slice(0, 6).map((item) => <div className="simple-list-row" key={item.id}><div><strong>{item.student_name}</strong><small>{item.target_title} · {item.season_name}</small></div><StatusBadge value={item.status} /></div>)}{!props.enrollments.length && <p className="muted-text">No applications yet.</p>}</section><section className="panel"><div className="panel-heading"><div><span className="eyebrow">COMING UP</span><h2>Upcoming seasons</h2></div><button className="text-action" onClick={() => props.setTab("seasons")}>View all <Icon name="arrow" size={14} /></button></div>{props.seasons.filter((season) => ["OPEN", "DRAFT", "STARTED"].includes(season.status)).slice(0, 6).map((season) => <div className="simple-list-row" key={season.id}><div><strong>{season.name}</strong><small>{season.target_title} · {dateLabel(season.starts_on)}</small></div><StatusBadge value={season.status} /></div>)}{!props.seasons.length && <p className="muted-text">No seasons created yet.</p>}</section></div>
-      </>}
-
-      {props.tab === "formations" && <>
-        <div className="panel-heading page-panel-heading"><div><span className="eyebrow">COURSE CATALOGUE</span><h2>Manage formations</h2><p>Create courses, upload images, add descriptions and organize categories and tags.</p></div><button className="button button-outline" onClick={() => setTaxonomiesOpen((value) => !value)}><Icon name="filter" size={16} /> Categories & tags</button></div>
-        {taxonomiesOpen && <section className="panel taxonomy-panel"><div className="form-two"><div><h3>Categories</h3><div className="taxonomy-list">{props.categories.map((item) => <span key={item.id}>{item.name}</span>)}</div><div className="taxonomy-add"><input value={categoryName} onChange={(event) => { setCategoryName(event.target.value); setCategorySlug(slugify(event.target.value)); }} placeholder="New category" /><button className="button button-small button-dark" onClick={() => void saveTaxonomy("categories")}>Add</button></div></div><div><h3>Tags</h3><div className="taxonomy-list">{props.tags.map((item) => <span key={item.id}>#{item.name}</span>)}</div><div className="taxonomy-add"><input value={tagName} onChange={(event) => { setTagName(event.target.value); setTagSlug(slugify(event.target.value)); }} placeholder="New tag" /><button className="button button-small button-dark" onClick={() => void saveTaxonomy("tags")}>Add</button></div></div></div></section>}
-        <div className="catalog-manage-grid">{props.formations.map((formation) => <article className="manage-card" key={formation.id}><div className="manage-card-image">{formation.image ? <img src={mediaUrl(formation.image)} alt="" /> : <div className="image-placeholder"><Icon name="book" /></div>}<StatusBadge value={formation.is_published ? "PUBLISHED" : "DRAFT"} /></div><div className="manage-card-content"><span className="eyebrow">{formation.level.replace(/_/g, " ")}</span><h3>{formation.title}</h3><p>{formation.short_description || formation.description.slice(0, 90)}</p><div className="manage-card-bottom"><strong>{money(formation.price)}</strong><span>{formation.duration_hours}h · {formation.duration_weeks || "—"} weeks</span></div><div className="row-actions"><button className="button button-small button-outline" onClick={() => setEditor({ kind: "formation", item: formation })}><Icon name="edit" size={14} /> Edit</button><button className="button button-small button-quiet" onClick={() => { if (window.confirm(`Delete ${formation.title}?`)) void props.runMutation(() => api.delete(`/catalog/${formation.slug}/`), "Formation deleted."); }}><Icon name="trash" size={14} /> Delete</button></div></div></article>)}</div>
-      </>}
-
-      {props.tab === "programs" && <><div className="panel-heading page-panel-heading"><div><span className="eyebrow">LEARNING PATHS</span><h2>Programs</h2><p>Group formations into a learning sequence and set a program price.</p></div></div><div className="management-table panel"><table><thead><tr><th>Program</th><th>Included formations</th><th>Price</th><th>Visibility</th><th /></tr></thead><tbody>{props.programs.map((program) => <tr key={program.id}><td><strong>{program.title}</strong><small>/{program.slug}</small></td><td>{program.formations.map((item) => item.title).join(" · ") || "No formations added"}</td><td>{money(program.price)}</td><td><StatusBadge value={program.is_published ? "PUBLISHED" : "DRAFT"} /></td><td><div className="row-actions"><button className="icon-button" onClick={() => setEditor({ kind: "program", item: program })}><Icon name="edit" /></button><button className="icon-button subtle-danger" onClick={() => { if (window.confirm(`Delete ${program.title}?`)) void props.runMutation(() => api.delete(`/programs/${program.slug}/`), "Program deleted."); }}><Icon name="trash" /></button></div></td></tr>)}</tbody></table>{!props.programs.length && <EmptyState title="No programs yet" detail="Create a program to combine formations into a sequence." />}</div></>}
-
-      {props.tab === "seasons" && <><div className="panel-heading page-panel-heading"><div><span className="eyebrow">SCHEDULED TRAINING</span><h2>Seasons</h2><p>Set dates and capacity, open registration and start seasons when ready.</p></div></div><div className="season-grid">{props.seasons.map((season) => <article className="season-card" key={season.id}><div className="season-card-head"><StatusBadge value={season.status} /><span>#{season.id}</span></div><h3>{season.name}</h3><p>{season.target_title}</p><div className="season-dates"><div><small>START</small><strong>{dateLabel(season.starts_on)}</strong></div><div><small>END</small><strong>{dateLabel(season.ends_on)}</strong></div></div><div className="capacity-track"><div style={{ width: `${Math.min(100, season.capacity ? season.confirmed_count / season.capacity * 100 : 0)}%` }} /></div><div className="capacity-caption"><span>{season.confirmed_count} confirmed</span><span>{season.capacity} capacity</span></div><div className="season-price"><strong>{money(season.effective_price)}</strong><span>{season.remaining_places} places remaining</span></div>{season.force_started && <p className="warning-note">Started below capacity.</p>}<div className="row-actions"><button className="button button-small button-outline" onClick={() => setEditor({ kind: "season", item: season })}><Icon name="edit" size={14} /> Edit</button>{season.status === "OPEN" && <><label className="check-inline"><input type="checkbox" checked={Boolean(forceStart[season.id])} onChange={(event) => setForceStart((current) => ({ ...current, [season.id]: event.target.checked }))} /> Force</label><button className="button button-small button-dark" onClick={() => void startSeason(season)}>Start season</button></>}</div></article>)}</div>{!props.seasons.length && <EmptyState title="No seasons created" detail="Create a season for a formation or an entire program." />}</>}
-
-      {props.tab === "applications" && <><div className="panel-heading page-panel-heading"><div><span className="eyebrow">ADMISSIONS</span><h2>Applications & payments</h2><p>Contact applicants, select students, record payments and track their status.</p></div><div className="heading-actions"><select className="compact-select" value={props.applicationFilter} onChange={(event) => props.setApplicationFilter(event.target.value)}><option value="ALL">All statuses</option>{ENROLLMENT_STATUSES.map((status) => <option value={status} key={status}>{STATUS_LABELS[status]}</option>)}</select><button className="button button-dark" onClick={() => setEditor({ kind: "enrollment" })}><Icon name="plus" size={15} /> Add application</button></div></div><div className="management-table panel"><table><thead><tr><th>Student</th><th>Season / formation</th><th>Application</th><th>Payment</th><th>Update status</th></tr></thead><tbody>{visibleEnrollments.map((item) => <tr key={item.id}><td><strong>{item.student_name}</strong><small>Applied {dateTimeLabel(item.applied_at)}</small></td><td><strong>{item.target_title}</strong><small>{item.season_name}</small></td><td><StatusBadge value={item.status} /></td><td><strong>{money(item.amount_paid)}</strong><small>{money(item.balance_due)} due</small>{Number(item.balance_due) > 0 && ["SELECTED", "PAYMENT_PENDING", "CONFIRMED"].includes(item.status) && <button className="text-action" onClick={() => setEditor({ kind: "payment", item })}>Record payment</button>}</td><td><div className="status-editor"><select value={statusValues[item.id] || item.status} onChange={(event) => setStatusValues((current) => ({ ...current, [item.id]: event.target.value as EnrollmentStatus }))}><option value={item.status}>{STATUS_LABELS[item.status]}</option>{allowedEnrollmentTransitions(item.status, item.is_fully_paid).map((status) => <option key={status} value={status}>{STATUS_LABELS[status]}</option>)}</select><input value={statusNotes[item.id] || ""} onChange={(event) => setStatusNotes((current) => ({ ...current, [item.id]: event.target.value }))} placeholder="Optional note" /><button className="button button-small button-dark" onClick={() => void saveStatus(item)}>Save</button></div></td></tr>)}</tbody></table>{!visibleEnrollments.length && <EmptyState title="No applications" detail="Applications submitted by students will appear here." />}</div></>}
-
-      {props.tab === "students" && <><div className="panel-heading page-panel-heading"><div><span className="eyebrow">STUDENT DIRECTORY</span><h2>Students</h2><p>Review student contact details or create an account for someone who contacted the school.</p></div></div><div className="management-table panel"><table><thead><tr><th>Student</th><th>Contact</th><th>Phone</th><th>Registered</th><th /></tr></thead><tbody>{props.students.map((student) => <tr key={student.id}><td><strong>{student.full_name}</strong><small>@{student.username}</small></td><td>{student.email}</td><td>{student.phone_number}</td><td>{dateLabel(student.created_at.slice(0, 10))}</td><td><button className="icon-button" title="Edit student details" onClick={() => setEditor({ kind: "student", item: student })}><Icon name="edit" /></button></td></tr>)}</tbody></table>{!props.students.length && <EmptyState title="No students registered" detail="Student accounts created online or by your team will appear here." />}</div></>}
-
-      {props.tab === "attendance" && <><div className="panel-heading page-panel-heading"><div><span className="eyebrow">CLASS MANAGEMENT</span><h2>Sessions & attendance</h2><p>Schedule each class and mark attendance for enrolled students.</p></div><button className="button button-outline" onClick={() => setEditor({ kind: "session" })}><Icon name="plus" size={15} /> Add session</button></div><div className="attendance-controls panel"><label className="form-field"><span>Season</span><select value={props.attendanceSeasonId} onChange={(event) => { props.setAttendanceSeasonId(event.target.value); props.setAttendanceSessionId(""); }}><option value="">Choose a season</option>{props.seasons.map((season) => <option value={season.id} key={season.id}>{season.name}</option>)}</select></label><label className="form-field"><span>Class session</span><select value={props.attendanceSessionId} onChange={(event) => props.setAttendanceSessionId(event.target.value)} disabled={!props.attendanceSeasonId}><option value="">Choose a session</option>{seasonSessions.map((session) => <option key={session.id} value={session.id}>Session {session.session_number} · {dateLabel(session.date)} {session.topic ? `· ${session.topic}` : ""}</option>)}</select></label></div>{selectedSeason && selectedSession ? <div className="management-table panel"><div className="panel-heading compact-heading"><div><h2>Session {selectedSession.session_number} · {selectedSession.topic || selectedSeason.name}</h2><p>{dateLabel(selectedSession.date)} · {roster.length} students on roster</p></div></div><table><thead><tr><th>Student</th><th>Current attendance</th><th>Mark attendance</th></tr></thead><tbody>{roster.map((enrollment) => { const record = props.attendance.find((item) => item.session === selectedSession.id && item.enrollment === enrollment.id); return <tr key={enrollment.id}><td><strong>{enrollment.student_name}</strong><small>{enrollment.target_title}</small></td><td>{record ? <StatusBadge value={record.status} /> : <span className="muted-text">Not marked</span>}</td><td><div className="attendance-actions">{(["PRESENT", "ABSENT", "LATE", "EXCUSED"] as const).map((status) => <button key={status} className={`attendance-choice ${record?.status === status ? "selected" : ""}`} onClick={() => void setAttendanceFor(enrollment, status)}>{STATUS_LABELS[status]}</button>)}</div></td></tr>; })}</tbody></table>{!roster.length && <EmptyState title="No enrolled students" detail="Confirmed students will appear on the session roster." />}</div> : <div className="empty-panel"><EmptyState title="Choose a season and session" detail="Select a season and one of its class sessions to manage attendance." /></div>}</>}
-    </section>
-
-    {editor?.kind === "formation" && <FormationEditor item={editor.item as Formation | undefined} categories={props.categories} tags={props.tags} busy={props.busy} onClose={() => setEditor(null)} onSave={(payload) => props.runMutation(() => editor.item ? api.patch(`/catalog/${(editor.item as Formation).slug}/`, payload) : api.post("/catalog/", payload), editor.item ? "Formation updated." : "Formation created.").then((ok) => { if (ok) setEditor(null); return ok; })} />}
-    {editor?.kind === "program" && <ProgramEditor item={editor.item as Program | undefined} formations={props.formations} busy={props.busy} onClose={() => setEditor(null)} onSave={(payload) => props.runMutation(() => editor.item ? api.patch(`/programs/${(editor.item as Program).slug}/`, payload) : api.post("/programs/", payload), editor.item ? "Program updated." : "Program created.").then((ok) => { if (ok) setEditor(null); return ok; })} />}
-    {editor?.kind === "season" && <SeasonEditor item={editor.item as Season | undefined} formations={props.formations} programs={props.programs} busy={props.busy} onClose={() => setEditor(null)} onSave={(payload) => props.runMutation(() => editor.item ? api.patch(`/seasons/${(editor.item as Season).id}/`, payload) : api.post("/seasons/", payload), editor.item ? "Season updated." : "Season created.").then((ok) => { if (ok) setEditor(null); return ok; })} />}
-    {editor?.kind === "student" && <StudentEditor item={editor.item as StudentProfile | undefined} busy={props.busy} onClose={() => setEditor(null)} onSave={(payload) => props.runMutation(() => editor.item ? api.patch(`/students/${(editor.item as StudentProfile).id}/`, payload) : api.post("/students/", payload), editor.item ? "Student details updated." : "Student account created.").then((ok) => { if (ok) setEditor(null); return ok; })} />}
-    {editor?.kind === "session" && <SessionEditor seasons={props.seasons.filter((season) => season.status === "STARTED")} busy={props.busy} onClose={() => setEditor(null)} onSave={(payload) => props.runMutation(() => api.post("/sessions/", payload), "Class session created.").then((ok) => { if (ok) setEditor(null); return ok; })} />}
-    {editor?.kind === "payment" && <PaymentEditor enrollment={editor.item as Enrollment} busy={props.busy} onClose={() => setEditor(null)} onSave={(payload) => props.runMutation(() => api.post("/payments/", payload), "Payment recorded.").then((ok) => { if (ok) setEditor(null); return ok; })} />}
-    {editor?.kind === "enrollment" && <EnrollmentEditor students={props.students} seasons={props.seasons.filter((season) => season.status === "OPEN")} busy={props.busy} onClose={() => setEditor(null)} onSave={(payload) => props.runMutation(() => api.post("/enrollments/", payload), "Application created.").then((ok) => { if (ok) setEditor(null); return ok; })} />}
-  </main>;
+  const primaryLabel = props.page === "catalogue" ? "Add formation" : props.page === "programs" ? "Add program" : props.page === "students" ? "Add student" : props.page === "attendance" ? "Add session" : props.page === "applications" ? "Add application" : "Create season";
+  return <div className="staff-layout">
+    <aside className={`staff-sidebar ${sidebarOpen ? "show" : ""}`}>
+      <button className="staff-brand" onClick={props.onExit}><img src={logo} alt="Learn Me" /><span>LEARNING<br /><b>MANAGEMENT</b></span></button>
+      <div className="staff-workspace"><span className="workspace-icon"><GraduationCap size={18} /></span><div><b>Learn Me Academy</b><small>Staff workspace</small></div></div>
+      <div className="sidebar-label">WORKSPACE</div>
+      <nav>{nav.map(([key, label, Icon]) => <button key={key} className={props.page === key ? "active" : ""} onClick={() => { props.setPage(key); setSidebarOpen(false); }}><Icon size={18} />{label}{key === "applications" && props.pendingCount > 0 && <span className="nav-count">{props.pendingCount}</span>}</button>)}</nav>
+      <div className="sidebar-bottom"><div className="sidebar-help"><CircleHelp size={18} /><b>Keep things moving.</b><span>Catalogue, students, payments and attendance live in this workspace.</span></div><button className="staff-profile" onClick={props.onExit}><span className="avatar">{props.name.slice(0, 1)}</span><span><b>{props.name}</b><small>Staff account</small></span><LogOut size={16} /></button></div>
+    </aside>
+    <div className="staff-main">
+      <header className="staff-topbar">
+        <button className="mobile-toggle icon-btn" onClick={() => setSidebarOpen(!sidebarOpen)}><Menu size={20} /></button>
+        <div className="staff-breadcrumb">Learn Me <ChevronRight size={14} /><b>{titles[props.page]}</b></div>
+        <div className="staff-top-actions"><span className="demo-indicator live-indicator"><i></i> Staff workspace</span><button className="icon-btn notification-btn" onClick={() => props.onNotify("info", `${props.pendingCount} applications need follow-up.`)}><Bell size={18} />{props.pendingCount > 0 && <i />}</button><button className="outline-btn" onClick={primary}><Plus size={15} /> {primaryLabel}</button><span className="avatar">{props.name.slice(0, 1)}</span></div>
+      </header>
+      <main className="staff-content">
+        {props.page === "overview" && <StaffOverview {...props} />}
+        {props.page === "applications" && <ApplicationsPage {...props} />}
+        {props.page === "seasons" && <SeasonsPage {...props} />}
+        {props.page === "students" && <StudentsPage {...props} />}
+        {props.page === "attendance" && <AttendancePage {...props} />}
+        {props.page === "catalogue" && <CataloguePage {...props} />}
+        {props.page === "programs" && <ProgramsPage {...props} />}
+        <div className="catalogue-bottom"><button className="text-btn" onClick={props.onRefresh}>Refresh workspace data</button></div>
+      </main>
+    </div>
+  </div>;
 }
 
-function FormationEditor({ item, categories, tags, busy, onClose, onSave }: {
-  item?: Formation; categories: Category[]; tags: Tag[]; busy: boolean; onClose: () => void; onSave: (payload: FormData) => Promise<boolean>;
-}) {
-  const [form, setForm] = useState({ title: item?.title || "", slug: item?.slug || "", short_description: item?.short_description || "", description: item?.description || "", video_url: item?.video_url || "", level: item?.level || "BEGINNER", duration_hours: String(item?.duration_hours || 1), duration_weeks: item?.duration_weeks ? String(item.duration_weeks) : "", price: item?.price || "0", is_published: item?.is_published || false });
+function paymentDay(value: string) {
+  return value.slice(0, 10);
+}
+
+function isoDay(date: Date) {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+function StaffOverview(props: { formations: Formation[]; seasons: Season[]; students: StudentProfile[]; enrollments: Enrollment[]; payments: Payment[]; pendingCount: number; totalCapacity: number; totalEnrolled: number; setPage: (page: StaffPage) => void }) {
+  const [preset, setPreset] = useState("month");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const today = new Date();
+  const presetRange = preset === "month"
+    ? [isoDay(new Date(today.getFullYear(), today.getMonth(), 1)), isoDay(today)]
+    : preset === "30"
+      ? [isoDay(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 29)), isoDay(today)]
+      : preset === "year"
+        ? [`${today.getFullYear()}-01-01`, isoDay(today)]
+        : preset === "custom"
+          ? [from, to]
+          : ["", ""];
+  const ranged = props.payments.filter((payment) => {
+    const day = paymentDay(payment.received_at);
+    const [start, end] = presetRange;
+    return (!start || day >= start) && (!end || day <= end);
+  });
+  const received = ranged.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  const entranceTotal = ranged.filter((item) => item.kind === "ENTRANCE_FEE").reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  const fullTotal = ranged.filter((item) => item.kind === "FULL").reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  const balanceTotal = ranged.filter((item) => item.kind === "BALANCE" || item.kind === "PAYMENT").reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  const balanceDue = props.enrollments.filter((item) => Number(item.balance_due) > 0 && ["SELECTED", "PAYMENT_PENDING", "ENTRANCE_PAID", "CONFIRMED", "IN_PROGRESS"].includes(item.status)).length;
+  const cancelled = props.enrollments.filter(isCancelledEnrollment).length;
+  const started = props.seasons.filter((season) => season.status === "STARTED").length;
+  return <>
+    <div className="staff-page-heading"><div><div className="eyebrow">{new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).toUpperCase()}</div><h1>Training at a <span>glance.</span></h1><p>Applications, seasons and payments across the school.</p></div><div className="heading-actions"><button className="outline-btn" onClick={() => props.setPage("seasons")}><CalendarDays size={16} /> Manage seasons</button><button className="btn btn-primary" onClick={() => props.setPage("applications")}>Review applications <ArrowRight size={16} /></button></div></div>
+    <div className="metric-grid">
+      <Metric icon={<ClipboardCheck />} label="Applications to review" value={props.pendingCount} note="Needs follow-up" tone="orange" />
+      <Metric icon={<Users />} label="Registered students" value={props.students.length} note="Student accounts" tone="blue" />
+      <Metric icon={<CalendarDays />} label="Active seasons" value={props.seasons.filter((season) => season.status === "OPEN" || season.status === "STARTED").length} note={`${props.seasons.length} seasons total`} tone="green" />
+      <Metric icon={<ChartNoAxesCombined />} label="Payments in this range" value={money(received)} note={`${ranged.length} payments · ${props.totalEnrolled} of ${props.totalCapacity} seats`} tone="purple" />
+    </div>
+    <section className="payment-range">
+      <div className="payment-range-head">
+        <div>
+          <div className="eyebrow">PAYMENTS</div>
+          <h3>Total received</h3>
+        </div>
+        <div className="range-presets">
+          {[["month", "This month"], ["30", "Last 30 days"], ["year", "This year"], ["all", "All time"], ["custom", "Custom range"]].map(([value, label]) => <button key={value} type="button" className={preset === value ? "active" : ""} onClick={() => setPreset(value)}>{label}</button>)}
+        </div>
+      </div>
+      {preset === "custom" && <div className="range-dates"><label>From<input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></label><label>To<input type="date" value={to} onChange={(event) => setTo(event.target.value)} /></label></div>}
+      <div className="payment-range-total">{money(received)}</div>
+      <div className="payment-split"><span>Entrance fees {money(entranceTotal)}</span><span>Total payments {money(fullTotal)}</span><span>Balances and earlier payments {money(balanceTotal)}</span></div>
+    </section>
+    <div className="insight-row">
+      <button onClick={() => props.setPage("applications")}><b>{balanceDue}</b><span>Balances still due</span></button>
+      <button onClick={() => props.setPage("applications")}><b>{cancelled}</b><span>Cancelled or withdrawn</span></button>
+      <button onClick={() => props.setPage("attendance")}><b>{started}</b><span>Seasons ready for attendance</span></button>
+      <button onClick={() => props.setPage("students")}><b>{props.students.length}</b><span>Open a student record</span></button>
+    </div>
+    <div className="staff-overview-grid">
+      <section className="panel"><div className="panel-heading"><div><h3>Recent applications</h3><p>Keep every learner moving forward.</p></div><button className="text-btn" onClick={() => props.setPage("applications")}>View all <ArrowRight size={15} /></button></div>{props.enrollments.slice(0, 6).map((item) => <div className="compact-row" key={item.id}><span className="avatar small-avatar">{item.student_name.slice(0, 1)}</span><div className="compact-person"><b>{item.student_name}</b><small>{item.target_title}</small></div><span className={`status-badge ${statusClass(item.status)}`}>{STATUS_LABELS[item.status]}</span></div>)}{!props.enrollments.length && <p className="muted">No applications yet.</p>}</section>
+      <section className="panel"><div className="panel-heading"><div><h3>Season capacity</h3><p>Confirmed places across seasons.</p></div></div><div className="capacity-summary"><strong>{props.totalEnrolled}<small> / {props.totalCapacity}</small></strong><span>students confirmed</span></div>{props.seasons.slice(0, 4).map((season) => <div className="capacity-item" key={season.id}><div><b>{season.name}</b><span>{season.confirmed_count}/{season.capacity}</span></div><div className="capacity-track"><span style={{ width: `${Math.min(100, season.capacity ? (season.confirmed_count / season.capacity) * 100 : 0)}%` }} /></div></div>)}</section>
+    </div>
+    <section className="panel formations-panel"><div className="panel-heading"><div><h3>Your formations</h3><p>Quick access to the catalogue.</p></div><button className="text-btn" onClick={() => props.setPage("catalogue")}>Manage catalogue <ArrowRight size={15} /></button></div><div className="mini-formation-grid">{props.formations.slice(0, 3).map((formation) => <div key={formation.id}>{formation.image ? <img src={mediaUrl(formation.image)} alt="" /> : <div className="image-fallback" style={{ width: 48, height: 43 }}><BookOpen size={14} /></div>}<div><b>{formation.title}</b><span>{formation.categories[0]?.name || levelLabel(formation.level)} · {formation.duration_hours} hours</span></div></div>)}</div></section>
+  </>;
+}
+
+function ApplicationsPage(props: { enrollments: Enrollment[]; seasons: Season[]; formations: Formation[]; programs: Program[]; applicationFilter: string; setApplicationFilter: (value: string) => void; onEdit: (editor: Editor) => void; runMutation: (work: () => Promise<unknown>, success: string) => Promise<boolean> }) {
+  const [query, setQuery] = useState("");
+  const [formationId, setFormationId] = useState("all");
+  const [programId, setProgramId] = useState("all");
+  const [seasonId, setSeasonId] = useState("all");
+  const [paymentFilter, setPaymentFilter] = useState("all");
+  const [notes, setNotes] = useState<Record<number, string>>({});
+  const [nextStatus, setNextStatus] = useState<Record<number, EnrollmentStatus>>({});
+  const seasonChoices = props.seasons.filter((season) => seasonIncludesFormation(season, formationId, props.programs) && (programId === "all" || String(season.program || "") === programId));
+  const rows = props.enrollments.filter((item) => {
+    const haystack = `${item.student_name} ${item.target_title} ${item.season_name}`.toLowerCase();
+    const matchesQuery = haystack.includes(query.toLowerCase());
+    const matchesSeason = seasonId === "all" || String(item.season) === seasonId;
+    const matchesStatus = props.applicationFilter === "ALL" || item.status === props.applicationFilter;
+    const due = Number(item.balance_due) > 0;
+    const matchesPayment = paymentFilter === "all" || (paymentFilter === "due" && due) || (paymentFilter === "paid" && item.payment_status === "PAID_IN_FULL") || (paymentFilter === "entrance" && item.payment_status === "ENTRANCE_PAID");
+    return matchesQuery && matchesSeason && matchesStatus && matchesPayment && enrollmentMatchesFormation(item, formationId, props.seasons, props.programs) && enrollmentMatchesProgram(item, programId);
+  });
+  const saveStatus = async (item: Enrollment) => {
+    const status = nextStatus[item.id] || item.status;
+    if (status === item.status) return;
+    const ok = await props.runMutation(() => api.post(`/enrollments/${item.id}/change-status/`, { status, note: notes[item.id] || "" }), "Application status updated.");
+    if (ok) setNotes((current) => ({ ...current, [item.id]: "" }));
+  };
+  const exportRows = () => downloadCsv("learn-me-applications.csv", [
+    ["Student", "Formation or program", "Kind", "Season", "Status", "Payment status", "Entrance fee", "Cancelled", "Applied", "Paid", "Balance"],
+    ...rows.map((item) => [item.student_name, item.target_title, item.program_id ? "Program" : "Formation", item.season_name, STATUS_LABELS[item.status], STATUS_LABELS[item.payment_status] || item.payment_status, item.entrance_fee_at_enrollment, isCancelledEnrollment(item) ? "Yes" : "No", dateTimeLabel(item.applied_at), item.amount_paid, item.balance_due]),
+  ]);
+  return <>
+    <StaffPageHeading eyebrow="STUDENT ENROLMENT" title="Applications" subtitle="Filter by formation, program, season and payment, then update the next step." actions={<button className="outline-btn" onClick={exportRows}><Download size={15} /> Export view</button>} />
+    <div className="staff-toolbar">
+      <div className="search-box"><Search size={17} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search student or formation..." /></div>
+      <SelectMenu label="Filter applications by formation" value={formationId} onChange={(value) => { setFormationId(value); setSeasonId("all"); }} options={[{ value: "all", label: "All formations" }, ...props.formations.map((formation) => ({ value: String(formation.id), label: formation.title }))]} />
+      <SelectMenu label="Filter applications by program" value={programId} onChange={(value) => { setProgramId(value); setSeasonId("all"); }} options={[{ value: "all", label: "All programs" }, ...props.programs.map((program) => ({ value: String(program.id), label: program.title }))]} />
+      <SelectMenu label="Filter applications by season" value={seasonChoices.some((season) => String(season.id) === seasonId) ? seasonId : "all"} onChange={setSeasonId} options={[{ value: "all", label: "All seasons" }, ...seasonChoices.map((season) => ({ value: String(season.id), label: `${season.name} · ${season.target_title}` }))]} />
+    </div>
+    <div className="season-filter-tabs">{[["ALL", "All statuses"], ...ENROLLMENT_STATUSES.map((status) => [status, STATUS_LABELS[status]])].map(([value, label]) => <button key={value} className={props.applicationFilter === value ? "active" : ""} onClick={() => props.setApplicationFilter(value)}>{label}</button>)}</div>
+    <div className="season-filter-tabs payment-tabs">{[["all", "Any payment"], ["entrance", "Entrance fee paid"], ["due", "Balance due"], ["paid", "Paid in full"]].map(([value, label]) => <button key={value} className={paymentFilter === value ? "active" : ""} onClick={() => setPaymentFilter(value)}>{label}</button>)}</div>
+    <div className="panel table-panel"><div className="table-summary"><b>{rows.length} applications</b><span>Status changes follow the school workflow. Confirm only after full payment.</span><button className="text-btn" onClick={() => { setQuery(""); setFormationId("all"); setProgramId("all"); setSeasonId("all"); setPaymentFilter("all"); props.setApplicationFilter("ALL"); }}>Clear filters</button></div><div className="table-scroll"><table><thead><tr><th>STUDENT</th><th>FORMATION / SEASON</th><th>APPLIED</th><th>PAYMENT</th><th>UPDATE</th></tr></thead><tbody>{rows.map((item) => <tr key={item.id}><td><div className="table-person"><span className="avatar small-avatar">{item.student_name.slice(0, 1)}</span><div><b>{item.student_name}</b><span className={`status-badge ${statusClass(item.status)}`}>{STATUS_LABELS[item.status]}</span>{isCancelledEnrollment(item) && <span className="status-badge cancelled">Cancelled</span>}</div></div></td><td><b>{item.target_title}</b><small className="table-sub">{item.program_id ? "Program" : "Formation"} · {item.season_name}</small></td><td>{dateTimeLabel(item.applied_at)}</td><td><b>{money(item.amount_paid)}</b><small>{money(item.balance_due)} due · fee {money(item.entrance_fee_at_enrollment)}</small><span className={`status-badge ${statusClass(item.payment_status)}`}>{STATUS_LABELS[item.payment_status]}</span>{canRecordPayment(item) && <button className="text-btn" onClick={() => props.onEdit({ kind: "payment", item })}>Record payment</button>}</td><td><div className="status-editor"><SelectMenu compact label={`Next status for ${item.student_name}`} value={nextStatus[item.id] || item.status} onChange={(value) => setNextStatus((current) => ({ ...current, [item.id]: value as EnrollmentStatus }))} options={[{ value: item.status, label: STATUS_LABELS[item.status] }, ...allowedEnrollmentTransitions(item.status, item.is_fully_paid, item.payment_status === "ENTRANCE_PAID").filter((status) => status !== item.status).map((status) => ({ value: status, label: STATUS_LABELS[status] }))]} /><input value={notes[item.id] || ""} onChange={(event) => setNotes((current) => ({ ...current, [item.id]: event.target.value }))} placeholder="Optional note" /><button className="btn btn-primary btn-small" onClick={() => void saveStatus(item)}>Save</button></div></td></tr>)}</tbody></table></div>{!rows.length && <EmptyState title="No matching applications" body="Try changing the search or filters." action={() => { setQuery(""); setFormationId("all"); setProgramId("all"); setSeasonId("all"); setPaymentFilter("all"); props.setApplicationFilter("ALL"); }} />}</div>
+    <div className="workflow-hint"><Phone size={18} /><div><b>Suggested follow-up flow</b><span>Pending review → Contacted → Selected → Entrance fee paid, or total payment. The place is confirmed only after the full price is paid.</span></div></div>
+  </>;
+}
+
+function SeasonsPage(props: { seasons: Season[]; formations: Formation[]; programs: Program[]; onEdit: (editor: Editor) => void; runMutation: (work: () => Promise<unknown>, success: string) => Promise<boolean> }) {
+  const [filter, setFilter] = useState("all");
+  const [formationId, setFormationId] = useState("all");
+  const [query, setQuery] = useState("");
+  const rows = props.seasons.filter((season) => (filter === "all" || season.status === filter) && seasonIncludesFormation(season, formationId, props.programs) && `${season.name} ${season.target_title}`.toLowerCase().includes(query.toLowerCase()));
+  const start = async (season: Season) => {
+    const under = season.confirmed_count < season.capacity;
+    if (under && !window.confirm(`Only ${season.confirmed_count} of ${season.capacity} places are filled. Start this season anyway?`)) return;
+    await props.runMutation(() => api.post(`/seasons/${season.id}/start/`, { force: under }), under ? "Season started below capacity." : "Season started.");
+  };
+  return <>
+    <StaffPageHeading eyebrow="SCHEDULING & CAPACITY" title="Seasons" subtitle="Plan cohorts, control capacity and start a season when you're ready." />
+    <div className="staff-toolbar">
+      <div className="search-box"><Search size={17} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search season or formation..." /></div>
+      <SelectMenu label="Filter seasons by formation" value={formationId} onChange={setFormationId} options={[{ value: "all", label: "All formations" }, ...props.formations.map((formation) => ({ value: String(formation.id), label: formation.title }))]} />
+    </div>
+    <div className="season-filter-tabs">{[["all", "All seasons"], ["DRAFT", "Draft"], ["OPEN", "Open"], ["STARTED", "In progress"], ["COMPLETED", "Completed"], ["CANCELLED", "Cancelled"]].map(([value, label]) => <button key={value} className={filter === value ? "active" : ""} onClick={() => setFilter(value)}>{label}</button>)}</div>
+    <div className="season-grid">{rows.map((season) => {
+      const percent = Math.min(100, Math.round(season.capacity ? (season.confirmed_count / season.capacity) * 100 : 0));
+      return <article className="season-card" key={season.id}><div className="season-card-top"><span className={`season-status ${statusClass(season.status)}`}>{STATUS_LABELS[season.status] || season.status}</span>{season.force_started && <span className="underfilled-warning">Started under capacity</span>}<button className="icon-btn" onClick={() => props.onEdit({ kind: "season", item: season })}><Edit3 size={16} /></button></div><div className="season-card-title"><span className="season-icon"><CalendarDays size={20} /></span><div><h3>{season.name}</h3><p>{season.target_title}</p></div></div><div className="season-dates"><span><CalendarDays size={15} />{dateLabel(season.starts_on)}</span><ArrowRight size={14} /><span>{dateLabel(season.ends_on)}</span></div><div className="seat-data"><div><b>{season.confirmed_count} <small>/ {season.capacity}</small></b><span>Students confirmed</span></div><strong>{percent}%</strong></div><div className="capacity-track large"><span style={{ width: `${percent}%` }} /></div><div className="season-card-bottom"><span>{season.remaining_places} places remaining · {money(season.effective_price)}{Number(season.effective_entrance_fee) > 0 ? ` · entrance ${money(season.effective_entrance_fee)}` : ""}</span>{season.status === "OPEN" ? <button onClick={() => void start(season)}>Start season <ArrowRight size={14} /></button> : <button onClick={() => props.onEdit({ kind: "season", item: season })}>Edit season <ArrowRight size={14} /></button>}</div></article>;
+    })}</div>
+    {!rows.length && <EmptyState title="No seasons in this view" body="Create a season or choose another formation." action={() => { setFilter("all"); setFormationId("all"); setQuery(""); }} />}
+  </>;
+}
+
+function StudentsPage(props: { students: StudentProfile[]; enrollments: Enrollment[]; seasons: Season[]; programs: Program[]; formations: Formation[]; sessions: ClassSession[]; attendance: Attendance[]; onEdit: (editor: Editor) => void }) {
+  const [query, setQuery] = useState("");
+  const [formationId, setFormationId] = useState("all");
+  const [programId, setProgramId] = useState("all");
+  const [stateFilter, setStateFilter] = useState("all");
+  const [openId, setOpenId] = useState<number | null>(null);
+  const applicationsFor = (student: StudentProfile) => props.enrollments.filter((item) => item.student_id === student.id || (!item.student_id && item.student_name === student.full_name));
+  const rows = props.students.filter((student) => {
+    const applications = applicationsFor(student);
+    const matchesQuery = `${student.full_name} ${student.email} ${student.phone_number} ${applications.map((item) => `${item.target_title} ${item.season_name}`).join(" ")}`.toLowerCase().includes(query.toLowerCase());
+    const matchesFormation = formationId === "all" || applications.some((item) => enrollmentMatchesFormation(item, formationId, props.seasons, props.programs));
+    const matchesProgram = programId === "all" || applications.some((item) => enrollmentMatchesProgram(item, programId));
+    const matchesState = stateFilter === "all"
+      || (stateFilter === "applied" && applications.length > 0)
+      || (stateFilter === "cancelled" && applications.some(isCancelledEnrollment))
+      || (stateFilter === "active" && applications.some((item) => !isCancelledEnrollment(item) && ["APPLIED", "CONTACTED", "SELECTED", "PAYMENT_PENDING", "CONFIRMED", "IN_PROGRESS"].includes(item.status)));
+    return matchesQuery && matchesFormation && matchesProgram && matchesState;
+  });
+  const selected = props.students.find((student) => student.id === openId) ?? null;
+  const selectedApplications = selected ? applicationsFor(selected) : [];
+  const exportRows = () => downloadCsv("learn-me-students.csv", [
+    ["Student", "Email", "Phone", "Formation or program", "Kind", "Season", "Status", "Cancelled", "Paid", "Balance"],
+    ...rows.flatMap((student) => {
+      const applications = applicationsFor(student);
+      if (!applications.length) return [[student.full_name, student.email, student.phone_number, "", "", "", "No application", "No", "", ""]];
+      return applications.map((item) => [student.full_name, student.email, student.phone_number, item.target_title, item.program_id ? "Program" : "Formation", item.season_name, STATUS_LABELS[item.status], isCancelledEnrollment(item) ? "Yes" : "No", item.amount_paid, item.balance_due]);
+    }),
+  ]);
+  return <>
+    <StaffPageHeading eyebrow="LEARNER DIRECTORY" title="Students" subtitle="See every formation, program, season and attendance record for a learner." actions={<button className="outline-btn" onClick={exportRows}><Download size={15} /> Export view</button>} />
+    <div className="staff-toolbar">
+      <div className="search-box"><Search size={17} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search name, email, phone or formation..." /></div>
+      <SelectMenu label="Filter students by formation" value={formationId} onChange={setFormationId} options={[{ value: "all", label: "All formations" }, ...props.formations.map((formation) => ({ value: String(formation.id), label: formation.title }))]} />
+      <SelectMenu label="Filter students by program" value={programId} onChange={setProgramId} options={[{ value: "all", label: "All programs" }, ...props.programs.map((program) => ({ value: String(program.id), label: program.title }))]} />
+    </div>
+    <div className="season-filter-tabs">{[["all", "All students"], ["applied", "Has an application"], ["active", "Still active"], ["cancelled", "Cancelled or left"]].map(([value, label]) => <button key={value} className={stateFilter === value ? "active" : ""} onClick={() => setStateFilter(value)}>{label}</button>)}</div>
+    <div className="student-grid">{rows.map((student) => {
+      const history = applicationsFor(student);
+      const cancelled = history.filter(isCancelledEnrollment).length;
+      return <article className={`student-card ${openId === student.id ? "selected" : ""}`} key={student.id}><div className="student-card-head"><span className="avatar student-avatar">{student.full_name.slice(0, 1)}</span><button className="icon-btn" onClick={() => props.onEdit({ kind: "student", item: student })}><Edit3 size={16} /></button></div><h3>{student.full_name}</h3><span className="student-joined">{history.length} application{history.length === 1 ? "" : "s"}{cancelled ? ` · ${cancelled} cancelled` : ""}</span><div className="student-contact"><span><Mail size={14} />{student.email}</span><span><Phone size={14} />{student.phone_number}</span></div>{history.length > 0 && <div className="student-history">{history.slice(0, 3).map((item) => <div key={item.id}><b>{item.target_title}</b><span>{item.program_id ? "Program" : "Formation"} · {item.season_name} · {STATUS_LABELS[item.status]}{isCancelledEnrollment(item) ? " · Cancelled" : ""}</span></div>)}</div>}<div className="student-card-foot"><span><BookOpen size={15} />@{student.username}</span><button onClick={() => setOpenId(openId === student.id ? null : student.id)}>{openId === student.id ? "Hide record" : "Open record"} <ArrowUpRight size={14} /></button></div></article>;
+    })}</div>
+    {!rows.length && <EmptyState title="No students found" body="Add a student or clear the formation filter." action={() => { setQuery(""); setFormationId("all"); setProgramId("all"); setStateFilter("all"); }} />}
+    {selected && <section className="panel student-record">
+      <div className="panel-heading"><div><h3>{selected.full_name}</h3><p>{selected.email} · {selected.phone_number} · joined {dateLabel(selected.created_at.slice(0, 10))}</p></div><button className="outline-btn" onClick={() => props.onEdit({ kind: "student", item: selected })}>Edit profile</button></div>
+      <h4>Applications</h4>
+      {selectedApplications.length ? <div className="table-scroll"><table><thead><tr><th>FORMATION / PROGRAM</th><th>SEASON</th><th>STATUS</th><th>PAYMENT</th></tr></thead><tbody>{selectedApplications.map((item) => {
+        const season = props.seasons.find((entry) => entry.id === item.season);
+        return <tr key={item.id}><td><b>{item.target_title}</b><small className="table-sub">{item.program_id ? "Program" : "Formation"}</small></td><td><b>{item.season_name}</b><small className="table-sub">{season ? `${dateLabel(season.starts_on)} – ${dateLabel(season.ends_on)}` : ""}{item.season_status === "CANCELLED" ? " · Season cancelled" : ""}</small></td><td><span className={`status-badge ${statusClass(item.status)}`}>{STATUS_LABELS[item.status]}</span>{isCancelledEnrollment(item) && <span className="status-badge cancelled">Cancelled</span>}</td><td>{STATUS_LABELS[item.payment_status] || item.payment_status} · fee {money(item.entrance_fee_at_enrollment)} · {money(item.amount_paid)} paid · {money(item.balance_due)} due</td></tr>;
+      })}</tbody></table></div> : <p className="muted">This student has not applied yet.</p>}
+      <h4>Attendance</h4>
+      {(() => {
+        const enrollmentIds = new Set(selectedApplications.map((item) => item.id));
+        const records = props.attendance.filter((record) => enrollmentIds.has(record.enrollment));
+        if (!records.length) return <p className="muted">No attendance has been marked for this student.</p>;
+        return <div className="table-scroll"><table><thead><tr><th>SESSION</th><th>SEASON</th><th>STATUS</th></tr></thead><tbody>{records.map((record) => {
+          const session = props.sessions.find((item) => item.id === record.session);
+          const enrollment = selectedApplications.find((item) => item.id === record.enrollment);
+          return <tr key={record.id}><td><b>Session {record.session_number}</b><small className="table-sub">{session ? `${dateLabel(session.date)}${session.topic ? ` · ${session.topic}` : ""}` : ""}</small></td><td>{enrollment?.season_name || session?.season_name || "—"}{enrollment && isCancelledEnrollment(enrollment) ? " · Cancelled" : ""}</td><td><span className={`status-badge ${statusClass(record.status)}`}>{STATUS_LABELS[record.status]}</span></td></tr>;
+        })}</tbody></table></div>;
+      })()}
+    </section>}
+  </>;
+}
+
+function AttendancePage(props: { seasons: Season[]; formations: Formation[]; programs: Program[]; sessions: ClassSession[]; enrollments: Enrollment[]; attendance: Attendance[]; attendanceSeasonId: string; setAttendanceSeasonId: (value: string) => void; attendanceSessionId: string; setAttendanceSessionId: (value: string) => void; runMutation: (work: () => Promise<unknown>, success: string) => Promise<boolean> }) {
+  const [formationId, setFormationId] = useState("all");
+  const seasonChoices = props.seasons.filter((season) => ["STARTED", "COMPLETED"].includes(season.status) && seasonIncludesFormation(season, formationId, props.programs));
+  const seasonValue = seasonChoices.some((season) => String(season.id) === props.attendanceSeasonId) ? props.attendanceSeasonId : "";
+  const seasonSessions = props.sessions.filter((session) => String(session.season) === seasonValue);
+  const selectedSession = seasonSessions.find((session) => String(session.id) === props.attendanceSessionId);
+  const roster = props.enrollments.filter((item) => String(item.season) === seasonValue && ["CONFIRMED", "IN_PROGRESS", "COMPLETED", "LEFT"].includes(item.status));
+  const mark = (enrollment: Enrollment, status: Attendance["status"]) => {
+    if (!selectedSession) return;
+    const existing = props.attendance.find((record) => record.session === selectedSession.id && record.enrollment === enrollment.id);
+    void props.runMutation(() => existing ? api.patch(`/attendance/${existing.id}/`, { status }) : api.post("/attendance/", { session: selectedSession.id, enrollment: enrollment.id, status }), "Attendance saved.");
+  };
+  const markAllPresent = () => {
+    if (!selectedSession) return;
+    const missing = roster.filter((enrollment) => !props.attendance.some((record) => record.session === selectedSession.id && record.enrollment === enrollment.id && record.status === "PRESENT"));
+    if (!missing.length) return;
+    void props.runMutation(async () => {
+      for (const enrollment of missing) {
+        const existing = props.attendance.find((record) => record.session === selectedSession.id && record.enrollment === enrollment.id);
+        if (existing) await api.patch(`/attendance/${existing.id}/`, { status: "PRESENT" });
+        else await api.post("/attendance/", { session: selectedSession.id, enrollment: enrollment.id, status: "PRESENT" });
+      }
+    }, "Everyone on this roster is marked present.");
+  };
+  const present = roster.filter((item) => props.attendance.find((record) => record.session === selectedSession?.id && record.enrollment === item.id)?.status === "PRESENT").length;
+  const unmarked = selectedSession ? roster.filter((item) => !props.attendance.some((record) => record.session === selectedSession.id && record.enrollment === item.id)).length : 0;
+  return <>
+    <StaffPageHeading eyebrow="SESSION TRACKING" title="Attendance" subtitle="Choose a formation, then the season and class session." actions={selectedSession ? <button className="outline-btn" onClick={markAllPresent}>Mark remaining present</button> : undefined} />
+    <div className="attendance-controls">
+      <label><span>Formation</span><SelectMenu label="Filter attendance by formation" value={formationId} onChange={(value) => { setFormationId(value); props.setAttendanceSeasonId(""); props.setAttendanceSessionId(""); }} options={[{ value: "all", label: "All formations" }, ...props.formations.map((formation) => ({ value: String(formation.id), label: formation.title }))]} /></label>
+      <label><span>Season</span><SelectMenu label="Attendance season" value={seasonValue} placeholder="Choose a season" onChange={(value) => { props.setAttendanceSeasonId(value); props.setAttendanceSessionId(""); }} options={seasonChoices.map((season) => ({ value: String(season.id), label: `${season.name} · ${season.target_title}` }))} /></label>
+      <label><span>Class session</span><SelectMenu label="Class session" disabled={!seasonValue} value={props.attendanceSessionId} placeholder="Choose a session" onChange={props.setAttendanceSessionId} options={seasonSessions.map((session) => ({ value: String(session.id), label: `Session ${session.session_number} · ${dateLabel(session.date)}${session.topic ? ` · ${session.topic}` : ""}` }))} /></label>
+      <div className="attendance-count"><b>{present}<small> / {selectedSession ? roster.length : 0}</small></b><span>{unmarked ? `${unmarked} unmarked` : "Present"}</span></div>
+    </div>
+    {selectedSession ? <div className="panel attendance-panel"><div className="panel-heading"><div><h3>{selectedSession.topic || `Session ${selectedSession.session_number}`}</h3><p>{dateLabel(selectedSession.date)} · {roster.length} students on the roster</p></div></div>{roster.length ? <>{roster.map((enrollment) => { const record = props.attendance.find((item) => item.session === selectedSession.id && item.enrollment === enrollment.id); return <div className="attendance-row" key={enrollment.id}><div className="table-person"><span className="avatar small-avatar">{enrollment.student_name.slice(0, 1)}</span><div><b>{enrollment.student_name}</b><small>{enrollment.target_title}</small></div></div><div className="attendance-actions">{(["PRESENT", "ABSENT", "LATE", "EXCUSED"] as const).map((status) => <button key={status} className={`${statusClass(status)} ${record?.status === status ? "chosen" : ""}`} onClick={() => mark(enrollment, status)}>{status === "PRESENT" ? <Check size={14} /> : status === "ABSENT" ? <X size={14} /> : <Clock3 size={14} />} {STATUS_LABELS[status]}</button>)}</div></div>; })}</> : <EmptyState title="No enrolled students yet" body="Confirmed students for this season appear on the roster." action={() => undefined} />}</div> : <EmptyState title="Choose a season and session" body="Sessions can be added after a season has started." action={() => undefined} />}
+  </>;
+}
+
+function CataloguePage(props: { formations: Formation[]; categories: Category[]; tags: Tag[]; onEdit: (editor: Editor) => void; runMutation: (work: () => Promise<unknown>, success: string) => Promise<boolean> }) {
+  const [open, setOpen] = useState(false);
+  const [categoryName, setCategoryName] = useState("");
+  const [tagName, setTagName] = useState("");
+  const saveTaxonomy = async (kind: "categories" | "tags") => {
+    const name = kind === "categories" ? categoryName : tagName;
+    if (!name.trim()) return;
+    const ok = await props.runMutation(() => api.post(`/${kind}/`, { name, slug: slugify(name) }), `${kind === "categories" ? "Category" : "Tag"} created.`);
+    if (ok) { if (kind === "categories") setCategoryName(""); else setTagName(""); }
+  };
+  return <>
+    <StaffPageHeading eyebrow="CONTENT MANAGEMENT" title="Formation catalogue" subtitle="Publish courses, images, categories and tags." actions={<button className="outline-btn" onClick={() => setOpen(!open)}>Categories & tags</button>} />
+    {open && <section className="panel taxonomy-panel"><div className="form-two"><div><h3>Categories</h3><div className="taxonomy-list">{props.categories.map((item) => <span key={item.id}>{item.name}</span>)}</div><div className="taxonomy-add"><input value={categoryName} onChange={(event) => setCategoryName(event.target.value)} placeholder="New category" /><button className="btn btn-primary btn-small" onClick={() => void saveTaxonomy("categories")}>Add</button></div></div><div><h3>Tags</h3><div className="taxonomy-list">{props.tags.map((item) => <span key={item.id}>#{item.name}</span>)}</div><div className="taxonomy-add"><input value={tagName} onChange={(event) => setTagName(event.target.value)} placeholder="New tag" /><button className="btn btn-primary btn-small" onClick={() => void saveTaxonomy("tags")}>Add</button></div></div></div></section>}
+    <div className="catalog-manage-grid">{props.formations.map((formation) => <article key={formation.id} className="catalogue-admin-card">{formation.image ? <img src={mediaUrl(formation.image)} alt="" /> : <div className="image-fallback" style={{ width: 135 }}><BookOpen /></div>}<div className="catalogue-admin-content"><div className="card-meta">{levelLabel(formation.level)} <span>·</span> {formation.categories[0]?.name || "Uncategorised"}</div><h3>{formation.title}</h3><p>{formation.duration_hours} hours · {formation.duration_weeks || "—"} weeks · {money(formation.price)}{Number(formation.entrance_fee) > 0 ? ` · entrance ${money(formation.entrance_fee)}` : ""}</p><div className="catalogue-admin-actions"><button onClick={() => props.onEdit({ kind: "formation", item: formation })}><Edit3 size={14} /> Edit formation</button><span className={`status-badge ${formation.is_published ? "published" : "draft"}`}>{formation.is_published ? "Published" : "Draft"}</span><button onClick={() => { if (window.confirm(`Delete ${formation.title}?`)) void props.runMutation(() => api.delete(`/catalog/${formation.slug}/`), "Formation deleted."); }}>Delete</button></div></div></article>)}</div>
+  </>;
+}
+
+function ProgramsPage(props: { programs: Program[]; onEdit: (editor: Editor) => void; runMutation: (work: () => Promise<unknown>, success: string) => Promise<boolean> }) {
+  return <>
+    <StaffPageHeading eyebrow="LEARNING PATHS" title="Programs" subtitle="Group formations into a sequence with one program price." />
+    <div className="panel program-admin">{props.programs.map((program) => <div className="program-admin-row" key={program.id}><Layers3 size={20} /><div><b>{program.title}</b><small>{program.formations.map((item) => item.title).join(" · ") || "No formations yet"}</small></div><span className={`status-badge ${program.is_published ? "published" : "draft"}`}>{program.is_published ? "Published" : "Draft"}</span><strong>{money(program.price)}{Number(program.entrance_fee) > 0 ? ` · fee ${money(program.entrance_fee)}` : ""}</strong><button className="icon-btn" onClick={() => props.onEdit({ kind: "program", item: program })}><Edit3 size={16} /></button><button className="icon-btn" onClick={() => { if (window.confirm(`Delete ${program.title}?`)) void props.runMutation(() => api.delete(`/programs/${program.slug}/`), "Program deleted."); }}><X size={16} /></button></div>)}{!props.programs.length && <EmptyState title="No programs yet" body="Create a program to combine formations." action={() => props.onEdit({ kind: "program" })} />}</div>
+  </>;
+}
+
+function StaffPageHeading({ eyebrow, title, subtitle, actions }: { eyebrow: string; title: string; subtitle: string; actions?: ReactNode }) {
+  return <div className="staff-page-heading"><div><div className="eyebrow">{eyebrow}</div><h1>{title}</h1><p>{subtitle}</p></div>{actions && <div className="heading-actions">{actions}</div>}</div>;
+}
+function Metric({ icon, label, value, note, tone }: { icon: ReactNode; label: string; value: ReactNode; note: string; tone: string }) {
+  return <div className="metric-card"><span className={`metric-icon ${tone}`}>{icon}</span><small>{label}</small><strong>{value}</strong><span className="metric-note">{note}</span></div>;
+}
+function WhyCard({ icon, number, title, text }: { icon: ReactNode; number: string; title: string; text: string }) {
+  return <article className="why-card"><div className="why-card-top"><span>{icon}</span><small>{number}</small></div><h3>{title}</h3><p>{text}</p><ArrowUpRight size={18} /></article>;
+}
+function EmptyState({ title, body, action }: { title: string; body: string; action: () => void }) {
+  return <div className="empty-state"><span><Search size={22} /></span><h3>{title}</h3><p>{body}</p><button className="outline-btn" onClick={action}>Continue <ArrowRight size={15} /></button></div>;
+}
+function Footer({ onExplore, onPrograms }: { onExplore: () => void; onPrograms: () => void }) {
+  return <footer className="site-footer"><div className="footer-main"><div className="footer-brand"><img src={logo} alt="Learn Me" /><p>Curiosity into capability.<br />Practical learning for curious minds.</p><b>TAKE YOUR MIND UP.</b></div><div><h4>Explore</h4><button onClick={onExplore}>All formations</button><button onClick={onPrograms}>Learning programs</button><a href="#why">Why Learn Me</a></div><div><h4>Get in touch</h4><span><Mail size={15} /> hello@learnme-dz.com</span><span><Phone size={15} /> Contact the school</span></div><div className="footer-quote"><Sparkles size={22} /><h3>Keep asking.<br />Keep building.</h3><span>Take your mind up.</span></div></div><div className="footer-bottom"><span>© 2026 Learn Me. All rights reserved.</span><span>Made for curious minds <span className="orange-heart">✦</span></span></div></footer>;
+}
+function ModalFrame({ title, wide, onClose, children }: { title: string; wide?: boolean; onClose: () => void; children: ReactNode }) {
+  return <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><div className={`modal-card ${wide ? "modal-wide" : ""}`}><button className="modal-close icon-btn" onClick={onClose}><X size={19} /></button><div className="modal-eyebrow">LEARN ME · TAKE YOUR MIND UP</div><h2>{title}</h2>{children}</div></div>;
+}
+
+function AuthModal({ mode, busy, onClose, onLogin, onRegister, onSwitch }: { mode: "login" | "register"; busy: boolean; onClose: () => void; onLogin: (username: string, password: string) => void; onRegister: (payload: Record<string, string>) => void; onSwitch: () => void }) {
+  const [form, setForm] = useState({ username: "", email: "", first_name: "", last_name: "", phone_number: "", password: "" });
+  const update = (field: keyof typeof form, value: string) => setForm((current) => ({ ...current, [field]: value }));
+  const submit = (event: FormEvent) => { event.preventDefault(); if (mode === "login") onLogin(form.username, form.password); else onRegister(form); };
+  return <ModalFrame title={mode === "login" ? "Welcome back" : "Start your learning journey"} onClose={onClose}><p className="modal-intro">{mode === "login" ? "Sign in with the username and password for your student or staff account." : "Create your student account. Our team reviews applications before a place is confirmed."}</p><form onSubmit={submit} className="modal-form">{mode === "register" && <><div className="form-two"><label>First name<input required value={form.first_name} onChange={(event) => update("first_name", event.target.value)} /></label><label>Last name<input required value={form.last_name} onChange={(event) => update("last_name", event.target.value)} /></label></div><label>Email address<input type="email" required value={form.email} onChange={(event) => update("email", event.target.value)} /></label><label>Phone number<input required value={form.phone_number} onChange={(event) => update("phone_number", event.target.value)} placeholder="+213 ..." /></label></>}<label>Username<input required value={form.username} onChange={(event) => update("username", event.target.value)} autoComplete="username" /></label><label>Password<input type="password" required minLength={8} value={form.password} onChange={(event) => update("password", event.target.value)} /></label><button className="btn btn-primary full-btn" disabled={busy}>{busy ? "Please wait…" : mode === "login" ? "Log in" : "Create student account"} <ArrowRight size={16} /></button></form><div className="modal-switch">{mode === "login" ? "New to Learn Me?" : "Already have an account?"} <button onClick={onSwitch}>{mode === "login" ? "Create a student account" : "Log in"}</button></div></ModalFrame>;
+}
+
+function ApplyModal({ formation, seasons, busy, needsAccount, onClose, onApply, onLogin }: { formation: Formation; seasons: Season[]; busy: boolean; needsAccount: boolean; onClose: () => void; onApply: (seasonId: number) => void; onLogin: () => void }) {
+  const [seasonId, setSeasonId] = useState(seasons[0] ? String(seasons[0].id) : "");
+  return <ModalFrame title="Apply for this formation" onClose={onClose}><p className="modal-intro">Choose the season you want to join. The school will contact you before your place is confirmed.</p><div className="apply-summary">{formation.image && <img src={mediaUrl(formation.image)} alt="" />}<div><b>{formation.title}</b><span>{formation.duration_hours} hours · {money(formation.price)}</span></div></div><form className="modal-form" onSubmit={(event) => { event.preventDefault(); if (seasonId) onApply(Number(seasonId)); }}><label>Available season<SelectMenu label="Available season" value={seasonId} placeholder="Choose a season" onChange={setSeasonId} options={seasons.map((season) => ({ value: String(season.id), label: `${season.name} · ${dateLabel(season.starts_on)} · ${season.remaining_places} places left` }))} /></label>{seasons.find((season) => String(season.id) === seasonId) && Number(seasons.find((season) => String(season.id) === seasonId)?.effective_entrance_fee) > 0 && <p className="inline-note">Entrance fee {money(seasons.find((season) => String(season.id) === seasonId)?.effective_entrance_fee || 0)} holds the place. You can pay that first and the rest later, or pay the full price.</p>}{!seasons.length && <p className="inline-note">No open season is available right now.</p>}{needsAccount && <p className="inline-note">You’ll need a student account before submitting. <button type="button" className="text-btn" onClick={onLogin}>Log in</button></p>}<button className="btn btn-primary full-btn" disabled={busy || !seasonId}>Submit application <ArrowRight size={16} /></button></form></ModalFrame>;
+}
+
+function FormationEditor({ item, categories, tags, busy, onClose, onSave }: { item?: Formation; categories: Category[]; tags: Tag[]; busy: boolean; onClose: () => void; onSave: (payload: FormData) => Promise<boolean> }) {
+  const [form, setForm] = useState({ title: item?.title || "", slug: item?.slug || "", short_description: item?.short_description || "", description: item?.description || "", video_url: item?.video_url || "", level: item?.level || "BEGINNER", duration_hours: String(item?.duration_hours || 1), duration_weeks: item?.duration_weeks ? String(item.duration_weeks) : "", price: item?.price || "0", entrance_fee: item?.entrance_fee || "0", is_published: item?.is_published || false });
   const [categoryIds, setCategoryIds] = useState<number[]>(item?.categories.map((entry) => entry.id) || []);
   const [tagIds, setTagIds] = useState<number[]>(item?.tags.map((entry) => entry.id) || []);
   const [image, setImage] = useState<File | null>(null);
@@ -733,68 +1073,60 @@ function FormationEditor({ item, categories, tags, busy, onClose, onSave }: {
     tagIds.forEach((id) => data.append("tag_ids", String(id)));
     await onSave(data);
   };
-  return <ModalShell title={item ? "Edit formation" : "Create formation"} onClose={onClose} wide><form className="form-stack" onSubmit={submit}><div className="form-two"><label className="form-field"><span>Title</span><input required value={form.title} onChange={(event) => { change("title", event.target.value); if (!item) change("slug", slugify(event.target.value)); }} /></label><label className="form-field"><span>URL slug</span><input required value={form.slug} onChange={(event) => change("slug", event.target.value)} /></label></div><label className="form-field"><span>Short description</span><input maxLength={300} value={form.short_description} onChange={(event) => change("short_description", event.target.value)} /></label><label className="form-field"><span>Full description</span><textarea required rows={5} value={form.description} onChange={(event) => change("description", event.target.value)} /></label><div className="form-two"><label className="form-field"><span>Video URL</span><input type="url" value={form.video_url} onChange={(event) => change("video_url", event.target.value)} placeholder="https://youtube.com/..." /></label><label className="form-field"><span>Formation image</span><input type="file" accept="image/*" onChange={(event) => setImage(event.target.files?.[0] || null)} />{item?.image && <small>Current image is kept unless a new one is uploaded.</small>}</label></div><div className="form-three"><label className="form-field"><span>Level</span><select value={form.level} onChange={(event) => change("level", event.target.value)}>{LEVELS.map((level) => <option value={level.value} key={level.value}>{level.label}</option>)}</select></label><label className="form-field"><span>Hours</span><input type="number" min="1" required value={form.duration_hours} onChange={(event) => change("duration_hours", event.target.value)} /></label><label className="form-field"><span>Weeks (optional)</span><input type="number" min="1" value={form.duration_weeks} onChange={(event) => change("duration_weeks", event.target.value)} /></label></div><div className="form-two"><label className="form-field"><span>Price (DZD)</span><input type="number" min="0" step="0.01" required value={form.price} onChange={(event) => change("price", event.target.value)} /></label><label className="check-field"><input type="checkbox" checked={form.is_published} onChange={(event) => change("is_published", event.target.checked)} /><span>Publish this formation in the public catalogue</span></label></div><div className="choice-group"><span>Categories</span><div className="choice-list">{categories.map((category) => <label key={category.id}><input type="checkbox" checked={categoryIds.includes(category.id)} onChange={(event) => setCategoryIds((current) => event.target.checked ? [...current, category.id] : current.filter((id) => id !== category.id))} />{category.name}</label>)}</div></div><div className="choice-group"><span>Tags</span><div className="choice-list">{tags.map((tag) => <label key={tag.id}><input type="checkbox" checked={tagIds.includes(tag.id)} onChange={(event) => setTagIds((current) => event.target.checked ? [...current, tag.id] : current.filter((id) => id !== tag.id))} />{tag.name}</label>)}</div></div><div className="modal-actions"><button type="button" className="button button-outline" onClick={onClose}>Cancel</button><button className="button button-dark" disabled={busy}>{busy ? "Saving…" : item ? "Save changes" : "Create formation"}</button></div></form></ModalShell>;
+  return <ModalFrame title={item ? "Edit formation" : "Add a formation"} wide onClose={onClose}><form className="modal-form" onSubmit={submit}><div className="form-two"><label>Title<input required value={form.title} onChange={(event) => { change("title", event.target.value); if (!item) change("slug", slugify(event.target.value)); }} /></label><label>URL slug<input required value={form.slug} onChange={(event) => change("slug", event.target.value)} /></label></div><label>Short description<input maxLength={300} value={form.short_description} onChange={(event) => change("short_description", event.target.value)} /></label><label>Full description<textarea required value={form.description} onChange={(event) => change("description", event.target.value)} /></label><div className="form-two"><label>Video URL<input type="url" value={form.video_url} onChange={(event) => change("video_url", event.target.value)} placeholder="https://youtube.com/..." /></label><label>Image<input type="file" accept="image/*" onChange={(event) => setImage(event.target.files?.[0] || null)} /></label></div><div className="form-three"><label>Level<SelectMenu label="Formation level" value={form.level} onChange={(value) => change("level", value)} options={LEVELS.filter((level) => level.value).map((level) => ({ value: level.value, label: level.label }))} /></label><label>Hours<input type="number" min={1} required value={form.duration_hours} onChange={(event) => change("duration_hours", event.target.value)} /></label><label>Weeks<input type="number" min={1} value={form.duration_weeks} onChange={(event) => change("duration_weeks", event.target.value)} /></label></div><div className="form-two"><label>Price (DA)<input type="number" min={0} step="0.01" required value={form.price} onChange={(event) => change("price", event.target.value)} /></label><label>Entrance fee (DA)<input type="number" min={0} step="0.01" required value={form.entrance_fee} onChange={(event) => change("entrance_fee", event.target.value)} /></label></div><p className="inline-note">The entrance fee holds the place. A student can pay it first and the rest later, or pay the full price at once.</p><label className="check-row"><input type="checkbox" checked={form.is_published} onChange={(event) => change("is_published", event.target.checked)} /> Publish in the public catalogue</label><div className="choice-group"><span>Categories</span><div className="choice-list">{categories.map((category) => <label key={category.id}><input type="checkbox" checked={categoryIds.includes(category.id)} onChange={(event) => setCategoryIds((current) => event.target.checked ? [...current, category.id] : current.filter((id) => id !== category.id))} />{category.name}</label>)}</div></div><div className="choice-group"><span>Tags</span><div className="choice-list">{tags.map((tag) => <label key={tag.id}><input type="checkbox" checked={tagIds.includes(tag.id)} onChange={(event) => setTagIds((current) => event.target.checked ? [...current, tag.id] : current.filter((id) => id !== tag.id))} />{tag.name}</label>)}</div></div><div className="modal-actions"><button type="button" className="outline-btn" onClick={onClose}>Cancel</button><button className="btn btn-primary" disabled={busy}>{busy ? "Saving…" : item ? "Save changes" : "Add formation"}</button></div></form></ModalFrame>;
 }
 
-function ProgramEditor({ item, formations, busy, onClose, onSave }: {
-  item?: Program; formations: Formation[]; busy: boolean; onClose: () => void; onSave: (payload: FormData) => Promise<boolean>;
-}) {
-  const [form, setForm] = useState({ title: item?.title || "", slug: item?.slug || "", description: item?.description || "", price: item?.price || "0", is_published: item?.is_published || false });
+function ProgramEditor({ item, formations, busy, onClose, onSave }: { item?: Program; formations: Formation[]; busy: boolean; onClose: () => void; onSave: (payload: FormData) => Promise<boolean> }) {
+  const [form, setForm] = useState({ title: item?.title || "", slug: item?.slug || "", description: item?.description || "", price: item?.price || "0", entrance_fee: item?.entrance_fee || "0", is_published: item?.is_published || false });
   const [formationIds, setFormationIds] = useState<number[]>(item?.formations.map((entry) => entry.id) || []);
   const [image, setImage] = useState<File | null>(null);
   const submit = async (event: FormEvent) => { event.preventDefault(); const data = new FormData(); Object.entries(form).forEach(([key, value]) => data.append(key, String(value))); if (image) data.append("image", image); formationIds.forEach((id) => data.append("formation_ids", String(id))); await onSave(data); };
-  return <ModalShell title={item ? "Edit program" : "Create program"} onClose={onClose} wide><form className="form-stack" onSubmit={submit}><div className="form-two"><label className="form-field"><span>Program title</span><input required value={form.title} onChange={(event) => setForm((current) => ({ ...current, title: event.target.value, slug: item ? current.slug : slugify(event.target.value) }))} /></label><label className="form-field"><span>URL slug</span><input required value={form.slug} onChange={(event) => setForm((current) => ({ ...current, slug: event.target.value }))} /></label></div><label className="form-field"><span>Description</span><textarea rows={4} value={form.description} onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))} /></label><div className="form-two"><label className="form-field"><span>Program price (DZD)</span><input type="number" min="0" step="0.01" required value={form.price} onChange={(event) => setForm((current) => ({ ...current, price: event.target.value }))} /></label><label className="form-field"><span>Program image</span><input type="file" accept="image/*" onChange={(event) => setImage(event.target.files?.[0] || null)} /></label></div><div className="choice-group"><span>Formations in this program · select in the order you want them displayed</span><div className="choice-list vertical">{formations.map((formation) => <label key={formation.id}><input type="checkbox" checked={formationIds.includes(formation.id)} onChange={(event) => setFormationIds((current) => event.target.checked ? [...current, formation.id] : current.filter((id) => id !== formation.id))} />{formation.title}</label>)}</div></div><label className="check-field"><input type="checkbox" checked={form.is_published} onChange={(event) => setForm((current) => ({ ...current, is_published: event.target.checked }))} /><span>Publish this program</span></label><div className="modal-actions"><button type="button" className="button button-outline" onClick={onClose}>Cancel</button><button className="button button-dark" disabled={busy}>{busy ? "Saving…" : item ? "Save changes" : "Create program"}</button></div></form></ModalShell>;
+  return <ModalFrame title={item ? "Edit program" : "Add a program"} wide onClose={onClose}><form className="modal-form" onSubmit={submit}><div className="form-two"><label>Program title<input required value={form.title} onChange={(event) => setForm((current) => ({ ...current, title: event.target.value, slug: item ? current.slug : slugify(event.target.value) }))} /></label><label>URL slug<input required value={form.slug} onChange={(event) => setForm((current) => ({ ...current, slug: event.target.value }))} /></label></div><label>Description<textarea value={form.description} onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))} /></label><div className="form-two"><label>Program price (DA)<input type="number" min={0} step="0.01" required value={form.price} onChange={(event) => setForm((current) => ({ ...current, price: event.target.value }))} /></label><label>Entrance fee (DA)<input type="number" min={0} step="0.01" required value={form.entrance_fee} onChange={(event) => setForm((current) => ({ ...current, entrance_fee: event.target.value }))} /></label><label>Image<input type="file" accept="image/*" onChange={(event) => setImage(event.target.files?.[0] || null)} /></label></div><div className="choice-group"><span>Formations, in display order</span><div className="choice-list vertical">{formations.map((formation) => <label key={formation.id}><input type="checkbox" checked={formationIds.includes(formation.id)} onChange={(event) => setFormationIds((current) => event.target.checked ? [...current, formation.id] : current.filter((id) => id !== formation.id))} />{formation.title}</label>)}</div></div><label className="check-row"><input type="checkbox" checked={form.is_published} onChange={(event) => setForm((current) => ({ ...current, is_published: event.target.checked }))} /> Publish this program</label><div className="modal-actions"><button type="button" className="outline-btn" onClick={onClose}>Cancel</button><button className="btn btn-primary" disabled={busy}>{busy ? "Saving…" : item ? "Save changes" : "Add program"}</button></div></form></ModalFrame>;
 }
 
-function SeasonEditor({ item, formations, programs, busy, onClose, onSave }: {
-  item?: Season; formations: Formation[]; programs: Program[]; busy: boolean; onClose: () => void; onSave: (payload: Record<string, unknown>) => Promise<boolean>;
-}) {
+function SeasonEditor({ item, formations, programs, busy, onClose, onSave }: { item?: Season; formations: Formation[]; programs: Program[]; busy: boolean; onClose: () => void; onSave: (payload: Record<string, unknown>) => Promise<boolean> }) {
   const [targetType, setTargetType] = useState(item?.program ? "program" : "formation");
   const [form, setForm] = useState({ name: item?.name || "", formation: item?.formation ? String(item.formation) : "", program: item?.program ? String(item.program) : "", starts_on: item?.starts_on || "", ends_on: item?.ends_on || "", capacity: String(item?.capacity || 12), price_override: item?.price_override || "", status: item?.status || "DRAFT" });
-  const submit = async (event: FormEvent) => { event.preventDefault(); await onSave({ name: form.name, formation: targetType === "formation" ? Number(form.formation) : null, program: targetType === "program" ? Number(form.program) : null, starts_on: form.starts_on, ends_on: form.ends_on, capacity: Number(form.capacity), price_override: form.price_override || null, status: form.status }); };
-  return <ModalShell title={item ? "Edit season" : "Create season"} onClose={onClose}><form className="form-stack" onSubmit={submit}><label className="form-field"><span>Season name</span><input required value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} placeholder="December 2026 · Arduino" /></label><div className="segmented"><button type="button" className={targetType === "formation" ? "selected" : ""} onClick={() => setTargetType("formation")}>Formation</button><button type="button" className={targetType === "program" ? "selected" : ""} onClick={() => setTargetType("program")}>Program</button></div>{targetType === "formation" ? <label className="form-field"><span>Formation</span><select required value={form.formation} onChange={(event) => setForm((current) => ({ ...current, formation: event.target.value }))}><option value="">Select a formation</option>{formations.map((formation) => <option value={formation.id} key={formation.id}>{formation.title}</option>)}</select></label> : <label className="form-field"><span>Program</span><select required value={form.program} onChange={(event) => setForm((current) => ({ ...current, program: event.target.value }))}><option value="">Select a program</option>{programs.map((program) => <option value={program.id} key={program.id}>{program.title}</option>)}</select></label>}<div className="form-two"><label className="form-field"><span>Start date</span><input type="date" required value={form.starts_on} onChange={(event) => setForm((current) => ({ ...current, starts_on: event.target.value }))} /></label><label className="form-field"><span>End date</span><input type="date" required value={form.ends_on} onChange={(event) => setForm((current) => ({ ...current, ends_on: event.target.value }))} /></label></div><div className="form-two"><label className="form-field"><span>Student capacity</span><input type="number" min="1" required value={form.capacity} onChange={(event) => setForm((current) => ({ ...current, capacity: event.target.value }))} /></label><label className="form-field"><span>Price override (optional)</span><input type="number" min="0" step="0.01" value={form.price_override} onChange={(event) => setForm((current) => ({ ...current, price_override: event.target.value }))} placeholder="Use standard price" /></label></div><label className="form-field"><span>Registration status</span><select
-  value={form.status}
-  onChange={(event) =>
-    setForm((current) => ({
-      ...current,
-      status: event.target.value as typeof current.status,
-    }))
-  }
-><option value="DRAFT">Draft</option><option value="OPEN">Open for applications</option><option value="CANCELLED">Cancelled</option>{!["DRAFT", "OPEN", "CANCELLED"].includes(form.status) && <option value={form.status}>{STATUS_LABELS[form.status] || form.status}</option>}</select></label><div className="modal-actions"><button type="button" className="button button-outline" onClick={onClose}>Cancel</button><button className="button button-dark" disabled={busy}>{busy ? "Saving…" : item ? "Save season" : "Create season"}</button></div></form></ModalShell>;
+  const submit = async (event: FormEvent) => { event.preventDefault(); if (targetType === "formation" && !form.formation) return; if (targetType === "program" && !form.program) return; await onSave({ name: form.name, formation: targetType === "formation" ? Number(form.formation) : null, program: targetType === "program" ? Number(form.program) : null, starts_on: form.starts_on, ends_on: form.ends_on, capacity: Number(form.capacity), price_override: form.price_override || null, status: form.status }); };
+  return <ModalFrame title={item ? "Edit season" : "Create a season"} onClose={onClose}><form className="modal-form" onSubmit={submit}><label>Season name<input required value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} /></label><div className="segmented"><button type="button" className={targetType === "formation" ? "selected" : ""} onClick={() => setTargetType("formation")}>Formation</button><button type="button" className={targetType === "program" ? "selected" : ""} onClick={() => setTargetType("program")}>Program</button></div>{targetType === "formation" ? <label>Formation<SelectMenu label="Season formation" value={form.formation} placeholder="Select a formation" onChange={(value) => setForm((current) => ({ ...current, formation: value }))} options={formations.map((formation) => ({ value: String(formation.id), label: formation.title }))} /></label> : <label>Program<SelectMenu label="Season program" value={form.program} placeholder="Select a program" onChange={(value) => setForm((current) => ({ ...current, program: value }))} options={programs.map((program) => ({ value: String(program.id), label: program.title }))} /></label>}<div className="form-two"><label>Start date<input type="date" required value={form.starts_on} onChange={(event) => setForm((current) => ({ ...current, starts_on: event.target.value }))} /></label><label>End date<input type="date" required value={form.ends_on} onChange={(event) => setForm((current) => ({ ...current, ends_on: event.target.value }))} /></label></div><div className="form-two"><label>Student capacity<input type="number" min={1} required value={form.capacity} onChange={(event) => setForm((current) => ({ ...current, capacity: event.target.value }))} /></label><label>Price override <span className="optional">(optional)</span><input type="number" min={0} step="0.01" value={form.price_override} onChange={(event) => setForm((current) => ({ ...current, price_override: event.target.value }))} /></label></div><label>Registration status<SelectMenu label="Registration status" value={form.status} onChange={(value) => setForm((current) => ({ ...current, status: value as Season["status"] }))} options={[{ value: "DRAFT", label: "Draft" }, { value: "OPEN", label: "Open for applications" }, { value: "CANCELLED", label: "Cancelled" }, ...(!["DRAFT", "OPEN", "CANCELLED"].includes(form.status) ? [{ value: form.status, label: STATUS_LABELS[form.status] || form.status }] : [])]} /></label><button className="btn btn-primary full-btn" disabled={busy}>{busy ? "Saving…" : item ? "Save season" : "Create season"}</button></form></ModalFrame>;
 }
 
 function StudentEditor({ item, busy, onClose, onSave }: { item?: StudentProfile; busy: boolean; onClose: () => void; onSave: (payload: Record<string, string>) => Promise<boolean> }) {
   const [form, setForm] = useState({ username: item?.username || "", email: item?.email || "", first_name: item?.first_name || "", last_name: item?.last_name || "", phone_number: item?.phone_number || "", password: "" });
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    const payload = item
-      ? { email: form.email, first_name: form.first_name, last_name: form.last_name, phone_number: form.phone_number }
-      : form;
-    await onSave(payload);
-  };
-  return <ModalShell title={item ? "Edit student details" : "Create student account"} onClose={onClose}><form className="form-stack" onSubmit={submit}><div className="form-two"><label className="form-field"><span>First name</span><input required value={form.first_name} onChange={(event) => setForm((current) => ({ ...current, first_name: event.target.value }))} /></label><label className="form-field"><span>Last name</span><input required value={form.last_name} onChange={(event) => setForm((current) => ({ ...current, last_name: event.target.value }))} /></label></div><label className="form-field"><span>Email</span><input required type="email" value={form.email} onChange={(event) => setForm((current) => ({ ...current, email: event.target.value }))} /></label><label className="form-field"><span>Phone number</span><input required type="tel" value={form.phone_number} onChange={(event) => setForm((current) => ({ ...current, phone_number: event.target.value }))} /></label>{!item && <><label className="form-field"><span>Username</span><input required value={form.username} onChange={(event) => setForm((current) => ({ ...current, username: event.target.value }))} /></label><label className="form-field"><span>Temporary password</span><input required type="password" value={form.password} onChange={(event) => setForm((current) => ({ ...current, password: event.target.value }))} /></label></>}<div className="modal-actions"><button type="button" className="button button-outline" onClick={onClose}>Cancel</button><button className="button button-dark" disabled={busy}>{busy ? "Saving…" : item ? "Save student" : "Create student"}</button></div></form></ModalShell>;
+  const set = (key: keyof typeof form, value: string) => setForm((current) => ({ ...current, [key]: value }));
+  const submit = async (event: FormEvent) => { event.preventDefault(); await onSave(item ? { email: form.email, first_name: form.first_name, last_name: form.last_name, phone_number: form.phone_number } : form); };
+  return <ModalFrame title={item ? "Edit student" : "Add student"} onClose={onClose}><form className="modal-form" onSubmit={submit}><div className="form-two"><label>First name<input required value={form.first_name} onChange={(event) => set("first_name", event.target.value)} /></label><label>Last name<input required value={form.last_name} onChange={(event) => set("last_name", event.target.value)} /></label></div><label>Email<input type="email" required value={form.email} onChange={(event) => set("email", event.target.value)} /></label><label>Phone number<input required value={form.phone_number} onChange={(event) => set("phone_number", event.target.value)} /></label>{!item && <><label>Username<input required value={form.username} onChange={(event) => set("username", event.target.value)} /></label><label>Temporary password<input type="password" required value={form.password} onChange={(event) => set("password", event.target.value)} /></label></>}<button className="btn btn-primary full-btn" disabled={busy}>{busy ? "Saving…" : item ? "Save student" : "Create student"}</button></form></ModalFrame>;
 }
 
 function SessionEditor({ seasons, busy, onClose, onSave }: { seasons: Season[]; busy: boolean; onClose: () => void; onSave: (payload: Record<string, unknown>) => Promise<boolean> }) {
   const [form, setForm] = useState({ season: "", session_number: "1", date: "", starts_at: "", ends_at: "", topic: "", notes: "" });
+  const set = (key: keyof typeof form, value: string) => setForm((current) => ({ ...current, [key]: value }));
   const submit = async (event: FormEvent) => { event.preventDefault(); await onSave({ ...form, season: Number(form.season), session_number: Number(form.session_number), starts_at: form.starts_at || null, ends_at: form.ends_at || null }); };
-  return <ModalShell title="Add class session" onClose={onClose}><form className="form-stack" onSubmit={submit}><label className="form-field"><span>Started season</span><select required value={form.season} onChange={(event) => setForm((current) => ({ ...current, season: event.target.value }))}><option value="">Select season</option>{seasons.map((season) => <option key={season.id} value={season.id}>{season.name}</option>)}</select></label><div className="form-two"><label className="form-field"><span>Session number</span><input type="number" min="1" required value={form.session_number} onChange={(event) => setForm((current) => ({ ...current, session_number: event.target.value }))} /></label><label className="form-field"><span>Date</span><input type="date" required value={form.date} onChange={(event) => setForm((current) => ({ ...current, date: event.target.value }))} /></label></div><div className="form-two"><label className="form-field"><span>Starts at</span><input type="time" value={form.starts_at} onChange={(event) => setForm((current) => ({ ...current, starts_at: event.target.value }))} /></label><label className="form-field"><span>Ends at</span><input type="time" value={form.ends_at} onChange={(event) => setForm((current) => ({ ...current, ends_at: event.target.value }))} /></label></div><label className="form-field"><span>Topic</span><input value={form.topic} onChange={(event) => setForm((current) => ({ ...current, topic: event.target.value }))} /></label><label className="form-field"><span>Notes</span><textarea rows={3} value={form.notes} onChange={(event) => setForm((current) => ({ ...current, notes: event.target.value }))} /></label><div className="modal-actions"><button type="button" className="button button-outline" onClick={onClose}>Cancel</button><button className="button button-dark" disabled={busy || !seasons.length}>{busy ? "Saving…" : "Create session"}</button></div>{!seasons.length && <p className="form-hint">A season must be started before class sessions can be added.</p>}</form></ModalShell>;
+  return <ModalFrame title="Add class session" onClose={onClose}><form className="modal-form" onSubmit={submit}><label>Started season<SelectMenu label="Started season" value={form.season} placeholder="Select season" onChange={(value) => set("season", value)} options={seasons.map((season) => ({ value: String(season.id), label: `${season.name} · ${season.target_title}` }))} /></label><div className="form-two"><label>Session number<input type="number" min={1} required value={form.session_number} onChange={(event) => set("session_number", event.target.value)} /></label><label>Date<input type="date" required value={form.date} onChange={(event) => set("date", event.target.value)} /></label></div><div className="form-two"><label>Starts at<input type="time" value={form.starts_at} onChange={(event) => set("starts_at", event.target.value)} /></label><label>Ends at<input type="time" value={form.ends_at} onChange={(event) => set("ends_at", event.target.value)} /></label></div><label>Topic<input value={form.topic} onChange={(event) => set("topic", event.target.value)} /></label><label>Notes<textarea value={form.notes} onChange={(event) => set("notes", event.target.value)} /></label>{!seasons.length && <p className="inline-note">A season must be started before class sessions can be added.</p>}<button className="btn btn-primary full-btn" disabled={busy || !form.season}>{busy ? "Saving…" : "Create session"}</button></form></ModalFrame>;
 }
 
 function EnrollmentEditor({ students, seasons, busy, onClose, onSave }: { students: StudentProfile[]; seasons: Season[]; busy: boolean; onClose: () => void; onSave: (payload: Record<string, number>) => Promise<boolean> }) {
   const [studentId, setStudentId] = useState("");
   const [seasonId, setSeasonId] = useState("");
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    await onSave({ student_id: Number(studentId), season: Number(seasonId) });
-  };
-  return <ModalShell title="Create application" onClose={onClose}><form className="form-stack" onSubmit={submit}><p className="form-hint">Use this when a student contacts the school directly and a worker needs to register their application.</p><label className="form-field"><span>Student</span><select required value={studentId} onChange={(event) => setStudentId(event.target.value)}><option value="">Select student</option>{students.map((student) => <option key={student.id} value={student.id}>{student.full_name} · {student.phone_number}</option>)}</select></label><label className="form-field"><span>Open season</span><select required value={seasonId} onChange={(event) => setSeasonId(event.target.value)}><option value="">Select season</option>{seasons.map((season) => <option key={season.id} value={season.id}>{season.name} · {season.target_title}</option>)}</select></label><div className="modal-actions"><button type="button" className="button button-outline" onClick={onClose}>Cancel</button><button className="button button-dark" disabled={busy || !students.length || !seasons.length}>{busy ? "Creating…" : "Create application"}</button></div>{(!students.length || !seasons.length) && <p className="form-hint">You need at least one student and one open season to create an application.</p>}</form></ModalShell>;
+  return <ModalFrame title="Add application" onClose={onClose}><form className="modal-form" onSubmit={(event) => { event.preventDefault(); void onSave({ student_id: Number(studentId), season: Number(seasonId) }); }}><p className="modal-intro">Use this when someone calls or emails and a worker registers the application.</p><label>Student<SelectMenu label="Application student" value={studentId} placeholder="Select student" onChange={setStudentId} options={students.map((student) => ({ value: String(student.id), label: `${student.full_name} · ${student.phone_number}` }))} /></label><label>Open season<SelectMenu label="Open season" value={seasonId} placeholder="Select season" onChange={setSeasonId} options={seasons.map((season) => ({ value: String(season.id), label: `${season.name} · ${season.target_title}` }))} /></label><button className="btn btn-primary full-btn" disabled={busy || !studentId || !seasonId}>{busy ? "Creating…" : "Create application"}</button></form></ModalFrame>;
 }
 
 function PaymentEditor({ enrollment, busy, onClose, onSave }: { enrollment: Enrollment; busy: boolean; onClose: () => void; onSave: (payload: Record<string, unknown>) => Promise<boolean> }) {
-  const [form, setForm] = useState({ amount: enrollment.balance_due, method: "CASH", reference: "", note: "" });
-  const submit = async (event: FormEvent) => { event.preventDefault(); await onSave({ enrollment_id: enrollment.id, ...form }); };
-  return <ModalShell title="Record a payment" onClose={onClose}><div className="payment-context"><strong>{enrollment.student_name}</strong><span>{enrollment.target_title} · {enrollment.season_name}</span><div><small>Outstanding balance</small><strong>{money(enrollment.balance_due)}</strong></div></div><form className="form-stack" onSubmit={submit}><label className="form-field"><span>Amount (DZD)</span><input type="number" min="0.01" max={enrollment.balance_due} step="0.01" required value={form.amount} onChange={(event) => setForm((current) => ({ ...current, amount: event.target.value }))} /></label><label className="form-field"><span>Payment method</span><select value={form.method} onChange={(event) => setForm((current) => ({ ...current, method: event.target.value }))}><option value="CASH">Cash</option><option value="BANK_TRANSFER">Bank transfer</option><option value="CARD">Card</option><option value="OTHER">Other</option></select></label><label className="form-field"><span>Reference (optional)</span><input value={form.reference} onChange={(event) => setForm((current) => ({ ...current, reference: event.target.value }))} /></label><label className="form-field"><span>Note (optional)</span><textarea rows={2} value={form.note} onChange={(event) => setForm((current) => ({ ...current, note: event.target.value }))} /></label><div className="modal-actions"><button type="button" className="button button-outline" onClick={onClose}>Cancel</button><button className="button button-dark" disabled={busy}>{busy ? "Saving…" : "Record payment"}</button></div></form></ModalShell>;
+  const feeDue = Math.max(Number(enrollment.entrance_fee_due || 0), 0);
+  const balance = Number(enrollment.balance_due || 0);
+  const choices = [
+    ...(feeDue > 0 ? [{ value: "ENTRANCE_FEE", label: "Entrance fee, pay the rest later", amount: feeDue.toFixed(2) }] : []),
+    ...(balance > feeDue ? [{ value: "FULL", label: "Total payment", amount: balance.toFixed(2) }] : []),
+    ...(feeDue === 0 && balance > 0 ? [{ value: "BALANCE", label: "Pay the remaining balance", amount: balance.toFixed(2) }] : []),
+  ];
+  const [kind, setKind] = useState(choices[0]?.value || "FULL");
+  const [form, setForm] = useState({ amount: choices[0]?.amount || enrollment.balance_due, method: "CASH", reference: "", note: "" });
+  const choose = (value: string) => {
+    const choice = choices.find((item) => item.value === value);
+    setKind(value);
+    if (choice) setForm((current) => ({ ...current, amount: choice.amount }));
+  };
+  return <ModalFrame title="Record a payment" onClose={onClose}><div className="payment-context"><strong>{enrollment.student_name}</strong><span>{enrollment.target_title} · {enrollment.season_name}</span><small>Entrance fee {money(enrollment.entrance_fee_at_enrollment)} · still due {money(enrollment.entrance_fee_due)}</small><small>Outstanding balance</small><strong>{money(enrollment.balance_due)}</strong><span className={`status-badge ${statusClass(enrollment.payment_status)}`}>{STATUS_LABELS[enrollment.payment_status]}</span></div><form className="modal-form" onSubmit={(event) => { event.preventDefault(); void onSave({ enrollment_id: enrollment.id, kind, ...form }); }}><label>What is this payment?<SelectMenu label="Payment type" value={kind} onChange={choose} options={choices.map((choice) => ({ value: choice.value, label: choice.label }))} /></label><label>Amount (DA)<input type="number" min={0.01} step="0.01" required value={form.amount} onChange={(event) => setForm((current) => ({ ...current, amount: event.target.value }))} /></label><label>Payment method<SelectMenu label="Payment method" value={form.method} onChange={(value) => setForm((current) => ({ ...current, method: value }))} options={[{ value: "CASH", label: "Cash" }, { value: "BANK_TRANSFER", label: "Bank transfer" }, { value: "CARD", label: "Card" }, { value: "OTHER", label: "Other" }]} /></label><label>Reference <span className="optional">(optional)</span><input value={form.reference} onChange={(event) => setForm((current) => ({ ...current, reference: event.target.value }))} /></label><label>Note <span className="optional">(optional)</span><textarea value={form.note} onChange={(event) => setForm((current) => ({ ...current, note: event.target.value }))} /></label><button className="btn btn-primary full-btn" disabled={busy || !choices.length}>{busy ? "Saving…" : "Record payment"}</button></form></ModalFrame>;
 }
 
 export default App;

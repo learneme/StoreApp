@@ -1,0 +1,359 @@
+from decimal import Decimal
+
+from django.contrib.auth import get_user_model
+from rest_framework import serializers
+
+from stock.models import Product
+
+from .models import (
+    Cart, CartItem, CustomerAddress, CustomerContact, CustomerProfile,
+    Delivery, Payment, ProductPriceHistory, Proforma, ProformaItem,
+    Sale, SaleItem, WishlistItem,
+)
+
+User = get_user_model()
+
+
+class CustomerRegistrationSerializer(serializers.Serializer):
+    username = serializers.CharField(max_length=150)
+    email = serializers.EmailField()
+    password = serializers.CharField(write_only=True, min_length=8, trim_whitespace=False)
+    first_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    last_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    phone = serializers.CharField(max_length=40)
+    customer_type = serializers.ChoiceField(choices=CustomerProfile.CustomerType.choices, default="INDIVIDUAL")
+    company_name = serializers.CharField(max_length=200, required=False, allow_blank=True)
+
+    def validate_username(self, value):
+        if User.objects.filter(username__iexact=value).exists():
+            raise serializers.ValidationError("This username is already in use.")
+        return value
+
+    def validate_email(self, value):
+        if User.objects.filter(email__iexact=value).exists():
+            raise serializers.ValidationError("An account with this email already exists.")
+        return value
+
+    def validate(self, attrs):
+        if attrs["customer_type"] == CustomerProfile.CustomerType.COMPANY and not attrs.get("company_name", "").strip():
+            raise serializers.ValidationError({"company_name": "Company name is required for company accounts."})
+        return attrs
+
+    def create(self, validated_data):
+        from django.db import transaction
+
+        with transaction.atomic():
+            password = validated_data.pop("password")
+            phone = validated_data.pop("phone")
+            customer_type = validated_data.pop("customer_type")
+            company_name = validated_data.pop("company_name", "")
+            user = User.objects.create_user(password=password, **validated_data)
+            CustomerProfile.objects.create(
+                user=user, phone=phone, customer_type=customer_type, company_name=company_name
+            )
+        return user
+
+
+class CustomerProfileSerializer(serializers.ModelSerializer):
+    username = serializers.CharField(source="user.username", read_only=True)
+    email = serializers.EmailField(source="user.email", read_only=True)
+    first_name = serializers.CharField(source="user.first_name", read_only=True)
+    last_name = serializers.CharField(source="user.last_name", read_only=True)
+    contacts = serializers.SerializerMethodField()
+    addresses = serializers.SerializerMethodField()
+
+    class Meta:
+        model = CustomerProfile
+        fields = [
+            "id", "user", "username", "email", "first_name", "last_name",
+            "customer_type", "company_name", "phone", "contacts", "addresses",
+            "created_at", "updated_at",
+        ]
+        read_only_fields = ["id", "user", "created_at", "updated_at"]
+
+    def get_contacts(self, obj):
+        return CustomerContactSerializer(obj.contacts.all(), many=True).data
+
+    def get_addresses(self, obj):
+        return CustomerAddressSerializer(obj.addresses.all(), many=True).data
+
+    def validate(self, attrs):
+        customer_type = attrs.get("customer_type", self.instance.customer_type if self.instance else "INDIVIDUAL")
+        company_name = attrs.get("company_name", self.instance.company_name if self.instance else "")
+        if customer_type == "COMPANY" and not company_name.strip():
+            raise serializers.ValidationError({"company_name": "Company name is required for company accounts."})
+        return attrs
+
+
+class StaffCustomerCreateSerializer(CustomerRegistrationSerializer):
+    """Staff-created customer accounts use the same required account/profile fields."""
+
+
+class CustomerContactSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CustomerContact
+        fields = ["id", "customer", "contact_type", "label", "value", "is_primary", "created_at"]
+        read_only_fields = ["id", "customer", "created_at"]
+
+
+class CustomerAddressSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CustomerAddress
+        fields = [
+            "id", "customer", "label", "recipient_name", "phone", "address_line",
+            "city", "wilaya", "postal_code", "delivery_notes", "is_default", "created_at",
+        ]
+        read_only_fields = ["id", "customer", "created_at"]
+
+
+class PublicProductSerializer(serializers.ModelSerializer):
+    subblock_name = serializers.CharField(source="subblock.name", read_only=True)
+    block_name = serializers.CharField(source="subblock.block.name", read_only=True)
+    in_stock = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Product
+        fields = [
+            "id", "name", "reference", "image", "description", "quantity", "in_stock",
+            "price", "subblock", "subblock_name", "block_name",
+        ]
+        read_only_fields = fields
+
+    def get_in_stock(self, obj):
+        return obj.quantity > 0
+
+
+class StaffProductSerializer(serializers.ModelSerializer):
+    subblock_name = serializers.CharField(source="subblock.name", read_only=True)
+    block_name = serializers.CharField(source="subblock.block.name", read_only=True)
+    price_change_reason = serializers.CharField(write_only=True, required=False, allow_blank=True)
+
+    class Meta:
+        model = Product
+        fields = [
+            "id", "name", "reference", "image", "description", "quantity", "price",
+            "purchase_price", "subblock", "subblock_name", "block_name", "price_change_reason",
+        ]
+        read_only_fields = ["id", "quantity"]
+
+    def validate_price(self, value):
+        if value < 0:
+            raise serializers.ValidationError("Selling price cannot be negative.")
+        return value
+
+    def validate_purchase_price(self, value):
+        if value < 0:
+            raise serializers.ValidationError("Purchase price cannot be negative.")
+        return value
+
+    def update(self, instance, validated_data):
+        # This is an audit-only form field, not a Product model field.
+        validated_data.pop("price_change_reason", None)
+        return super().update(instance, validated_data)
+
+
+class WishlistItemSerializer(serializers.ModelSerializer):
+    product = PublicProductSerializer(read_only=True)
+    product_id = serializers.PrimaryKeyRelatedField(source="product", queryset=Product.objects.all(), write_only=True)
+
+    class Meta:
+        model = WishlistItem
+        fields = ["id", "product", "product_id", "created_at"]
+        read_only_fields = ["id", "created_at"]
+
+
+class CartItemSerializer(serializers.ModelSerializer):
+    product = PublicProductSerializer(read_only=True)
+    product_id = serializers.PrimaryKeyRelatedField(source="product", queryset=Product.objects.all(), write_only=True)
+    line_total = serializers.SerializerMethodField()
+
+    class Meta:
+        model = CartItem
+        fields = ["id", "product", "product_id", "quantity", "line_total", "added_at"]
+        read_only_fields = ["id", "added_at"]
+
+    def get_line_total(self, obj):
+        return str(obj.product.price * obj.quantity)
+
+
+class CartSerializer(serializers.ModelSerializer):
+    items = CartItemSerializer(many=True, read_only=True)
+    item_count = serializers.SerializerMethodField()
+    subtotal = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Cart
+        fields = ["id", "status", "items", "item_count", "subtotal", "created_at", "updated_at"]
+
+    def get_item_count(self, obj):
+        return sum(item.quantity for item in obj.items.all())
+
+    def get_subtotal(self, obj):
+        return str(sum((item.product.price * item.quantity for item in obj.items.select_related("product")), Decimal("0.00")))
+
+
+class SaleItemSerializer(serializers.ModelSerializer):
+    line_total = serializers.DecimalField(max_digits=14, decimal_places=2, read_only=True)
+
+    class Meta:
+        model = SaleItem
+        fields = [
+            "id", "product", "product_name", "product_reference", "quantity",
+            "purchase_price", "selling_price", "final_unit_price", "discount_reason", "line_total",
+        ]
+        read_only_fields = fields
+
+
+class PaymentSerializer(serializers.ModelSerializer):
+    received_by_name = serializers.CharField(source="received_by.username", read_only=True)
+
+    class Meta:
+        model = Payment
+        fields = ["id", "sale", "amount", "note", "received_by", "received_by_name", "received_at"]
+        read_only_fields = ["id", "received_by", "received_by_name", "received_at"]
+
+    def validate(self, attrs):
+        sale = attrs.get("sale")
+        amount = attrs.get("amount")
+        if sale:
+            if sale.status == Sale.Status.CANCELLED:
+                raise serializers.ValidationError({"sale": "Cannot collect cash for a cancelled sale."})
+            if amount is not None and amount > sale.balance_due:
+                raise serializers.ValidationError({"amount": f"Amount exceeds the outstanding balance ({sale.balance_due})."})
+        return attrs
+
+
+class DeliverySerializer(serializers.ModelSerializer):
+    provider_display = serializers.CharField(source="get_provider_display", read_only=True)
+    status_display = serializers.CharField(source="get_status_display", read_only=True)
+
+    class Meta:
+        model = Delivery
+        fields = [
+            "id", "sale", "provider", "provider_display", "status", "status_display",
+            "recipient_name", "phone", "address_line", "city", "wilaya", "postal_code",
+            "delivery_notes", "tracking_number", "estimated_delivery_date", "shipped_at",
+            "delivered_at", "management_task", "created_at", "updated_at",
+        ]
+        read_only_fields = ["id", "sale", "management_task", "created_at", "updated_at"]
+
+
+class ProformaItemSerializer(serializers.ModelSerializer):
+    line_total = serializers.DecimalField(max_digits=14, decimal_places=2, read_only=True)
+
+    class Meta:
+        model = ProformaItem
+        fields = [
+            "id", "product", "product_name", "product_reference", "quantity",
+            "unit_price", "final_unit_price", "line_total",
+        ]
+        read_only_fields = fields
+
+
+class ProformaSerializer(serializers.ModelSerializer):
+    items = ProformaItemSerializer(many=True, read_only=True)
+    customer_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Proforma
+        fields = [
+            "id", "reference", "customer", "customer_name", "created_by", "status",
+            "currency", "subtotal", "discount_total", "total", "valid_until", "note",
+            "converted_sale", "created_at", "items",
+        ]
+        read_only_fields = fields
+
+    def get_customer_name(self, obj):
+        profile = getattr(obj.customer, "customer_profile", None)
+        if profile and profile.customer_type == "COMPANY":
+            return profile.company_name
+        return obj.customer.get_full_name() or obj.customer.username
+
+
+class ProductPriceHistorySerializer(serializers.ModelSerializer):
+    changed_by_name = serializers.CharField(source="changed_by.username", read_only=True)
+
+    class Meta:
+        model = ProductPriceHistory
+        fields = [
+            "id", "product", "old_purchase_price", "new_purchase_price",
+            "old_selling_price", "new_selling_price", "reason", "changed_by_name", "changed_at",
+        ]
+        read_only_fields = fields
+
+
+class StockMovementInputSerializer(serializers.Serializer):
+    product_id = serializers.PrimaryKeyRelatedField(source="product", queryset=Product.objects.all())
+    action_type = serializers.ChoiceField(choices=[("IN", "Stock In"), ("ADJUSTMENT", "Stock Adjustment")])
+    quantity = serializers.IntegerField(min_value=0)
+    note = serializers.CharField(required=False, allow_blank=True)
+    new_purchase_price = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, min_value=Decimal("0.00"))
+
+    def validate(self, attrs):
+        if attrs["action_type"] == "IN" and attrs["quantity"] < 1:
+            raise serializers.ValidationError({"quantity": "Stock received must be at least 1."})
+        return attrs
+
+
+class SaleCreateSerializer(serializers.Serializer):
+    customer_id = serializers.IntegerField(required=False, allow_null=True)
+    fulfillment_method = serializers.ChoiceField(choices=Sale.FulfillmentMethod.choices)
+    items = serializers.ListField(child=serializers.DictField(), allow_empty=False)
+    delivery = serializers.DictField(required=False)
+    shipping_fee = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, min_value=Decimal("0.00"), default=Decimal("0.00"))
+    customer_note = serializers.CharField(required=False, allow_blank=True)
+    internal_note = serializers.CharField(required=False, allow_blank=True)
+    cash_received = serializers.DecimalField(max_digits=14, decimal_places=2, required=False, min_value=Decimal("0.00"), default=Decimal("0.00"))
+
+    def validate(self, attrs):
+        request = self.context["request"]
+        if not request.user.is_staff and not request.user.is_superuser:
+            if attrs.get("customer_id") not in (None, request.user.pk):
+                raise serializers.ValidationError({"customer_id": "You can only place orders for your own account."})
+            if attrs.get("cash_received", Decimal("0.00")) > 0:
+                raise serializers.ValidationError({"cash_received": "Customers cannot record cash received. A staff member records cash when it is collected."})
+        if attrs["fulfillment_method"] == Sale.FulfillmentMethod.DELIVERY and not attrs.get("delivery"):
+            raise serializers.ValidationError({"delivery": "Delivery details are required."})
+        return attrs
+
+
+class ProformaCreateSerializer(serializers.Serializer):
+    customer_id = serializers.IntegerField(required=False)
+    valid_until = serializers.DateField(required=False, allow_null=True)
+    note = serializers.CharField(required=False, allow_blank=True)
+    items = serializers.ListField(child=serializers.DictField(), allow_empty=False)
+
+
+class PaymentCreateSerializer(serializers.Serializer):
+    sale_id = serializers.PrimaryKeyRelatedField(source="sale", queryset=Sale.objects.all())
+    amount = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal("0.01"))
+    note = serializers.CharField(required=False, allow_blank=True)
+
+    def validate(self, attrs):
+        sale = attrs["sale"]
+        amount = attrs["amount"]
+        if sale.status == Sale.Status.CANCELLED:
+            raise serializers.ValidationError({"sale_id": "Cannot record a payment for a cancelled sale."})
+        if amount > sale.balance_due:
+            raise serializers.ValidationError({"amount": f"Amount exceeds the outstanding balance ({sale.balance_due})."})
+        return attrs
+
+
+class SaleSerializer(serializers.ModelSerializer):
+    items = SaleItemSerializer(many=True, read_only=True)
+    payments = PaymentSerializer(many=True, read_only=True)
+    delivery = DeliverySerializer(read_only=True)
+    amount_paid = serializers.DecimalField(max_digits=14, decimal_places=2, read_only=True)
+    balance_due = serializers.DecimalField(max_digits=14, decimal_places=2, read_only=True)
+    created_by_name = serializers.CharField(source="created_by.username", read_only=True)
+
+    class Meta:
+        model = Sale
+        fields = [
+            "id", "reference", "customer", "customer_name", "customer_email", "customer_phone",
+            "customer_company_name", "created_by", "created_by_name", "fulfillment_method",
+            "status", "payment_status", "currency", "subtotal", "discount_total", "shipping_fee",
+            "total", "amount_paid", "balance_due", "customer_note", "internal_note",
+            "created_at", "completed_at", "cancelled_at", "items", "payments", "delivery",
+        ]
+        read_only_fields = fields

@@ -77,25 +77,11 @@ class ProductSerializer(serializers.ModelSerializer):
         model = Product
 
         fields = [
-            "id",
-            "name",
-            "reference",
-            "image",
-            "coordinate",
-            "description",
-            "note",
-            "quantity",
-            "price",
-            "subblock",
-            "subblock_name",
-            "block_name",
-            'initial_quantity'
-        ]
-
-        read_only_fields = [
-            "id",
-            "quantity",
-        ]
+    "id", "name", "reference", "image", "coordinate", "description",
+    "note", "quantity", "purchase_price", "price", "subblock",
+    "subblock_name", "block_name",
+]
+        read_only_fields = ["id", "quantity"]
     def validate_initial_quantity(self, value):
         if self.instance is not None:
             raise serializers.ValidationError(

@@ -49,15 +49,11 @@ class SubBlockAdmin(admin.ModelAdmin):
 class ProductAdmin(admin.ModelAdmin):
 
     list_display = (
-        
-        'name',
-        'reference',
-        'quantity',
-        'price',
-        'subblock',
-        'coordinate',
-        'image_preview',
-    )
+    "name", "reference", "quantity", "purchase_price", "price",
+    "subblock", "coordinate", "image_preview",
+)
+    list_editable = ("purchase_price", "price")
+    readonly_fields = ("quantity", "image_preview")
 
     search_fields = (
         'name',

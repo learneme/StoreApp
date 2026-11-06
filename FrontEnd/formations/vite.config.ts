@@ -5,6 +5,14 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   plugins: [react()],
 
+  server: {
+    proxy: {
+      "/formations/api": "http://127.0.0.1:8000",
+      "/api/token": "http://127.0.0.1:8000",
+      "/media": "http://127.0.0.1:8000",
+    },
+  },
+
   base: '/static/formations/',
 
   build: {

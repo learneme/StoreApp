@@ -249,16 +249,20 @@ class SeasonViewSet(viewsets.ModelViewSet):
 
             # Starting the season moves all paid/confirmed students into the class.
             confirmed_enrollments = list(
-                season.enrollments.filter(status=Enrollment.Status.CONFIRMED)
+                season.enrollments.filter(status__in=[Enrollment.Status.CONFIRMED, Enrollment.Status.ENTRANCE_PAID])
             )
             for enrollment in confirmed_enrollments:
+                old_status = enrollment.status
                 enrollment.status = Enrollment.Status.IN_PROGRESS
                 enrollment.save(update_fields=["status", "updated_at"])
+                note = "Season started."
+                if old_status == Enrollment.Status.ENTRANCE_PAID:
+                    note = "Season started. Entrance fee is paid and the remaining balance is still due."
                 EnrollmentStatusHistory.objects.create(
                     enrollment=enrollment,
-                    old_status=Enrollment.Status.CONFIRMED,
+                    old_status=old_status,
                     new_status=Enrollment.Status.IN_PROGRESS,
-                    note="Season started.",
+                    note=note,
                     changed_by=request.user,
                 )
         return Response(self.get_serializer(season).data)
@@ -296,7 +300,11 @@ class EnrollmentViewSet(
             student = get_object_or_404(StudentProfile, user=self.request.user)
         season = serializer.validated_data["season"]
         with transaction.atomic():
-            enrollment = serializer.save(student=student, price_at_enrollment=season.effective_price)
+            enrollment = serializer.save(
+                student=student,
+                price_at_enrollment=season.effective_price,
+                entrance_fee_at_enrollment=season.effective_entrance_fee,
+            )
             EnrollmentStatusHistory.objects.create(
                 enrollment=enrollment,
                 old_status="",
@@ -320,7 +328,8 @@ class EnrollmentViewSet(
             Enrollment.Status.APPLIED: {Enrollment.Status.CONTACTED, Enrollment.Status.SELECTED, Enrollment.Status.REJECTED, Enrollment.Status.WITHDRAWN},
             Enrollment.Status.CONTACTED: {Enrollment.Status.SELECTED, Enrollment.Status.REJECTED, Enrollment.Status.WITHDRAWN},
             Enrollment.Status.SELECTED: {Enrollment.Status.PAYMENT_PENDING, Enrollment.Status.REJECTED, Enrollment.Status.WITHDRAWN},
-            Enrollment.Status.PAYMENT_PENDING: {Enrollment.Status.CONFIRMED, Enrollment.Status.REJECTED, Enrollment.Status.WITHDRAWN},
+            Enrollment.Status.PAYMENT_PENDING: {Enrollment.Status.ENTRANCE_PAID, Enrollment.Status.CONFIRMED, Enrollment.Status.REJECTED, Enrollment.Status.WITHDRAWN},
+            Enrollment.Status.ENTRANCE_PAID: {Enrollment.Status.CONFIRMED, Enrollment.Status.WITHDRAWN, Enrollment.Status.LEFT},
             Enrollment.Status.CONFIRMED: {Enrollment.Status.IN_PROGRESS, Enrollment.Status.LEFT, Enrollment.Status.COMPLETED},
             Enrollment.Status.IN_PROGRESS: {Enrollment.Status.LEFT, Enrollment.Status.COMPLETED},
             Enrollment.Status.LEFT: {Enrollment.Status.IN_PROGRESS},
@@ -329,6 +338,13 @@ class EnrollmentViewSet(
             raise ValidationError(f"Cannot change status from {old_status} to {new_status}.")
         if new_status == Enrollment.Status.CONFIRMED and not enrollment.is_fully_paid:
             raise ValidationError("The enrollment cannot be confirmed until the full price has been paid.")
+        if new_status == Enrollment.Status.ENTRANCE_PAID:
+            if enrollment.entrance_fee_at_enrollment <= 0:
+                raise ValidationError("This formation or program has no entrance fee.")
+            if enrollment.amount_paid < enrollment.entrance_fee_at_enrollment:
+                raise ValidationError("The entrance fee has not been paid yet.")
+            if enrollment.is_fully_paid:
+                raise ValidationError("The full price is already paid. Confirm the enrollment instead.")
         with transaction.atomic():
             enrollment.status = new_status
             enrollment.save(update_fields=["status", "updated_at"])
@@ -368,19 +384,43 @@ class PaymentViewSet(
 
     def perform_create(self, serializer):
         enrollment = serializer.validated_data["enrollment"]
-        if enrollment.status not in (Enrollment.Status.SELECTED, Enrollment.Status.PAYMENT_PENDING, Enrollment.Status.CONFIRMED):
+        payable = (
+            Enrollment.Status.SELECTED,
+            Enrollment.Status.PAYMENT_PENDING,
+            Enrollment.Status.ENTRANCE_PAID,
+            Enrollment.Status.CONFIRMED,
+            Enrollment.Status.IN_PROGRESS,
+        )
+        if enrollment.status not in payable:
             raise ValidationError("Payments can only be recorded for selected students awaiting payment or confirmed students.")
+        kind = serializer.validated_data.get("kind", Payment.Kind.PAYMENT)
+        if kind == Payment.Kind.ENTRANCE_FEE and enrollment.entrance_fee_due <= 0:
+            raise ValidationError({"kind": "The entrance fee is already covered. Record the remaining balance or the total payment."})
+        if kind == Payment.Kind.BALANCE and enrollment.entrance_fee_due > 0:
+            raise ValidationError({"kind": "Record the entrance fee before the remaining balance."})
         with transaction.atomic():
-            payment = serializer.save(received_by=self.request.user)
+            serializer.save(received_by=self.request.user)
             enrollment.refresh_from_db()
             old_status = enrollment.status
-            if enrollment.is_fully_paid and enrollment.status != Enrollment.Status.CONFIRMED:
-                enrollment.status = Enrollment.Status.CONFIRMED
+            new_status = None
+            note = ""
+            if enrollment.is_fully_paid and old_status in (
+                Enrollment.Status.SELECTED, Enrollment.Status.PAYMENT_PENDING, Enrollment.Status.ENTRANCE_PAID,
+            ):
+                new_status = Enrollment.Status.CONFIRMED
+                note = "Total payment received."
+            elif (
+                enrollment.payment_status == "ENTRANCE_PAID"
+                and old_status in (Enrollment.Status.SELECTED, Enrollment.Status.PAYMENT_PENDING)
+            ):
+                new_status = Enrollment.Status.ENTRANCE_PAID
+                note = "Entrance fee received. The remaining balance can be paid later."
+            if new_status:
+                enrollment.status = new_status
                 enrollment.save(update_fields=["status", "updated_at"])
                 EnrollmentStatusHistory.objects.create(
                     enrollment=enrollment, old_status=old_status,
-                    new_status=Enrollment.Status.CONFIRMED,
-                    note="Full payment received.", changed_by=self.request.user,
+                    new_status=new_status, note=note, changed_by=self.request.user,
                 )
 
 

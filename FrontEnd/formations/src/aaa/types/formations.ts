@@ -34,6 +34,7 @@ export interface Formation {
   duration_hours: number;
   duration_weeks: number | null;
   price: string;
+  entrance_fee: string;
   is_published: boolean;
   created_at: string;
   updated_at: string;
@@ -46,6 +47,7 @@ export interface Program {
   description: string;
   image: string | null;
   price: string;
+  entrance_fee: string;
   is_published: boolean;
   formations: Array<{
     id: number;
@@ -69,6 +71,7 @@ export interface Season {
   capacity: number;
   price_override: string | null;
   effective_price: string;
+  effective_entrance_fee: string;
   status: "DRAFT" | "OPEN" | "STARTED" | "COMPLETED" | "CANCELLED";
   confirmed_count: number;
   remaining_places: number;
@@ -104,6 +107,7 @@ export type EnrollmentStatus =
   | "CONTACTED"
   | "SELECTED"
   | "PAYMENT_PENDING"
+  | "ENTRANCE_PAID"
   | "CONFIRMED"
   | "IN_PROGRESS"
   | "COMPLETED"
@@ -117,9 +121,15 @@ export interface Enrollment {
   student_name: string;
   season: number;
   season_name: string;
+  season_status?: Season["status"];
+  formation_id?: number | null;
+  program_id?: number | null;
   target_title: string;
   status: EnrollmentStatus;
   price_at_enrollment: string;
+  entrance_fee_at_enrollment: string;
+  entrance_fee_due: string;
+  payment_status: "UNPAID" | "PARTIAL" | "ENTRANCE_PAID" | "PAID_IN_FULL";
   amount_paid: string;
   balance_due: string;
   is_fully_paid: boolean;
@@ -135,8 +145,10 @@ export interface Payment {
     id: number;
     student: string;
     season: string;
+    target?: string;
   };
   amount: string;
+  kind: "ENTRANCE_FEE" | "FULL" | "BALANCE" | "PAYMENT";
   method: "CASH" | "BANK_TRANSFER" | "CARD" | "OTHER";
   reference: string;
   note: string;

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import ProductFormModal from "./components/ProductFormModal";
 import { imageUrl, stockApi } from "./lib/api";
 import type { ApiPage, Block, Product, SubBlock } from "./types/stock";
+import logo from "./assets/learn-me-logo.png";
 import "./App.css";
 
 function formatPrice(value: string | number): string {
@@ -176,8 +177,8 @@ function App() {
     <div className="stock-app-shell">
       <aside className="sidebar">
         <div className="brand-lockup">
-          <div className="brand-mark"><span> S </span></div>
-          <div><strong>STORE<span>APP</span></strong><small>INVENTORY WORKSPACE</small></div>
+          <img src={logo} alt="Learn Me" />
+          <div><small>LEARNING</small><strong>STOCK</strong></div>
         </div>
 
         <div className="sidebar-section-label">WORKSPACE</div>
@@ -397,7 +398,7 @@ function App() {
             </div>
           </section>
 
-          <footer className="page-footer"><span>STOREAPP <b>·</b> STOCK MANAGEMENT</span><span>Product data is updated from your inventory database.</span></footer>
+          <footer className="page-footer"><span>LEARN ME <b>·</b> STOCK</span><span>Take your mind up.</span></footer>
         </div>
       </main>
 

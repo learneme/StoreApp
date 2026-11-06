@@ -42,7 +42,7 @@ class ProgramFormationInline(admin.TabularInline):
 
 @admin.register(Program)
 class ProgramAdmin(admin.ModelAdmin):
-    list_display = ("title", "price", "is_published", "updated_at")
+    list_display = ("title", "price", "entrance_fee", "is_published", "updated_at")
     list_filter = ("is_published",)
     search_fields = ("title", "description")
     prepopulated_fields = {"slug": ("title",)}
@@ -52,7 +52,7 @@ class ProgramAdmin(admin.ModelAdmin):
 
 @admin.register(Formation)
 class FormationAdmin(admin.ModelAdmin):
-    list_display = ("title", "level", "duration_hours", "duration_weeks", "price", "is_published")
+    list_display = ("title", "level", "duration_hours", "duration_weeks", "price", "entrance_fee", "is_published")
     list_filter = ("level", "is_published", "categories", "tags")
     search_fields = ("title", "short_description", "description")
     prepopulated_fields = {"slug": ("title",)}
@@ -122,7 +122,7 @@ class PaymentInline(admin.TabularInline):
     model = Payment
     extra = 0
     can_delete = False
-    readonly_fields = ("amount", "method", "reference", "note", "received_at", "received_by")
+    readonly_fields = ("amount", "kind", "method", "reference", "note", "received_at", "received_by")
 
     def has_add_permission(self, request, obj=None):
         return False
@@ -145,7 +145,7 @@ class EnrollmentAdmin(admin.ModelAdmin):
     search_fields = ("student__user__username", "student__user__first_name", "student__user__last_name", "student__user__email", "season__name")
     autocomplete_fields = ("student", "season")
     readonly_fields = (
-        "student", "season", "status", "price_at_enrollment", "applied_at",
+        "student", "season", "status", "price_at_enrollment", "entrance_fee_at_enrollment", "applied_at",
         "updated_at", "paid_total", "balance_due",
     )
     inlines = (PaymentInline, EnrollmentStatusHistoryInline)
@@ -169,11 +169,11 @@ class EnrollmentAdmin(admin.ModelAdmin):
 
 @admin.register(Payment)
 class PaymentAdmin(admin.ModelAdmin):
-    list_display = ("enrollment", "amount", "method", "received_at", "received_by")
-    list_filter = ("method", "received_at")
+    list_display = ("enrollment", "amount", "kind", "method", "received_at", "received_by")
+    list_filter = ("kind", "method", "received_at")
     search_fields = ("enrollment__student__user__username", "enrollment__student__user__email", "reference")
     autocomplete_fields = ("enrollment", "received_by")
-    readonly_fields = ("amount", "method", "reference", "note", "received_at", "received_by")
+    readonly_fields = ("amount", "kind", "method", "reference", "note", "received_at", "received_by")
 
     def has_add_permission(self, request):
         # Payments are recorded through the API so totals and status history stay synchronized.

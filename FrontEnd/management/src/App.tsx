@@ -14,6 +14,7 @@ import type {
   TaskStatus,
   Worker,
 } from "./types/management";
+import logo from "./assets/learn-me-logo.png";
 import "./App.css";
 
 type Section = "tasks" | "reminders";
@@ -297,7 +298,7 @@ function App() {
     return (
       <div className="startup-screen">
         <div className="access-card">
-          <div className="brand-mark large">M</div>
+          <img className="access-logo" src={logo} alt="Learn Me" />
           <h1>Management workspace</h1>
           <p>{error || "You need a staff account to access this workspace."}</p>
           <a className="button button-primary" href="/">Return to home</a>
@@ -310,8 +311,8 @@ function App() {
     <div className="app-shell">
       <aside className="sidebar">
         <div className="brand-lockup">
-          <div className="brand-mark">M</div>
-          <div><strong>WORKSPACE</strong><span>STORE OPERATIONS</span></div>
+          <img src={logo} alt="Learn Me" />
+          <div><small>LEARNING</small><strong>MANAGEMENT</strong></div>
         </div>
 
         <div className="sidebar-label">WORKSPACE</div>
@@ -437,7 +438,7 @@ function App() {
             </>
           )}
 
-          <footer className="page-footer"><span>Store Management</span><span>Organize the work. Keep things moving.</span></footer>
+          <footer className="page-footer"><span>LEARN ME · MANAGEMENT</span><span>Take your mind up.</span></footer>
         </div>
       </main>
 

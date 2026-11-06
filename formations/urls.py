@@ -33,8 +33,8 @@ router.register("sessions", ClassSessionViewSet, basename="class-session")
 router.register("attendance", AttendanceViewSet, basename="attendance")
 
 urlpatterns = [
-    path("students/register/", StudentRegistrationView.as_view(), name="student-register"),
-    path("students/me/", StudentMeView.as_view(), name="student-me"),
+    path("api/students/register/", StudentRegistrationView.as_view(), name="student-register"),
+    path("api/students/me/", StudentMeView.as_view(), name="student-me"),
     path("api/", include(router.urls)),
     path('', views.index, name='index'),
 ]
