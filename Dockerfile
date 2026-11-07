@@ -2,21 +2,6 @@ FROM node:22-alpine AS fe-build
 
 WORKDIR /repo
 
-COPY FrontEnd/articles/package.json FrontEnd/articles/package-lock.json /repo/FrontEnd/articles/
-COPY FrontEnd/courses/package.json FrontEnd/courses/package-lock.json /repo/FrontEnd/courses/
-
-RUN cd /repo/FrontEnd/articles && npm ci \
-    && cd /repo/FrontEnd/courses && npm ci
-
-COPY FrontEnd/articles ./FrontEnd/articles
-COPY FrontEnd/courses ./FrontEnd/courses
-COPY articles ./articles
-COPY courses ./courses
-
-RUN cd /repo/FrontEnd/articles && npm run build \
-    && cd /repo/FrontEnd/courses && npm run build
-
-
 ########## Python runtime stage ##########
 FROM python:3.12-slim AS final
 
@@ -43,10 +28,6 @@ COPY index ./index
 COPY management ./management
 COPY stock ./stock
 COPY store ./store
-
-# Copy built frontend assets
-COPY --from=fe-build /repo/articles/static ./articles/static
-COPY --from=fe-build /repo/courses/static ./courses/static
 
 # Copy startup script
 COPY docker/entrypoint.sh ./docker/entrypoint.sh
