@@ -118,3 +118,5 @@ media/
 *.pid
 
 !FrontEnd/**/src/lib/
+
+!.env
