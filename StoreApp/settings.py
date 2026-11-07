@@ -30,7 +30,7 @@ SECRET_KEY = os.environ.get(
 # Leave unset for local development. The nginx service sets DJANGO_DEBUG=false.
 DEBUG = env_bool("DJANGO_DEBUG", True)
 
-ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
+ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "learnme.prod.page")
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 
 # Nginx terminates HTTPS and forwards the scheme. Gunicorn stays on localhost.
