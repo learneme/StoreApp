@@ -1,0 +1,12 @@
+.git
+.env
+env
+data
+media
+staticfiles
+**/__pycache__
+**/*.pyc
+FrontEnd
+node_modules
+*.sqlite3
+.vscode

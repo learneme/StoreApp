@@ -10,7 +10,7 @@ def can_access_management(user):
 
 @user_passes_test(
     can_access_management,
-    login_url="/",
+    login_url="/admin/login/",
     redirect_field_name=None
 )
 def index(request):

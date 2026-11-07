@@ -3,9 +3,7 @@ env/
 *.pid
 .vscode
 *.sqlite3
-**/migrations/**
-!**/migrations
-!**/migrations/__init__.py
+data/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/

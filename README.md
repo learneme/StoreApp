@@ -1,1 +1,97 @@
-will work on this
+# Learn Me
+
+Learn Me is the working system for the school and the electronics shop. One site covers the public catalogue, student enrollment, the shop, the warehouse, and the staff task list.
+
+Staff are Django users with the staff flag. Students and shop customers are normal accounts. The first administrator is created from `.env` when the Docker container starts.
+
+## User stories
+
+### Visitor
+
+- As a visitor, I want to browse formations and programs, so I can see what the school teaches and what it costs.
+- As a visitor, I want to open one formation or program, so I can read the description, the price, and the entrance fee before I apply.
+
+### Student
+
+- As a student, I want to create an account with my phone and email, so the school can contact me.
+- As a student, I want to apply to an open season, so I can reserve a place in a formation or a program.
+- As a student, I want to pay the entrance fee first and the rest later, or pay the full price at once, so I can hold my place without leaving in the middle of the course.
+- As a student, I want to see my applications, payments, and attendance, so I know where I stand.
+
+### School staff
+
+- As school staff, I want to publish formations and group them into programs, so the catalogue stays accurate.
+- As school staff, I want to set an entrance fee on each formation or program, so a student has to commit before the season starts.
+- As school staff, I want to open a season with dates and a student limit, so I control when a class runs.
+- As school staff, I want to filter applications, seasons, students, and attendance by formation, so I can work on one class at a time.
+- As school staff, I want to move an application through contact, selection, entrance fee, confirmation, class, completion, rejection, or leaving, so the record matches the real conversation.
+- As school staff, I want to record payments and see totals for a time range, so I know what was collected.
+- As school staff, I want to take attendance for a session and export the lists, so the office can act on the data.
+
+### Shop customer
+
+- As a customer, I want to register as a person or a company, so the shop has my phone and address.
+- As a customer, I want to browse products, save a wishlist, and check out a cart, so I can buy components.
+- As a customer, I want to see my orders, payments, and deliveries, so I know what is still open.
+
+### Shop staff
+
+- As shop staff, I want to sell in person or for delivery, so stock leaves the warehouse only when a sale is real.
+- As shop staff, I want to record a payment, complete or cancel a sale, and follow a delivery, so the order does not get lost.
+- As shop staff, I want to issue a proforma, so a company can approve a price before buying.
+
+### Warehouse staff
+
+- As warehouse staff, I want to organize products into blocks and sub-blocks, so each part has a place.
+- As warehouse staff, I want every quantity change to be a stock-in, stock-out, or adjustment, so the count has a history.
+
+### Office
+
+- As a staff member, I want tasks assigned to me or to my group, so I see only the work that is mine.
+- As a staff member, I want private reminders, so my own list stays hidden from other staff.
+- As a superuser, I want to create tasks for a person or a group, so the team has an owner and a deadline.
+- As an administrator, I want one admin account for users and the database, so I can correct a record when the screens are not enough.
+
+## Sitemap
+
+| Address | Who opens it | What it is |
+| --- | --- | --- |
+| `/formations/` | Visitors, students, school staff | School catalogue and staff dashboard |
+| `/store/` | Customers and shop staff | Shop |
+| `/stock/` | Warehouse staff | Warehouse. Sign-in goes through `/admin/login/` |
+| `/management/` | Staff | Tasks and reminders. Sign-in goes through `/admin/login/` |
+| `/admin/` | Administrator | Users, groups, and every record |
+| `/courses/` | Nobody yet | Reserved page. The course product is not built |
+| `/articles/` | Nobody yet | Reserved page. The article product is not built |
+
+Sign-in for the school and the shop uses `/api/token/`. A new token is issued at `/api/token/refresh/`.
+
+| API | What staff and customers do there |
+| --- | --- |
+| `/formations/api/` | Catalogue, programs, seasons, applications, payments, sessions, attendance |
+| `/formations/api/students/register/` | Student registration |
+| `/store/api/` | Products, cart, checkout, sales, payments, deliveries, proformas |
+| `/stock/api/` | Blocks, products, and stock updates |
+| `/management/api/` | Tasks, reminders, groups, and staff accounts |
+
+Uploaded images are served from `/media/`.
+
+## Run it
+
+Docker runs the site. Nginx is not used.
+
+```bash
+sudo apt install docker.io docker-compose-v2
+sudo usermod -aG docker "$USER"
+cp .env.example .env
+```
+
+Put a real `DJANGO_SECRET_KEY` and `DJANGO_SUPERUSER_PASSWORD` in `.env`. Then open a new terminal and start the site:
+
+```bash
+docker compose up --build
+```
+
+Open `http://localhost:8000/formations/`.
+
+The container uses the existing `db.sqlite3` file and the `media` folder, so the current records and uploads stay on this PC. `https://learnme.prod.page` can use the same image; that host must set `DJANGO_USE_HTTPS=true` in its own environment.
