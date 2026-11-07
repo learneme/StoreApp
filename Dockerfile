@@ -1,6 +1,3 @@
-FROM node:22-alpine AS fe-build
-
-WORKDIR /repo
 
 ########## Python runtime stage ##########
 FROM python:3.12-slim AS final
@@ -17,6 +14,8 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir -r requirements.txt \
     && pip install --no-cache-dir gunicorn
+
+
 
 # Copy Django project
 COPY manage.py .
@@ -38,8 +37,12 @@ RUN chmod +x docker/entrypoint.sh \
     && chown -R 1000:1000 /app
 
 # Collect static files
-RUN python manage.py collectstatic --noinput \
-    && chown -R 1000:1000 /app
+
+
+RUN DJANGO_SECRET_KEY="build-only-placeholder" \
+    python manage.py collectstatic --noinput
+
+RUN chown -R 1000:1000 /app
 
 EXPOSE 8080
 
