@@ -6,7 +6,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.db import transaction
-from django.db.models import F, Q, Sum, ExpressionWrapper, DecimalField
+from django.db.models import F, Q, Sum, ExpressionWrapper, DecimalField, Count, Min, Max
 from django.http import HttpResponse
 from django.utils import timezone
 
@@ -16,7 +16,7 @@ from rest_framework.exceptions import APIException, PermissionDenied, Validation
 from rest_framework.permissions import AllowAny, BasePermission, IsAuthenticated
 from rest_framework.response import Response
 
-from stock.models import Product, Stock_Update
+from stock.models import Block, Product, Stock_Update
 
 from .models import (
     Cart, CartItem, CustomerAddress, CustomerContact, CustomerProfile,
@@ -416,15 +416,154 @@ th{{background:#f3f5f8}}.total{{text-align:right;font-size:1.2rem;font-weight:bo
 </body></html>"""
 
 
+def _restock_sale(sale, actor, note):
+    """Return every unit on a sale to stock through the audited stock ledger."""
+    for item in sale.items.select_related("product").all():
+        Stock_Update.objects.create(
+            product=item.product,
+            action_type="IN",
+            quantity=item.quantity,
+            note=note,
+            user=actor,
+        )
+
+
+def _mark_sale_returned(sale, actor, note):
+    """Restock a sale once and mark it returned. Refunds are handled in cash by staff."""
+    if sale.status == Sale.Status.RETURNED:
+        raise ValidationError("This sale has already been returned.")
+    if sale.status == Sale.Status.CANCELLED:
+        raise ValidationError("A cancelled sale cannot be returned.")
+    _restock_sale(sale, actor, note)
+    sale.status = Sale.Status.RETURNED
+    sale.returned_at = timezone.now()
+    if sale.amount_paid > 0:
+        sale.payment_status = Sale.PaymentStatus.REFUNDED
+    sale.save(update_fields=["status", "returned_at", "payment_status"])
+
+
+def _complete_delivery_task(delivery, actor, message):
+    task = delivery.management_task
+    if task and not task.is_completed:
+        task.is_completed = True
+        task.completed_at = timezone.now()
+        task.completed_by = actor
+        task.description = f"{task.description}\n{message}".strip()
+        task.save(update_fields=["is_completed", "completed_at", "completed_by", "description"])
+
+
+def _document_pdf(obj, kind):
+    """Build a compact A4 PDF with ReportLab so PDFs work without system libraries."""
+    from io import BytesIO
+
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+    from reportlab.lib.units import mm
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+    is_sale = kind == "invoice"
+    title = "Sales invoice" if is_sale else "Proforma invoice"
+    currency = obj.currency
+    customer_name = obj.customer_name if is_sale else (obj.customer.get_full_name() or obj.customer.username)
+    if not is_sale:
+        profile = getattr(obj.customer, "customer_profile", None)
+        if profile and profile.customer_type == CustomerProfile.CustomerType.COMPANY:
+            customer_name = profile.company_name
+    customer_email = obj.customer_email if is_sale else (obj.customer.email or "")
+    customer_phone = obj.customer_phone if is_sale else getattr(
+        getattr(obj.customer, "customer_profile", None), "phone", ""
+    )
+    note = obj.customer_note if is_sale else obj.note
+
+    buffer = BytesIO()
+    document = SimpleDocTemplate(
+        buffer,
+        pagesize=A4,
+        leftMargin=18 * mm,
+        rightMargin=18 * mm,
+        topMargin=16 * mm,
+        bottomMargin=16 * mm,
+        title=f"{title} {obj.reference}",
+    )
+    styles = getSampleStyleSheet()
+    styles.add(ParagraphStyle(name="Small", parent=styles["Normal"], fontSize=8, textColor=colors.HexColor("#687386")))
+    styles.add(ParagraphStyle(name="Cell", parent=styles["Normal"], fontSize=9, leading=12))
+    styles.add(ParagraphStyle(name="Right", parent=styles["Normal"], fontSize=9, alignment=2))
+    story = [
+        Paragraph(escape(title), styles["Title"]),
+        Paragraph(f"{escape(obj.reference)} &middot; {obj.created_at:%Y-%m-%d %H:%M}", styles["Small"]),
+        Spacer(1, 8 * mm),
+        Paragraph("Customer", styles["Heading3"]),
+        Paragraph(escape(customer_name or "Walk-in customer"), styles["Cell"]),
+        Paragraph(escape(customer_email or ""), styles["Small"]),
+        Paragraph(escape(customer_phone or ""), styles["Small"]),
+        Spacer(1, 6 * mm),
+    ]
+
+    rows = [[
+        Paragraph("Product", styles["Cell"]),
+        Paragraph("Qty", styles["Cell"]),
+        Paragraph("Unit price", styles["Cell"]),
+        Paragraph("Total", styles["Cell"]),
+    ]]
+    for item in obj.items.all():
+        rows.append([
+            Paragraph(f"{escape(item.product_name)}<br/><font size=7 color='#687386'>{escape(item.product_reference)}</font>", styles["Cell"]),
+            Paragraph(str(item.quantity), styles["Cell"]),
+            Paragraph(f"{item.final_unit_price:,.2f} {escape(currency)}", styles["Cell"]),
+            Paragraph(f"{item.line_total:,.2f} {escape(currency)}", styles["Cell"]),
+        ])
+    table = Table(rows, colWidths=[86 * mm, 16 * mm, 34 * mm, 38 * mm])
+    table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f3f5f8")),
+        ("LINEBELOW", (0, 0), (-1, 0), 0.6, colors.HexColor("#c8d0d8")),
+        ("LINEBELOW", (0, 1), (-1, -1), 0.4, colors.HexColor("#e2e6ea")),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 6),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+        ("TOPPADDING", (0, 0), (-1, -1), 5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+    ]))
+    story.append(table)
+    story.append(Spacer(1, 6 * mm))
+
+    totals = [("Subtotal", obj.subtotal), ("Discounts", obj.discount_total)]
+    if is_sale and getattr(obj, "shipping_fee", 0):
+        totals.append(("Delivery fee", obj.shipping_fee))
+    total_rows = [
+        [Paragraph(label, styles["Right"]), Paragraph(f"{value:,.2f} {escape(currency)}", styles["Right"])]
+        for label, value in totals
+    ]
+    total_rows.append([
+        Paragraph("<b>Total</b>", styles["Right"]),
+        Paragraph(f"<b>{obj.total:,.2f} {escape(currency)}</b>", styles["Right"]),
+    ])
+    if is_sale:
+        total_rows.append([Paragraph("Paid in cash", styles["Right"]), Paragraph(f"{obj.amount_paid:,.2f} {escape(currency)}", styles["Right"])])
+        total_rows.append([Paragraph("Balance due", styles["Right"]), Paragraph(f"{obj.balance_due:,.2f} {escape(currency)}", styles["Right"])])
+    totals_table = Table(total_rows, colWidths=[120 * mm, 54 * mm])
+    totals_table.setStyle(TableStyle([("LINEABOVE", (0, -3), (-1, -3), 0.5, colors.HexColor("#c8d0d8"))]))
+    story.append(totals_table)
+    if note:
+        story.extend([Spacer(1, 6 * mm), Paragraph("Notes", styles["Heading3"]), Paragraph(escape(note), styles["Cell"])])
+    story.extend([
+        Spacer(1, 8 * mm),
+        Paragraph(
+            "This is a proforma quotation, not a proof of payment." if not is_sale
+            else "All receipts recorded for this sale are cash payments.",
+            styles["Small"],
+        ),
+    ])
+    document.build(story)
+    return buffer.getvalue()
+
+
 def _document_response(obj, kind, as_pdf=False):
     html = _document_html(obj, kind)
     if not as_pdf:
         return HttpResponse(html, content_type="text/html; charset=utf-8")
-    try:
-        from weasyprint import HTML
-    except ImportError as exc:
-        raise APIException("PDF generation requires WeasyPrint. Install it with: pip install WeasyPrint") from exc
-    pdf = HTML(string=html).write_pdf()
+    pdf = _document_pdf(obj, kind)
     response = HttpResponse(pdf, content_type="application/pdf")
     response["Content-Disposition"] = f'inline; filename="{obj.reference}.pdf"'
     return response
@@ -487,6 +626,47 @@ class CustomerViewSet(viewsets.ModelViewSet):
         profile.user.save(update_fields=["is_active"])
         return Response(status=status.HTTP_204_NO_CONTENT)
 
+    @action(detail=True, methods=["get"], url_path="history")
+    def history(self, request, pk=None):
+        """Full purchase history for a customer account (staff view)."""
+        profile = self.get_object()
+        sales = (
+            Sale.objects.filter(customer=profile.user)
+            .select_related("customer", "created_by")
+            .prefetch_related("items", "payments", "delivery")
+            .order_by("-created_at")
+        )
+        proformas = Proforma.objects.filter(customer=profile.user).prefetch_related("items").order_by("-created_at")
+        active_sales = sales.exclude(status__in=[Sale.Status.CANCELLED, Sale.Status.RETURNED])
+        totals = active_sales.aggregate(value=Sum("total"))
+        paid = Payment.objects.filter(sale__in=active_sales).aggregate(value=Sum("amount"))
+        outstanding = sum((sale.balance_due for sale in active_sales), Decimal("0.00"))
+        top_products = list(
+            SaleItem.objects.filter(sale__in=active_sales)
+            .values("product_id", "product_name", "product_reference")
+            .annotate(units=Sum("quantity"), spend=Sum(ExpressionWrapper(F("final_unit_price") * F("quantity"), output_field=DecimalField(max_digits=16, decimal_places=2))))
+            .order_by("-units")[:5]
+        )
+        for row in top_products:
+            row["spend"] = str(row["spend"] or Decimal("0.00"))
+        return Response({
+            "customer": CustomerProfileSerializer(profile, context=self.get_serializer_context()).data,
+            "summary": {
+                "sale_count": sales.count(),
+                "active_count": active_sales.count(),
+                "returned_count": sales.filter(status=Sale.Status.RETURNED).count(),
+                "cancelled_count": sales.filter(status=Sale.Status.CANCELLED).count(),
+                "proforma_count": proformas.count(),
+                "total_value": str(totals["value"] or Decimal("0.00")),
+                "total_paid": str(paid["value"] or Decimal("0.00")),
+                "outstanding": str(outstanding),
+                "last_purchase_at": active_sales.values_list("created_at", flat=True).first(),
+            },
+            "sales": SaleSerializer(sales[:100], many=True).data,
+            "proformas": ProformaSerializer(proformas[:50], many=True).data,
+            "top_products": top_products,
+        })
+
 
 class CustomerContactViewSet(viewsets.ModelViewSet):
     serializer_class = CustomerContactSerializer
@@ -518,13 +698,13 @@ class ProductViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Up
     queryset = Product.objects.select_related("subblock", "subblock__block")
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ["name", "reference", "description", "subblock__name", "subblock__block__name"]
-    ordering_fields = ["name", "price", "quantity"]
+    ordering_fields = ["name", "price", "quantity", "units_sold"]
     ordering = ["name"]
 
     http_method_names = ["get", "put", "patch", "head", "options"]
 
     def get_permissions(self):
-        if self.action in ("update", "partial_update"):
+        if self.action in ("update", "partial_update", "history"):
             return [IsStoreStaff()]
         return [AllowAny()]
 
@@ -546,6 +726,28 @@ class ProductViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Up
             queryset = queryset.filter(subblock__block_id=block)
         if subblock:
             queryset = queryset.filter(subblock_id=subblock)
+        min_price = self.request.query_params.get("min_price")
+        max_price = self.request.query_params.get("max_price")
+        if min_price:
+            queryset = queryset.filter(price__gte=min_price)
+        if max_price:
+            queryset = queryset.filter(price__lte=max_price)
+        if self.request.query_params.get("best_seller") in ("true", "1"):
+            queryset = queryset.annotate(
+                units_sold=Sum(
+                    "sale_items__quantity",
+                    filter=~Q(sale_items__sale__status__in=[Sale.Status.CANCELLED, Sale.Status.RETURNED]),
+                )
+            ).filter(units_sold__gt=0).order_by("-units_sold", "name")
+        elif self.request.query_params.get("ordering") not in (None, ""):
+            ordering = self.request.query_params.get("ordering")
+            if "units_sold" in ordering:
+                queryset = queryset.annotate(
+                    units_sold=Sum(
+                        "sale_items__quantity",
+                        filter=~Q(sale_items__sale__status__in=[Sale.Status.CANCELLED, Sale.Status.RETURNED]),
+                    )
+                )
         return queryset
 
     @transaction.atomic
@@ -576,6 +778,109 @@ class ProductViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Up
     def partial_update(self, request, *args, **kwargs):
         kwargs["partial"] = True
         return self.update(request, *args, **kwargs)
+
+    @action(detail=False, methods=["get"], url_path="best-sellers")
+    def best_sellers(self, request):
+        """Public best-seller ranking based on units sold (returns and cancellations excluded)."""
+        try:
+            limit = min(max(int(request.query_params.get("limit", 12)), 1), 100)
+        except (TypeError, ValueError):
+            limit = 12
+        rows = (
+            SaleItem.objects.exclude(sale__status__in=[Sale.Status.CANCELLED, Sale.Status.RETURNED])
+            .values("product_id")
+            .annotate(
+                units_sold=Sum("quantity"),
+                revenue=Sum(ExpressionWrapper(F("final_unit_price") * F("quantity"), output_field=DecimalField(max_digits=16, decimal_places=2))),
+            )
+            .order_by("-units_sold", "-revenue")[:limit]
+        )
+        products = {p.pk: p for p in Product.objects.filter(pk__in=[row["product_id"] for row in rows]).select_related("subblock", "subblock__block")}
+        data = []
+        for row in rows:
+            product = products.get(row["product_id"])
+            if product is None:
+                continue
+            payload = PublicProductSerializer(product, context=self.get_serializer_context()).data
+            payload["units_sold"] = row["units_sold"]
+            payload["revenue"] = str(row["revenue"] or Decimal("0.00"))
+            data.append(payload)
+        return Response(data, headers={"Cache-Control": "no-store"})
+
+    @action(detail=False, methods=["get"], url_path="facets")
+    def facets(self, request):
+        """Filter facets for the catalogue: blocks, sub-blocks and the price range."""
+        blocks = []
+        for block in Block.objects.prefetch_related("subblocks").all():
+            block_data = {"id": block.pk, "name": block.name, "subblocks": []}
+            for subblock in block.subblocks.annotate(product_count=Count("products")).order_by("name"):
+                block_data["subblocks"].append({
+                    "id": subblock.pk,
+                    "name": subblock.name,
+                    "product_count": subblock.product_count,
+                })
+            block_data["product_count"] = sum(sub["product_count"] for sub in block_data["subblocks"])
+            blocks.append(block_data)
+        price_range = Product.objects.aggregate(min_price=Min("price"), max_price=Max("price"))
+        return Response({
+            "blocks": blocks,
+            "price_range": {
+                "min": str(price_range["min_price"] or Decimal("0.00")),
+                "max": str(price_range["max_price"] or Decimal("0.00")),
+            },
+        })
+
+    @action(detail=True, methods=["get"], url_path="history")
+    def history(self, request, pk=None):
+        """Staff view of a product's price, stock and sales history."""
+        product = self.get_object()
+        sales = (
+            SaleItem.objects.filter(product=product)
+            .select_related("sale")
+            .order_by("-sale__created_at")
+        )
+        price_changes = ProductPriceHistory.objects.filter(product=product).select_related("changed_by").order_by("-changed_at")
+        movements = Stock_Update.objects.filter(product=product).select_related("user").order_by("-update_date")
+        active_sales = sales.exclude(sale__status__in=[Sale.Status.CANCELLED, Sale.Status.RETURNED])
+        totals = active_sales.aggregate(
+            units=Sum("quantity"),
+            revenue=Sum(ExpressionWrapper(F("final_unit_price") * F("quantity"), output_field=DecimalField(max_digits=16, decimal_places=2))),
+        )
+        return Response({
+            "product": StaffProductSerializer(product, context=self.get_serializer_context()).data,
+            "summary": {
+                "units_sold": totals["units"] or 0,
+                "revenue": str(totals["revenue"] or Decimal("0.00")),
+                "sale_count": active_sales.values("sale_id").distinct().count(),
+                "stock_on_hand": product.quantity,
+                "last_sold_at": active_sales.order_by("-sale__created_at").values_list("sale__created_at", flat=True).first(),
+            },
+            "sales": [
+                {
+                    "sale_id": item.sale_id,
+                    "reference": item.sale.reference,
+                    "created_at": item.sale.created_at,
+                    "status": item.sale.status,
+                    "customer_name": item.sale.customer_name,
+                    "quantity": item.quantity,
+                    "final_unit_price": str(item.final_unit_price),
+                    "line_total": str(item.line_total),
+                }
+                for item in sales[:100]
+            ],
+            "price_history": ProductPriceHistorySerializer(price_changes[:100], many=True).data,
+            "stock_movements": [
+                {
+                    "id": row.pk,
+                    "action_type": row.action_type,
+                    "quantity": row.quantity,
+                    "note": row.note,
+                    "user": row.user.get_username() if row.user else "",
+                    "update_date": row.update_date,
+                }
+                for row in movements[:100]
+            ],
+        })
 
 
 class StockMovementViewSet(viewsets.ViewSet):
@@ -761,7 +1066,7 @@ class SaleViewSet(viewsets.ModelViewSet):
     http_method_names = ["get", "post", "head", "options"]
 
     def get_permissions(self):
-        if getattr(self, "action", None) in ("most_sold", "complete", "cancel"):
+        if getattr(self, "action", None) in ("most_sold", "complete", "cancel", "return_sale", "awaiting_delivery"):
             return [IsStoreStaff()]
         return [IsAuthenticated()]
 
@@ -832,7 +1137,7 @@ class SaleViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=["get"], permission_classes=[IsStoreStaff], url_path="most-sold")
     def most_sold(self, request):
-        queryset = SaleItem.objects.exclude(sale__status=Sale.Status.CANCELLED)
+        queryset = SaleItem.objects.exclude(sale__status__in=[Sale.Status.CANCELLED, Sale.Status.RETURNED])
         date_from = request.query_params.get("date_from")
         date_to = request.query_params.get("date_to")
         if date_from:
@@ -863,12 +1168,43 @@ class SaleViewSet(viewsets.ModelViewSet):
         sale.save(update_fields=["status", "completed_at"])
         return Response(SaleSerializer(sale).data)
 
+    @action(detail=False, methods=["get"], permission_classes=[IsStoreStaff], url_path="awaiting-delivery")
+    def awaiting_delivery(self, request):
+        """Delivery sales whose parcels are still out or waiting to go out."""
+        queryset = (
+            self.get_queryset()
+            .filter(fulfillment_method=Sale.FulfillmentMethod.DELIVERY)
+            .exclude(status__in=[Sale.Status.CANCELLED, Sale.Status.RETURNED])
+            .exclude(delivery__status__in=[Delivery.Status.DELIVERED, Delivery.Status.RETURNED, Delivery.Status.CANCELLED])
+            .order_by("created_at")
+        )
+        return Response(SaleSerializer(queryset, many=True).data)
+
+    @action(detail=True, methods=["post"], permission_classes=[IsStoreStaff], url_path="return")
+    @transaction.atomic
+    def return_sale(self, request, pk=None):
+        """Customer returned the products: restock them, close the delivery and mark the sale returned."""
+        sale = Sale.objects.select_for_update().get(pk=self.get_object().pk)
+        reason = str(request.data.get("reason", "")).strip()
+        note = f"Stock returned for sale {sale.reference}" + (f" - {reason}" if reason else "")
+        _mark_sale_returned(sale, request.user, note)
+        if hasattr(sale, "delivery"):
+            delivery = Delivery.objects.select_for_update().get(pk=sale.delivery.pk)
+            if delivery.status != Delivery.Status.RETURNED:
+                delivery.status = Delivery.Status.RETURNED
+                delivery.returned_at = sale.returned_at
+                delivery.save(update_fields=["status", "returned_at", "updated_at"])
+            _complete_delivery_task(delivery, request.user, "Delivery closed because the sale was returned.")
+        return Response(SaleSerializer(sale).data)
+
     @action(detail=True, methods=["post"], permission_classes=[IsStoreStaff], url_path="cancel")
     @transaction.atomic
     def cancel(self, request, pk=None):
         sale = Sale.objects.select_for_update().get(pk=self.get_object().pk)
         if sale.status == Sale.Status.CANCELLED:
             raise ValidationError("This sale is already cancelled.")
+        if sale.status == Sale.Status.RETURNED:
+            raise ValidationError("A returned sale cannot be cancelled.")
         if sale.amount_paid > 0:
             raise ValidationError(
                 "This sale has cash payments. Complete a cash refund workflow before cancelling it; "
@@ -940,7 +1276,7 @@ class DeliveryViewSet(viewsets.ModelViewSet):
     http_method_names = ["get", "patch", "put", "head", "options"]
 
     def get_permissions(self):
-        if self.action in ("update", "partial_update"):
+        if self.action in ("update", "partial_update", "return_delivery"):
             return [IsStoreStaff()]
         return [IsAuthenticated()]
 
@@ -959,18 +1295,52 @@ class DeliveryViewSet(viewsets.ModelViewSet):
     def perform_update(self, serializer):
         instance = self.get_object()
         new_status = serializer.validated_data.get("status", instance.status)
-        if new_status == Delivery.Status.SHIPPED and not instance.shipped_at:
-            instance.shipped_at = timezone.now()
-        if new_status == Delivery.Status.DELIVERED and not instance.delivered_at:
-            instance.delivered_at = timezone.now()
-        updated = serializer.save(
-            shipped_at=instance.shipped_at,
-            delivered_at=instance.delivered_at,
-        )
-        if updated.status == Delivery.Status.DELIVERED and updated.sale.status != Sale.Status.CANCELLED:
-            updated.sale.status = Sale.Status.COMPLETED
-            updated.sale.completed_at = timezone.now()
-            updated.sale.save(update_fields=["status", "completed_at"])
+        with transaction.atomic():
+            sale = Sale.objects.select_for_update().get(pk=instance.sale_id)
+            extra = {}
+            if new_status == Delivery.Status.SHIPPED and not instance.shipped_at:
+                extra["shipped_at"] = timezone.now()
+            if new_status == Delivery.Status.DELIVERED and not instance.delivered_at:
+                extra["delivered_at"] = timezone.now()
+            if new_status == Delivery.Status.RETURNED and not instance.returned_at:
+                extra["returned_at"] = timezone.now()
+                if sale.status not in (Sale.Status.RETURNED, Sale.Status.CANCELLED):
+                    _mark_sale_returned(
+                        sale,
+                        self.request.user,
+                        f"Stock returned because delivery for {sale.reference} came back",
+                    )
+            updated = serializer.save(**extra)
+            if updated.status == Delivery.Status.DELIVERED and updated.sale.status not in (
+                Sale.Status.CANCELLED, Sale.Status.RETURNED,
+            ):
+                updated.sale.status = Sale.Status.COMPLETED
+                updated.sale.completed_at = timezone.now()
+                updated.sale.save(update_fields=["status", "completed_at"])
+            if updated.status == Delivery.Status.RETURNED:
+                _complete_delivery_task(updated, self.request.user, "Delivery marked returned; stock restored.")
+
+    @action(detail=True, methods=["post"], permission_classes=[IsStoreStaff], url_path="return")
+    @transaction.atomic
+    def return_delivery(self, request, pk=None):
+        """Mark a delivery as returned and restore the sale items to stock."""
+        delivery = Delivery.objects.select_for_update().select_related("sale").get(pk=self.get_object().pk)
+        sale = Sale.objects.select_for_update().get(pk=delivery.sale_id)
+        if delivery.status == Delivery.Status.RETURNED and sale.status == Sale.Status.RETURNED:
+            raise ValidationError("This delivery has already been returned.")
+        if sale.status != Sale.Status.RETURNED:
+            reason = str(request.data.get("reason", "")).strip()
+            _mark_sale_returned(
+                sale,
+                request.user,
+                f"Stock returned because delivery {sale.reference} came back" + (f" - {reason}" if reason else ""),
+            )
+        delivery.status = Delivery.Status.RETURNED
+        if not delivery.returned_at:
+            delivery.returned_at = sale.returned_at or timezone.now()
+        delivery.save(update_fields=["status", "returned_at", "updated_at"])
+        _complete_delivery_task(delivery, request.user, "Delivery closed because the parcel was returned.")
+        return Response(DeliverySerializer(delivery, context=self.get_serializer_context()).data)
 
 
 # ---------------------------------------------------------------------------

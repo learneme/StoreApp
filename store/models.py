@@ -158,6 +158,7 @@ class Sale(models.Model):
     class Status(models.TextChoices):
         CONFIRMED = "CONFIRMED", "Confirmed"
         COMPLETED = "COMPLETED", "Completed"
+        RETURNED = "RETURNED", "Returned"
         CANCELLED = "CANCELLED", "Cancelled"
 
     class PaymentStatus(models.TextChoices):
@@ -193,6 +194,7 @@ class Sale(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     completed_at = models.DateTimeField(null=True, blank=True)
     cancelled_at = models.DateTimeField(null=True, blank=True)
+    returned_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["-created_at"]
@@ -293,6 +295,7 @@ class Delivery(models.Model):
         SHIPPED = "SHIPPED", "Shipped"
         IN_TRANSIT = "IN_TRANSIT", "In transit"
         DELIVERED = "DELIVERED", "Delivered"
+        RETURNED = "RETURNED", "Returned to store"
         FAILED = "FAILED", "Delivery failed"
         CANCELLED = "CANCELLED", "Cancelled"
 
@@ -310,6 +313,7 @@ class Delivery(models.Model):
     estimated_delivery_date = models.DateField(null=True, blank=True)
     shipped_at = models.DateTimeField(null=True, blank=True)
     delivered_at = models.DateTimeField(null=True, blank=True)
+    returned_at = models.DateTimeField(null=True, blank=True)
     management_task = models.ForeignKey(
         "management.Task", on_delete=models.SET_NULL, null=True, blank=True, related_name="store_deliveries"
     )

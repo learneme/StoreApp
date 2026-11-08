@@ -49,6 +49,86 @@ export interface Product {
   subblock?: number;
   subblock_name?: string;
   block_name?: string;
+  units_sold?: number;
+  revenue?: string;
+}
+
+export interface CatalogSubblock {
+  id: number;
+  name: string;
+  product_count: number;
+}
+
+export interface CatalogBlock {
+  id: number;
+  name: string;
+  product_count: number;
+  subblocks: CatalogSubblock[];
+}
+
+export interface CatalogFacets {
+  blocks: CatalogBlock[];
+  price_range: { min: string; max: string };
+}
+
+export interface PriceHistoryRow {
+  id: number;
+  old_purchase_price: string;
+  new_purchase_price: string;
+  old_selling_price: string;
+  new_selling_price: string;
+  reason: string;
+  changed_by_name: string;
+  changed_at: string;
+}
+
+export interface ProductHistorySale {
+  sale_id: number;
+  reference: string;
+  created_at: string;
+  status: Sale["status"];
+  customer_name: string;
+  quantity: number;
+  final_unit_price: string;
+  line_total: string;
+}
+
+export interface ProductHistory {
+  product: Product;
+  summary: {
+    units_sold: number;
+    revenue: string;
+    sale_count: number;
+    stock_on_hand: number;
+    last_sold_at: string | null;
+  };
+  sales: ProductHistorySale[];
+  price_history: PriceHistoryRow[];
+  stock_movements: StockMovement[];
+}
+
+export interface CustomerHistory {
+  customer: CustomerProfile;
+  summary: {
+    sale_count: number;
+    active_count: number;
+    returned_count: number;
+    cancelled_count: number;
+    proforma_count: number;
+    total_value: string;
+    total_paid: string;
+    outstanding: string;
+    last_purchase_at: string | null;
+  };
+  sales: Sale[];
+  proformas: Proforma[];
+  top_products: Array<{
+    product_id: number;
+    product_name: string;
+    product_reference: string;
+    units: number;
+    spend: string;
+  }>;
 }
 
 export interface WishlistItem {
@@ -100,7 +180,7 @@ export interface Delivery {
   sale: number;
   provider: "IN_HOUSE" | "YALIDINE" | "ALGERIA_POST" | "OTHER";
   provider_display: string;
-  status: "PENDING" | "READY" | "SHIPPED" | "IN_TRANSIT" | "DELIVERED" | "FAILED" | "CANCELLED";
+  status: "PENDING" | "READY" | "SHIPPED" | "IN_TRANSIT" | "DELIVERED" | "RETURNED" | "FAILED" | "CANCELLED";
   status_display: string;
   recipient_name: string;
   phone: string;
@@ -113,6 +193,7 @@ export interface Delivery {
   estimated_delivery_date: string | null;
   shipped_at: string | null;
   delivered_at: string | null;
+  returned_at: string | null;
   management_task: number | null;
   created_at: string;
   updated_at: string;
@@ -128,7 +209,7 @@ export interface Sale {
   customer_company_name: string;
   created_by_name: string;
   fulfillment_method: "IN_STORE" | "DELIVERY";
-  status: "CONFIRMED" | "COMPLETED" | "CANCELLED";
+  status: "CONFIRMED" | "COMPLETED" | "RETURNED" | "CANCELLED";
   payment_status: "UNPAID" | "PARTIAL" | "PAID" | "REFUNDED";
   currency: string;
   subtotal: string;
@@ -142,6 +223,7 @@ export interface Sale {
   created_at: string;
   completed_at: string | null;
   cancelled_at: string | null;
+  returned_at: string | null;
   items: SaleItem[];
   payments: CashPayment[];
   delivery?: Delivery | null;

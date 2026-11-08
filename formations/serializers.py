@@ -1,7 +1,11 @@
+import json
+
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.db import transaction
 from rest_framework import serializers
+
+from stock.models import Product
 
 from .models import (
     Attendance,
@@ -10,6 +14,7 @@ from .models import (
     Enrollment,
     EnrollmentStatusHistory,
     Formation,
+    FormationComponent,
     Payment,
     Program,
     ProgramFormation,
@@ -34,6 +39,93 @@ class TagSerializer(serializers.ModelSerializer):
         fields = ["id", "name", "slug"]
 
 
+class FormationComponentSerializer(serializers.ModelSerializer):
+    product_id = serializers.PrimaryKeyRelatedField(
+        source="product", queryset=Product.objects.all(), write_only=True
+    )
+    product_name = serializers.CharField(source="product.name", read_only=True)
+    product_reference = serializers.CharField(source="product.reference", read_only=True)
+    product_image = serializers.ImageField(source="product.image", read_only=True)
+    product_price = serializers.DecimalField(
+        source="product.price", max_digits=10, decimal_places=2, read_only=True
+    )
+    available_quantity = serializers.IntegerField(source="product.quantity", read_only=True)
+
+    class Meta:
+        model = FormationComponent
+        fields = [
+            "id", "product_id", "product", "product_name", "product_reference", "product_image",
+            "product_price", "available_quantity", "quantity", "is_optional", "note", "created_at",
+        ]
+        read_only_fields = [
+            "id", "product", "product_name", "product_reference", "product_image",
+            "product_price", "available_quantity", "created_at",
+        ]
+        extra_kwargs = {"product": {"read_only": True}}
+
+
+class ComponentItemsField(serializers.Field):
+    """Accept component rows from multipart forms (JSON string) or JSON requests (list)."""
+
+    def to_internal_value(self, data):
+        if isinstance(data, str):
+            if not data.strip():
+                return []
+            try:
+                data = json.loads(data)
+            except json.JSONDecodeError as exc:
+                raise serializers.ValidationError("Send the component list as valid JSON.") from exc
+        if not isinstance(data, list):
+            raise serializers.ValidationError("Expected a list of component rows.")
+        return data
+
+    def to_representation(self, value):
+        return value
+
+
+def _replace_formation_components(formation, rows):
+    """Replace a formation's kit with the supplied rows, validating products and quantities."""
+    if rows is None:
+        return
+    prepared = []
+    seen = set()
+    for index, row in enumerate(rows, start=1):
+        if not isinstance(row, dict):
+            raise serializers.ValidationError({"component_items": f"Row {index} must be an object."})
+        product_id = row.get("product_id", row.get("product"))
+        try:
+            product_id = int(product_id)
+            quantity = int(row.get("quantity", 1))
+        except (TypeError, ValueError) as exc:
+            raise serializers.ValidationError(
+                {"component_items": f"Row {index} needs a valid product and quantity."}
+            ) from exc
+        if quantity < 1:
+            raise serializers.ValidationError(
+                {"component_items": f"Row {index} quantity must be at least 1."}
+            )
+        if product_id in seen:
+            raise serializers.ValidationError(
+                {"component_items": f"Product {product_id} is listed more than once."}
+            )
+        product = Product.objects.filter(pk=product_id).first()
+        if product is None:
+            raise serializers.ValidationError(
+                {"component_items": f"Product {product_id} does not exist in the store."}
+            )
+        seen.add(product_id)
+        prepared.append(FormationComponent(
+            formation=formation,
+            product=product,
+            quantity=quantity,
+            is_optional=bool(row.get("is_optional", False)),
+            note=str(row.get("note", ""))[:255],
+        ))
+    FormationComponent.objects.filter(formation=formation).delete()
+    FormationComponent.objects.bulk_create(prepared)
+
+
+
 class FormationSerializer(serializers.ModelSerializer):
     categories = CategorySerializer(many=True, read_only=True)
     category_ids = serializers.PrimaryKeyRelatedField(
@@ -44,15 +136,19 @@ class FormationSerializer(serializers.ModelSerializer):
         source="_tags", many=True, queryset=Tag.objects.all(), write_only=True, required=False
     )
     programs = serializers.SerializerMethodField()
+    required_products = serializers.SerializerMethodField()
+    required_product_ids = serializers.PrimaryKeyRelatedField(
+        many=True, queryset=Product.objects.all(), write_only=True, required=False, source="_required_products"
+    )
 
     class Meta:
         model = Formation
         fields = [
             "id", "title", "slug", "short_description", "description", "image", "video_url",
-            "categories", "category_ids", "tags", "tag_ids", "programs", "level",
-            "duration_hours", "duration_weeks", "price", "entrance_fee", "is_published", "created_at", "updated_at",
+            "categories", "category_ids", "tags", "tag_ids", "programs", "required_products", "required_product_ids",
+            "level", "duration_hours", "duration_weeks", "price", "entrance_fee", "is_published", "created_at", "updated_at",
         ]
-        read_only_fields = ["id", "created_at", "updated_at", "programs"]
+        read_only_fields = ["id", "created_at", "updated_at", "programs", "required_products"]
 
     def validate(self, attrs):
         price = attrs.get("price", getattr(self.instance, "price", None))
@@ -64,18 +160,27 @@ class FormationSerializer(serializers.ModelSerializer):
     def get_programs(self, obj):
         return [{"id": p.id, "title": p.title, "slug": p.slug} for p in obj.programs.all()]
 
+    def get_required_products(self, obj):
+        return [
+            {"id": p.id, "name": p.name, "reference": p.reference, "price": str(p.price), "quantity": p.quantity}
+            for p in obj.required_products.select_related("subblock", "subblock__block").all()
+        ]
+
     def create(self, validated_data):
         categories = validated_data.pop("_categories", [])
         tags = validated_data.pop("_tags", [])
+        required_products = validated_data.pop("_required_products", [])
         with transaction.atomic():
             formation = Formation.objects.create(**validated_data)
             formation.categories.set(categories)
             formation.tags.set(tags)
+            formation.required_products.set(required_products)
         return formation
 
     def update(self, instance, validated_data):
         categories = validated_data.pop("_categories", None)
         tags = validated_data.pop("_tags", None)
+        required_products = validated_data.pop("_required_products", None)
         with transaction.atomic():
             for attr, value in validated_data.items():
                 setattr(instance, attr, value)
@@ -84,8 +189,9 @@ class FormationSerializer(serializers.ModelSerializer):
                 instance.categories.set(categories)
             if tags is not None:
                 instance.tags.set(tags)
+            if required_products is not None:
+                instance.required_products.set(required_products)
         return instance
-
 
 class ProgramFormationSummarySerializer(serializers.ModelSerializer):
     id = serializers.IntegerField(source="formation.id", read_only=True)
@@ -381,15 +487,38 @@ class ClassSessionSerializer(serializers.ModelSerializer):
 class AttendanceSerializer(serializers.ModelSerializer):
     student_name = serializers.SerializerMethodField()
     session_number = serializers.IntegerField(source="session.session_number", read_only=True)
+    enrollment_id = serializers.IntegerField(source="enrollment.id", read_only=True)
+    amount_paid = serializers.SerializerMethodField()
+    balance_due = serializers.SerializerMethodField()
+    payment_status = serializers.SerializerMethodField()
+    price_at_enrollment = serializers.DecimalField(source="enrollment.price_at_enrollment", max_digits=10, decimal_places=2, read_only=True)
+    entrance_fee_at_enrollment = serializers.DecimalField(source="enrollment.entrance_fee_at_enrollment", max_digits=10, decimal_places=2, read_only=True)
+    enrollment_status = serializers.CharField(source="enrollment.status", read_only=True)
 
     class Meta:
         model = Attendance
-        fields = ["id", "session", "session_number", "enrollment", "student_name", "status", "note", "marked_at"]
-        read_only_fields = ["id", "marked_at", "student_name", "session_number"]
+        fields = [
+            "id", "session", "session_number", "enrollment", "enrollment_id",
+            "student_name", "status", "note", "marked_at",
+            "amount_paid", "balance_due", "payment_status",
+            "price_at_enrollment", "entrance_fee_at_enrollment", "enrollment_status",
+        ]
+        read_only_fields = ["id", "marked_at", "student_name", "session_number",
+                           "enrollment_id", "amount_paid", "balance_due", "payment_status",
+                           "price_at_enrollment", "entrance_fee_at_enrollment", "enrollment_status"]
 
     def get_student_name(self, obj):
         user = obj.enrollment.student.user
         return user.get_full_name() or user.username
+
+    def get_amount_paid(self, obj):
+        return str(obj.enrollment.amount_paid)
+
+    def get_balance_due(self, obj):
+        return str(obj.enrollment.balance_due)
+
+    def get_payment_status(self, obj):
+        return obj.enrollment.payment_status
 
     def validate(self, attrs):
         session = attrs.get("session", self.instance.session if self.instance else None)

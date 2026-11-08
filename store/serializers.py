@@ -110,17 +110,21 @@ class PublicProductSerializer(serializers.ModelSerializer):
     subblock_name = serializers.CharField(source="subblock.name", read_only=True)
     block_name = serializers.CharField(source="subblock.block.name", read_only=True)
     in_stock = serializers.SerializerMethodField()
+    units_sold = serializers.SerializerMethodField()
 
     class Meta:
         model = Product
         fields = [
             "id", "name", "reference", "image", "description", "quantity", "in_stock",
-            "price", "subblock", "subblock_name", "block_name",
+            "price", "subblock", "subblock_name", "block_name", "units_sold",
         ]
         read_only_fields = fields
 
     def get_in_stock(self, obj):
         return obj.quantity > 0
+
+    def get_units_sold(self, obj):
+        return getattr(obj, "units_sold", None)
 
 
 class StaffProductSerializer(serializers.ModelSerializer):
@@ -216,8 +220,8 @@ class PaymentSerializer(serializers.ModelSerializer):
         sale = attrs.get("sale")
         amount = attrs.get("amount")
         if sale:
-            if sale.status == Sale.Status.CANCELLED:
-                raise serializers.ValidationError({"sale": "Cannot collect cash for a cancelled sale."})
+            if sale.status in (Sale.Status.CANCELLED, Sale.Status.RETURNED):
+                raise serializers.ValidationError({"sale": "Cannot collect cash for a cancelled or returned sale."})
             if amount is not None and amount > sale.balance_due:
                 raise serializers.ValidationError({"amount": f"Amount exceeds the outstanding balance ({sale.balance_due})."})
         return attrs
@@ -233,7 +237,7 @@ class DeliverySerializer(serializers.ModelSerializer):
             "id", "sale", "provider", "provider_display", "status", "status_display",
             "recipient_name", "phone", "address_line", "city", "wilaya", "postal_code",
             "delivery_notes", "tracking_number", "estimated_delivery_date", "shipped_at",
-            "delivered_at", "management_task", "created_at", "updated_at",
+            "delivered_at", "returned_at", "management_task", "created_at", "updated_at",
         ]
         read_only_fields = ["id", "sale", "management_task", "created_at", "updated_at"]
 
@@ -332,8 +336,8 @@ class PaymentCreateSerializer(serializers.Serializer):
     def validate(self, attrs):
         sale = attrs["sale"]
         amount = attrs["amount"]
-        if sale.status == Sale.Status.CANCELLED:
-            raise serializers.ValidationError({"sale_id": "Cannot record a payment for a cancelled sale."})
+        if sale.status in (Sale.Status.CANCELLED, Sale.Status.RETURNED):
+            raise serializers.ValidationError({"sale_id": "Cannot record a payment for a cancelled or returned sale."})
         if amount > sale.balance_due:
             raise serializers.ValidationError({"amount": f"Amount exceeds the outstanding balance ({sale.balance_due})."})
         return attrs
@@ -346,14 +350,18 @@ class SaleSerializer(serializers.ModelSerializer):
     amount_paid = serializers.DecimalField(max_digits=14, decimal_places=2, read_only=True)
     balance_due = serializers.DecimalField(max_digits=14, decimal_places=2, read_only=True)
     created_by_name = serializers.CharField(source="created_by.username", read_only=True)
+    status_display = serializers.CharField(source="get_status_display", read_only=True)
+    payment_status_display = serializers.CharField(source="get_payment_status_display", read_only=True)
+    fulfillment_method_display = serializers.CharField(source="get_fulfillment_method_display", read_only=True)
 
     class Meta:
         model = Sale
         fields = [
             "id", "reference", "customer", "customer_name", "customer_email", "customer_phone",
             "customer_company_name", "created_by", "created_by_name", "fulfillment_method",
-            "status", "payment_status", "currency", "subtotal", "discount_total", "shipping_fee",
+            "fulfillment_method_display", "status", "status_display", "payment_status",
+            "payment_status_display", "currency", "subtotal", "discount_total", "shipping_fee",
             "total", "amount_paid", "balance_due", "customer_note", "internal_note",
-            "created_at", "completed_at", "cancelled_at", "items", "payments", "delivery",
+            "created_at", "completed_at", "cancelled_at", "returned_at", "items", "payments", "delivery",
         ]
         read_only_fields = fields

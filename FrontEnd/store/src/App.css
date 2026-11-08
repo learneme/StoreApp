@@ -268,3 +268,50 @@ td small, .table-subline { display: block; margin-top: 4px; color: #9ba69f; font
 }
 .pos-qty-inline { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; color: #9aa69c; font-size: 7px; }
 .pos-qty-inline input { width: 51px; min-height: 23px; padding: 3px 5px; border: 1px solid #e1e9e0; border-radius: 4px; color: #526c5b; background: #fff; font-size: 8px; }
+
+/* Catalogue filters, history and returns */
+.catalogue-toolbar { flex-wrap: wrap; }
+.catalogue-toolbar .search-field { flex: 1 1 260px; }
+.catalogue-advanced { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; margin: -8px 0 23px; }
+.price-field { min-width: 110px; display: flex; flex-direction: column; gap: 5px; color: #7c8d82; font-size: 8px; font-weight: 800; letter-spacing: .06em; }
+.price-field input { min-height: 36px; padding: 7px 10px; border: 1px solid #e2e8e2; border-radius: 6px; color: #33483e; background: #fff; font-size: 10px; font-weight: 400; }
+.filter-chip { min-height: 36px; padding: 0 13px; border: 1px solid #e2e8e2; border-radius: 20px; color: #647a6b; background: #fff; font-size: 9px; font-weight: 800; }
+.filter-chip:hover { border-color: #b9cdb9; background: #f6f9f3; }
+.filter-chip.active { color: #284a35; border-color: #9dbb93; background: #eaf3e3; box-shadow: 0 0 0 2px #f0f7ea; }
+.catalogue-advanced .text-button { margin-left: auto; }
+.best-seller-pill { position: absolute; left: 10px; bottom: 10px; padding: 4px 8px; border-radius: 20px; color: #5f5220; background: rgba(246,236,178,.96); font-size: 7px; font-weight: 800; letter-spacing: .04em; }
+.product-location { margin-bottom: 1px; }
+.return-button { color: #a05a3f; border-color: #ecd7cb; background: #fffaf6; }
+.return-button:hover { border-color: #e0bda9; background: #fff3eb; }
+.history-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 9px; margin-bottom: 16px; }
+.history-summary > div { padding: 11px 12px; border: 1px solid #e8eee6; border-radius: 7px; background: #fbfcfa; }
+.history-summary span { display: block; color: #91a097; font-size: 7px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.history-summary strong { display: block; margin-top: 4px; color: #315842; font: 800 15px Manrope, sans-serif; }
+.history-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.history-columns section, .history-section { min-width: 0; }
+.history-columns h3, .history-section h3 { margin: 0 0 8px; color: #375944; font: 800 12px Manrope, sans-serif; }
+.history-section { margin-top: 16px; }
+.history-columns .table-wrap { border: 1px solid #edf0ed; border-radius: 7px; }
+.history-contact { margin: 0 0 14px; }
+.footer-main { display: grid; grid-template-columns: 1.4fr 1fr .7fr; gap: 26px; padding: 28px 0 22px; }
+.footer-brand-block { display: flex; flex-direction: column; gap: 11px; }
+.footer-brand-block p { max-width: 320px; margin: 0; color: #93a198; font-size: 9px; line-height: 1.7; }
+.footer-contact, .footer-links { display: flex; flex-direction: column; gap: 7px; }
+.footer-contact .eyebrow, .footer-links .eyebrow { margin-bottom: 3px; }
+.footer-contact a, .footer-links a { display: inline-flex; align-items: center; gap: 7px; color: #617b68; font-size: 9px; text-decoration: none; }
+.footer-contact a:hover, .footer-links a:hover { color: var(--forest); text-decoration: underline; }
+.footer-contact svg { flex: none; color: #86a08c; }
+.footer-bottom { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 14px; border-top: 1px solid #eef1ed; }
+.footer-bottom p, .footer-bottom span { margin: 0; color: #9aa59e; font-size: 8px; }
+@media (max-width: 820px) {
+  .footer-main { grid-template-columns: 1fr 1fr; }
+  .footer-brand-block { grid-column: 1 / -1; }
+  .history-columns { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+  .catalogue-advanced { align-items: stretch; }
+  .price-field { flex: 1; }
+  .catalogue-advanced .text-button { margin-left: 0; }
+  .footer-main { grid-template-columns: 1fr; gap: 18px; }
+  .footer-bottom { align-items: flex-start; flex-direction: column; }
+}

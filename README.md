@@ -95,3 +95,63 @@ docker compose up --build
 Open `http://localhost:8000/formations/`.
 
 The container uses the existing `db.sqlite3` file and the `media` folder, so the current records and uploads stay on this PC. `https://learnme.prod.page` can use the same image; that host must set `DJANGO_USE_HTTPS=true` in its own environment.
+
+### Plain Docker (no Compose)
+
+Build once, then run with the same `.env` file. `--env-file` is what passes `DJANGO_SECRET_KEY` and `DJANGO_SUPERUSER_*` into the container; without it the administrator cannot be created and the container stops.
+
+```bash
+docker build -t storeapp .
+
+touch db.sqlite3
+docker run -d --name storeapp \
+  --restart unless-stopped \
+  -p 8000:8000 \
+  --env-file .env \
+  -e DJANGO_SQLITE_PATH=/app/data/db.sqlite3 \
+  -v "$PWD/db.sqlite3:/app/data/db.sqlite3" \
+  -v "$PWD/media:/app/media" \
+  storeapp
+```
+
+Then check the log — it should say `Administrator created successfully.` or `Administrator already exists.`:
+
+```bash
+docker logs storeapp
+```
+
+The database and uploads live in `./db.sqlite3` and `./media` on the host, so recreating the container keeps them. The container runs as uid 1000, so those paths must be writable by that user (`sudo chown -R 1000:1000 db.sqlite3 media` if needed).
+
+### Frontend changes
+
+The Docker image does not build the React app; it copies the built files in `formations/static/` and the template in `formations/templates/formations/index.html`. After changing anything under `FrontEnd/formations/`, rebuild and commit the output before building the image:
+
+```bash
+cd FrontEnd/formations
+npm install
+npm run build
+```
+
+`npm run build` writes the bundles to `formations/static/formations/` and updates the Django template, so the two always reference the same files.
+
+## Secrets
+
+`.env` is not stored in git. It exists only on the machine or host that runs the site. Copy `.env.example` to `.env` and fill in real values; `DJANGO_SECRET_KEY` and `DJANGO_SUPERUSER_PASSWORD` are required.
+
+For hosting, set the same variables in the host's environment or secret settings instead of uploading `.env`. The image never contains them.
+
+`DJANGO_SUPERUSER_PASSWORD` is used only when the administrator is first created. To change it later, use `/admin/django/auth/user/`, or:
+
+```bash
+# Compose
+docker compose exec web python manage.py changepassword admin
+
+# Plain Docker
+docker exec -it storeapp python manage.py changepassword admin
+```
+
+If the account was never created, check the container log for the reason (`docker logs storeapp`) and create it by hand:
+
+```bash
+docker exec -it storeapp python manage.py createsuperuser
+```

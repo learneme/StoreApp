@@ -1,10 +1,10 @@
-
 ########## Python runtime stage ##########
 FROM python:3.12-slim AS final
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PORT=8080
+    PORT=8000 \
+    DJANGO_SQLITE_PATH=/app/data/db.sqlite3
 
 WORKDIR /app
 
@@ -14,8 +14,6 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir -r requirements.txt \
     && pip install --no-cache-dir gunicorn
-
-
 
 # Copy Django project
 COPY manage.py .
@@ -27,6 +25,7 @@ COPY index ./index
 COPY management ./management
 COPY stock ./stock
 COPY store ./store
+COPY templates ./templates
 
 # Copy startup script
 COPY docker/entrypoint.sh ./docker/entrypoint.sh
@@ -37,14 +36,12 @@ RUN chmod +x docker/entrypoint.sh \
     && chown -R 1000:1000 /app
 
 # Collect static files
-
-
 RUN DJANGO_SECRET_KEY="build-only-placeholder" \
     python manage.py collectstatic --noinput
 
 RUN chown -R 1000:1000 /app
 
-EXPOSE 8080
+EXPOSE 8000
 
 USER 1000:1000
 

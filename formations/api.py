@@ -18,6 +18,7 @@ from .models import (
     Enrollment,
     EnrollmentStatusHistory,
     Formation,
+    FormationComponent,
     Payment,
     Program,
     Season,
@@ -33,6 +34,7 @@ from .serializers import (
     EnrollmentStatusChangeSerializer,
     EnrollmentStatusHistorySerializer,
     FormationSerializer,
+    FormationComponentSerializer,
     PaymentSerializer,
     ProgramSerializer,
     SeasonSerializer,
@@ -99,7 +101,9 @@ class FormationViewSet(viewsets.ModelViewSet):
     ordering = ["title"]
 
     def get_queryset(self):
-        queryset = Formation.objects.prefetch_related("categories", "tags", "programs")
+        queryset = Formation.objects.prefetch_related(
+            "categories", "tags", "programs", "components__product"
+        )
         user = self.request.user
         if not (user.is_authenticated and (user.is_staff or user.is_superuser)):
             queryset = queryset.filter(is_published=True)
@@ -124,6 +128,13 @@ class FormationViewSet(viewsets.ModelViewSet):
         if program:
             queryset = queryset.filter(programs__id=program)
         return queryset.distinct()
+
+    @action(detail=True, methods=["get"], url_path="components")
+    def components(self, request, slug=None):
+        """Return the store kit linked to this formation."""
+        formation = self.get_object()
+        rows = formation.components.select_related("product").all()
+        return Response(FormationComponentSerializer(rows, many=True).data)
 
 
 class ProgramViewSet(viewsets.ModelViewSet):
@@ -273,6 +284,55 @@ class SeasonViewSet(viewsets.ModelViewSet):
         enrollments = season.enrollments.select_related("student__user").all()
         serializer = EnrollmentSerializer(enrollments, many=True, context=self.get_serializer_context())
         return Response(serializer.data)
+
+    @action(detail=True, methods=["get"], permission_classes=[IsWorker], url_path="components")
+    def components(self, request, pk=None):
+        """Aggregate the store kit needed to prepare this season or class."""
+        season = self.get_object()
+        required = {}
+        if season.formation_id:
+            rows = season.formation.components.select_related("product").all()
+        elif season.program_id:
+            rows = FormationComponent.objects.filter(
+                formation__program_links__program=season.program
+            ).select_related("product")
+        else:
+            rows = FormationComponent.objects.none()
+
+        for row in rows:
+            key = row.product_id
+            if key not in required:
+                required[key] = {
+                    "product_id": row.product_id,
+                    "product_name": row.product.name,
+                    "product_reference": row.product.reference,
+                    "product_image": row.product.image.url if row.product.image else None,
+                    "product_price": str(row.product.price),
+                    "quantity_per_student": 0,
+                    "is_optional": row.is_optional,
+                    "note": row.note,
+                    "available_quantity": row.product.quantity,
+                }
+            required[key]["quantity_per_student"] += row.quantity
+            # A component is optional only when every linked row is optional.
+            required[key]["is_optional"] = required[key]["is_optional"] and row.is_optional
+
+        students = max(season.confirmed_count, 1)
+        result = []
+        for row in required.values():
+            required_total = row["quantity_per_student"] * students
+            row["confirmed_students"] = season.confirmed_count
+            row["required_total"] = required_total
+            row["is_available"] = row["available_quantity"] >= required_total
+            result.append(row)
+        result.sort(key=lambda item: (item["is_optional"], item["product_name"].lower()))
+        return Response({
+            "season": season.id,
+            "season_name": season.name,
+            "target_title": season.target_title,
+            "confirmed_students": season.confirmed_count,
+            "components": result,
+        })
 
 
 class EnrollmentViewSet(
@@ -443,7 +503,9 @@ class ClassSessionViewSet(viewsets.ModelViewSet):
 class AttendanceViewSet(viewsets.ModelViewSet):
     serializer_class = AttendanceSerializer
     permission_classes = [IsWorker]
-    queryset = Attendance.objects.select_related("session", "enrollment__student__user")
+    queryset = Attendance.objects.select_related(
+        "session", "enrollment__student__user"
+    ).prefetch_related("enrollment__payments")
 
     def get_queryset(self):
         queryset = super().get_queryset()
@@ -463,3 +525,35 @@ class AttendanceViewSet(viewsets.ModelViewSet):
 
     def perform_update(self, serializer):
         serializer.save(marked_by=self.request.user)
+
+    @action(detail=False, methods=["get"], permission_classes=[IsWorker], url_path="roster")
+    def roster(self, request):
+        """Return all enrolled students for a session, with existing attendance and payment summary."""
+        session_id = request.query_params.get("session")
+        if not session_id:
+            raise ValidationError("session query parameter is required.")
+        session = get_object_or_404(ClassSession, pk=session_id)
+        # Students who are confirmed/in-progress for this season
+        enrolled = Enrollment.objects.filter(
+            season=session.season,
+            status__in=["ENTRANCE_PAID", "CONFIRMED", "IN_PROGRESS", "COMPLETED", "LEFT"]
+        ).select_related("student__user").prefetch_related("payments")
+        # Existing attendance records for this session
+        existing = {a.enrollment_id: a for a in Attendance.objects.filter(session=session)}
+        result = []
+        for enrollment in enrolled:
+            att = existing.get(enrollment.id)
+            result.append({
+                "enrollment_id": enrollment.id,
+                "student_name": enrollment.student.user.get_full_name() or enrollment.student.user.username,
+                "enrollment_status": enrollment.status,
+                "amount_paid": str(enrollment.amount_paid),
+                "balance_due": str(enrollment.balance_due),
+                "payment_status": enrollment.payment_status,
+                "price_at_enrollment": str(enrollment.price_at_enrollment),
+                "entrance_fee_at_enrollment": str(enrollment.entrance_fee_at_enrollment),
+                "attendance_id": att.id if att else None,
+                "attendance_status": att.status if att else None,
+                "attendance_note": att.note if att else "",
+            })
+        return Response(result)

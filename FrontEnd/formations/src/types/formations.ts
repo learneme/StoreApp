@@ -36,8 +36,58 @@ export interface Formation {
   price: string;
   entrance_fee: string;
   is_published: boolean;
+  components: FormationComponent[];
   created_at: string;
   updated_at: string;
+}
+
+export interface StoreProduct {
+  id: number;
+  name: string;
+  reference: string;
+  image: string | null;
+  description?: string;
+  quantity: number;
+  price: string;
+  block_name?: string;
+  subblock_name?: string;
+  in_stock?: boolean;
+}
+
+export interface FormationComponent {
+  id: number;
+  product: number;
+  product_name: string;
+  product_reference: string;
+  product_image: string | null;
+  product_price: string;
+  available_quantity: number;
+  quantity: number;
+  is_optional: boolean;
+  note: string;
+}
+
+export interface SeasonComponentRow {
+  product_id: number;
+  product_name: string;
+  product_reference: string;
+  product_image: string | null;
+  product_price: string;
+  quantity_per_student: number;
+  is_optional: boolean;
+  note: string;
+  available_quantity: number;
+  confirmed_students: number;
+  required_total: number;
+  is_available: boolean;
+}
+
+export interface SeasonComponents {
+  season: number;
+  season_name: string;
+  target_title: string;
+  confirmed_students: number;
+  components: SeasonComponentRow[];
 }
 
 export interface Program {
@@ -174,10 +224,17 @@ export interface Attendance {
   session: number;
   session_number: number;
   enrollment: number;
+  enrollment_id?: number;
   student_name: string;
   status: "PRESENT" | "ABSENT" | "LATE" | "EXCUSED";
   note: string;
   marked_at: string;
+  amount_paid?: string;
+  balance_due?: string;
+  payment_status?: "UNPAID" | "PARTIAL" | "ENTRANCE_PAID" | "PAID_IN_FULL";
+  price_at_enrollment?: string;
+  entrance_fee_at_enrollment?: string;
+  enrollment_status?: EnrollmentStatus;
 }
 
 export interface ApiPage<T> {

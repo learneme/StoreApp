@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Admin Hub – Learn Me</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap');
+  :root {
+    --navy: #075477; --cyan: #21b4d0; --orange: #f28b20;
+    --ink: #183447; --muted: #728390; --line: #e6edf0;
+    --canvas: #f5f8fa; --paper: #ffffff;
+    --green: #27865e; --green-soft: #e8f8ef;
+    --amber: #b87b26; --amber-soft: #fff4e4;
+    --blue: #087da4; --blue-soft: #e7f7fa;
+    --purple: #8172bc; --purple-soft: #f2efff;
+    --shadow: 0 16px 45px rgba(20,67,88,.09);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'DM Sans',sans-serif;background:var(--canvas);color:var(--ink);min-height:100vh;-webkit-font-smoothing:antialiased}
+
+  .hub-header{background:var(--paper);border-bottom:1px solid var(--line);padding:0 40px;height:70px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:20;box-shadow:0 2px 8px rgba(20,67,88,.04)}
+  .hub-brand{display:flex;align-items:center;gap:14px}
+  .hub-brand-icon{width:40px;height:40px;background:var(--navy);border-radius:10px;display:flex;align-items:center;justify-content:center;color:#fff;font:800 18px 'Manrope',sans-serif}
+  .hub-brand-text{font:800 15px 'Manrope',sans-serif;color:var(--navy);letter-spacing:-.3px}
+  .hub-brand-sub{display:block;font-size:9px;font-weight:700;letter-spacing:1.2px;color:var(--muted);text-transform:uppercase;margin-top:1px}
+  .hub-user{display:flex;align-items:center;gap:14px}
+  .hub-user-info{text-align:right}
+  .hub-user-name{font-size:12px;font-weight:700;color:var(--ink)}
+  .hub-user-role{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.7px}
+  .hub-avatar{width:34px;height:34px;border-radius:50%;background:#dff5f8;color:#08799b;display:grid;place-items:center;font:800 12px 'Manrope',sans-serif}
+  .hub-signout{font-size:11px;color:var(--muted);text-decoration:none;padding:6px 12px;border:1px solid var(--line);border-radius:7px;transition:.15s}
+  .hub-signout:hover{background:var(--canvas);color:var(--navy)}
+
+  .hub-hero{padding:52px 40px 28px;max-width:1200px;margin:0 auto}
+  .hub-eyebrow{font-size:9px;font-weight:800;letter-spacing:1.6px;color:#1684a3;text-transform:uppercase;margin-bottom:10px}
+  .hub-hero h1{font:800 36px/1.1 'Manrope',sans-serif;color:#14384c;letter-spacing:-1.2px;margin-bottom:8px}
+  .hub-hero p{font-size:13px;color:var(--muted);max-width:620px;line-height:1.7}
+
+  .hub-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;max-width:1200px;margin:0 auto 28px;padding:0 40px}
+  .hub-stat{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+  .hub-stat span{display:block;font-size:9px;font-weight:800;letter-spacing:.8px;color:var(--muted);text-transform:uppercase;margin-bottom:6px}
+  .hub-stat strong{font:800 24px 'Manrope',sans-serif;color:#14384c}
+  .hub-stat small{display:block;font-size:10px;color:var(--muted);margin-top:4px}
+
+  .hub-section{max-width:1200px;margin:0 auto 34px;padding:0 40px}
+  .hub-section-title{font:700 12px 'Manrope',sans-serif;color:var(--muted);letter-spacing:1px;text-transform:uppercase;margin-bottom:14px;display:flex;align-items:center;gap:10px}
+  .hub-section-title:after{content:'';flex:1;height:1px;background:var(--line)}
+
+  .hub-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  .hub-card{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:24px;display:flex;flex-direction:column;transition:.2s;text-decoration:none;color:inherit;position:relative;overflow:hidden}
+  .hub-card:hover{transform:translateY(-3px);box-shadow:var(--shadow);border-color:#d0dde3}
+  .hub-card-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+  .hub-card-icon{width:46px;height:46px;border-radius:12px;display:grid;place-items:center}
+  .hub-card-icon svg{width:22px;height:22px}
+  .hub-card-badge{font-size:8px;font-weight:800;letter-spacing:.6px;padding:5px 9px;border-radius:20px;text-transform:uppercase}
+  .hub-card h2{font:700 17px 'Manrope',sans-serif;color:#1c4356;margin-bottom:6px}
+  .hub-card p{font-size:11px;color:var(--muted);line-height:1.6;margin-bottom:18px;flex:1}
+  .hub-card-url{font-size:10px;font-weight:700;padding:9px 14px;border-radius:8px;display:inline-flex;align-items:center;gap:7px;transition:.15s;border:1.5px solid;align-self:flex-start}
+  .hub-card-url:hover{transform:translateX(2px)}
+  .hub-card-url svg{width:14px;height:14px}
+
+  .card-formations .hub-card-icon{background:#e7f7fa;color:#078ca9}
+  .card-formations .hub-card-badge{background:#e7f7fa;color:#078ca9}
+  .card-formations .hub-card-url{color:#075477;border-color:#c0dce6;background:#f4fbfc}
+  .card-formations .hub-card-url:hover{background:#e7f7fa;border-color:#97cede}
+  .card-management .hub-card-icon{background:var(--amber-soft);color:var(--amber)}
+  .card-management .hub-card-badge{background:var(--amber-soft);color:var(--amber)}
+  .card-management .hub-card-url{color:#8a5c1b;border-color:#e8d2ae;background:#fffaf4}
+  .card-management .hub-card-url:hover{background:var(--amber-soft);border-color:#d4a96a}
+  .card-stock .hub-card-icon{background:var(--green-soft);color:var(--green)}
+  .card-stock .hub-card-badge{background:var(--green-soft);color:var(--green)}
+  .card-stock .hub-card-url{color:#1d6647;border-color:#b2d9c7;background:#f4fbf7}
+  .card-stock .hub-card-url:hover{background:var(--green-soft);border-color:#7ec4a6}
+
+  .hub-super-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+  .hub-super-card{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:18px 20px;display:flex;align-items:center;gap:14px;text-decoration:none;color:inherit;transition:.2s}
+  .hub-super-card:hover{background:#fafcfd;border-color:#cad8df;transform:translateX(3px)}
+  .hub-super-icon{width:38px;height:38px;border-radius:9px;display:grid;place-items:center;flex-shrink:0}
+  .hub-super-icon svg{width:18px;height:18px}
+  .hub-super-card h3{font:700 12px 'Manrope',sans-serif;color:#1c4356;margin-bottom:3px}
+  .hub-super-card p{font-size:10px;color:var(--muted);line-height:1.5}
+  .hub-super-arrow{margin-left:auto;color:var(--muted);flex-shrink:0}
+
+  .hub-footer{max-width:1200px;margin:0 auto;padding:20px 40px;border-top:1px solid var(--line);display:flex;justify-content:space-between;color:var(--muted);font-size:9px}
+  @media(max-width:900px){.hub-grid,.hub-stats{grid-template-columns:repeat(2,1fr)}.hub-super-grid{grid-template-columns:1fr}}
+  @media(max-width:600px){.hub-grid,.hub-stats{grid-template-columns:1fr}.hub-header,.hub-hero,.hub-stats,.hub-section,.hub-footer{padding-left:20px;padding-right:20px}.hub-hero{padding-top:32px}}
+</style>
+</head>
+<body>
+
+<header class="hub-header">
+  <div class="hub-brand">
+    <div class="hub-brand-icon">L</div>
+    <div>
+      <div class="hub-brand-text">Learn Me</div>
+      <span class="hub-brand-sub">Admin Hub</span>
+    </div>
+  </div>
+  <div class="hub-user">
+    <div class="hub-user-info">
+      <div class="hub-user-name">{{ user.get_full_name|default:user.username }}</div>
+      <div class="hub-user-role">{% if user.is_superuser %}Super Admin{% else %}Staff Member{% endif %}</div>
+    </div>
+    <div class="hub-avatar">{{ user.get_full_name|default:user.username|first|upper }}</div>
+    <a href="/admin/django/logout/?next=/admin/" class="hub-signout">Sign out</a>
+  </div>
+</header>
+
+<div class="hub-hero">
+  <div class="hub-eyebrow">Learn Me · Internal Tools</div>
+  <h1>Main dashboard</h1>
+  <p>Choose a workspace below. Each dashboard handles one part of the school; payments and balances are calculated automatically so staff only record what was received.</p>
+</div>
+
+<div class="hub-stats">
+  <div class="hub-stat"><span>Pending applications</span><strong>{{ pending_applications }}</strong><small>Need follow-up</small></div>
+  <div class="hub-stat"><span>Active seasons</span><strong>{{ active_seasons }}</strong><small>Open or in progress</small></div>
+  <div class="hub-stat"><span>Open tasks</span><strong>{{ open_tasks }}</strong><small>Management workspace</small></div>
+  <div class="hub-stat"><span>Low stock items</span><strong>{{ low_stock }}</strong><small>5 units or fewer</small></div>
+</div>
+
+<div class="hub-section">
+  <div class="hub-section-title">Dashboards</div>
+  <div class="hub-grid">
+
+    <a href="/formations/" class="hub-card card-formations">
+      <div class="hub-card-top">
+        <div class="hub-card-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+        </div>
+        <span class="hub-card-badge">Formations</span>
+      </div>
+      <h2>Formation Dashboard</h2>
+      <p>Manage the course catalogue, enrolment applications, student payments, season scheduling and attendance. Attendance now includes class payment collection with automatic totals.</p>
+      <span class="hub-card-url">
+        Open dashboard
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </span>
+    </a>
+
+    <a href="/management/" class="hub-card card-management">
+      <div class="hub-card-top">
+        <div class="hub-card-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="m9 16 2 2 4-4"/></svg>
+        </div>
+        <span class="hub-card-badge">Management</span>
+      </div>
+      <h2>Management Dashboard</h2>
+      <p>Assign tasks to team members, manage staff reminders, track open work and monitor deadlines across the team.</p>
+      <span class="hub-card-url">
+        Open dashboard
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </span>
+    </a>
+
+    <a href="/stock/" class="hub-card card-stock">
+      <div class="hub-card-top">
+        <div class="hub-card-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h14M5 8a2 2 0 1 0-4 0v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8m-14 0V6a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+        </div>
+        <span class="hub-card-badge">Stock</span>
+      </div>
+      <h2>Stock Dashboard</h2>
+      <p>Manage the warehouse inventory, track product stock levels, record stock-in and stock-out operations and organise blocks.</p>
+      <span class="hub-card-url">
+        Open dashboard
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </span>
+    </a>
+
+  </div>
+</div>
+
+{% if user.is_superuser %}
+<div class="hub-section">
+  <div class="hub-section-title">Superuser tools</div>
+  <div class="hub-super-grid">
+
+    <a href="/admin/django/" class="hub-super-card">
+      <div class="hub-super-icon" style="background:#f2efff;color:#8172bc;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+      </div>
+      <div>
+        <h3>Django Admin</h3>
+        <p>Direct access to all database models, users, groups and raw data records.</p>
+      </div>
+      <svg class="hub-super-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+    </a>
+
+    <a href="/admin/django/auth/user/" class="hub-super-card">
+      <div class="hub-super-icon" style="background:#e7f7fa;color:#078ca9;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      </div>
+      <div>
+        <h3>User Management</h3>
+        <p>Create, edit and deactivate user accounts. Set staff and superuser privileges.</p>
+      </div>
+      <svg class="hub-super-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+    </a>
+
+    <a href="/admin/django/formations/" class="hub-super-card">
+      <div class="hub-super-icon" style="background:#e8f8ef;color:#27865e;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+      </div>
+      <div>
+        <h3>Formations Database</h3>
+        <p>Direct access to formations, enrolments, payments, seasons and attendance records.</p>
+      </div>
+      <svg class="hub-super-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+    </a>
+
+    <a href="/formations/api/" class="hub-super-card">
+      <div class="hub-super-icon" style="background:#fff4e4;color:#b87b26;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+      </div>
+      <div>
+        <h3>API Browser</h3>
+        <p>Explore and test REST API endpoints for debugging and data verification.</p>
+      </div>
+      <svg class="hub-super-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+    </a>
+
+  </div>
+</div>
+{% endif %}
+
+<footer class="hub-footer">
+  <span>© 2026 Learn Me · Admin Hub</span>
+  <span>Signed in as {{ user.username }}</span>
+</footer>
+
+</body>
+</html>

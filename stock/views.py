@@ -10,7 +10,7 @@ def can_access_stock(user):
 
 @user_passes_test(
     can_access_stock,
-    login_url="/admin/login/",
+    login_url="/admin/django/login/",
     redirect_field_name=None
 )
 def index(request):

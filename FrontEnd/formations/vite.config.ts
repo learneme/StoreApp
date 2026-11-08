@@ -21,9 +21,11 @@ export default defineConfig({
 
     rollupOptions: {
       output: {
-        entryFileNames: 'assets/[name]-[hash].js',
+        // Keep the entry names stable so the Django template does not go stale
+        // every time the bundle hash changes. Chunks stay hashed for caching.
+        entryFileNames: 'assets/app.js',
         chunkFileNames: 'assets/[name]-[hash].js',
-        assetFileNames: 'assets/[name]-[hash][extname]',
+        assetFileNames: 'assets/[name][extname]',
       },
     },
   },

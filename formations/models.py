@@ -87,6 +87,12 @@ class Formation(models.Model):
         related_name="formations",
         blank=True,
     )
+    required_products = models.ManyToManyField(
+        "stock.Product",
+        related_name="formations_required",
+        blank=True,
+        help_text="Components/products needed for this formation's practical work (shown to students and used when preparing for a season/class).",
+    )
     level = models.CharField(max_length=20, choices=Level.choices, default=Level.BEGINNER)
     duration_hours = models.PositiveSmallIntegerField(validators=[MinValueValidator(1)])
     duration_weeks = models.PositiveSmallIntegerField(
@@ -124,6 +130,39 @@ class Formation(models.Model):
 
     def __str__(self):
         return self.title
+
+
+class FormationComponent(models.Model):
+    """A store product that students need for a formation (kit / material list)."""
+
+    formation = models.ForeignKey(Formation, on_delete=models.CASCADE, related_name="components")
+    product = models.ForeignKey(
+        "stock.Product",
+        on_delete=models.PROTECT,
+        related_name="formation_components",
+    )
+    quantity = models.PositiveSmallIntegerField(
+        default=1,
+        validators=[MinValueValidator(1)],
+        help_text="Units needed per student.",
+    )
+    is_optional = models.BooleanField(
+        default=False,
+        help_text="Optional equipment the school can supply or the student can bring.",
+    )
+    note = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["id"]
+        verbose_name = "formation component"
+        verbose_name_plural = "formation components"
+        constraints = [
+            models.UniqueConstraint(fields=["formation", "product"], name="unique_formation_component"),
+        ]
+
+    def __str__(self):
+        return f"{self.formation}: {self.quantity} x {self.product}"
 
 
 class ProgramFormation(models.Model):

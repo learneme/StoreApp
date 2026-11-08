@@ -1,40 +1,68 @@
 """
 URL configuration for StoreApp project.
-
-The `urlpatterns` list routes URLs to views. For more information please see:
-    https://docs.djangoproject.com/en/6.1/topics/http/urls/
-Examples:
-Function views
-    1. Add an import:  from my_app import views
-    2. Add a URL to urlpatterns:  path('', views.home, name='home')
-Class-based views
-    1. Add an import:  from other_app.views import Home
-    2. Add a URL to urlpatterns:  path('', Home.as_view(), name='home')
-Including another URLconf
-    1. Import the include() function: from django.urls import include, path
-    2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 from django.contrib import admin
 from django.urls import path, include
-
 from django.conf import settings
 from django.conf.urls.static import static
+from django.contrib.auth.decorators import login_required
+from django.shortcuts import render, redirect
 from rest_framework_simplejwt.views import (
     TokenObtainPairView,
     TokenRefreshView,
 )
 
-urlpatterns = [
-    path('admin/', admin.site.urls),
-    path('store/', include('store.urls')), 
-    path('stock/', include('stock.urls')), 
-    path('formations/', include('formations.urls')), 
-    path('courses/', include('courses.urls')), 
-    path('articles/', include('articles.urls')), 
-    path('management/', include('management.urls')), 
-    path("api/token/", TokenObtainPairView.as_view()),
-path("api/token/refresh/", TokenRefreshView.as_view()),
-]
 
+def hub_view(request):
+    """Main admin dashboard – links to all management workspaces."""
+    if not request.user.is_authenticated:
+        return redirect(f"/admin/django/login/?next=/admin/")
+    if not (request.user.is_staff or request.user.is_superuser):
+        return redirect("/formations/")
+
+    context = {
+        "user": request.user,
+        "is_superuser": request.user.is_superuser,
+        "pending_applications": 0,
+        "active_seasons": 0,
+        "open_tasks": 0,
+        "low_stock": 0,
+    }
+    try:
+        from formations.models import Enrollment, Season
+        context["pending_applications"] = Enrollment.objects.filter(
+            status__in=["APPLIED", "CONTACTED", "SELECTED", "PAYMENT_PENDING"]
+        ).count()
+        context["active_seasons"] = Season.objects.filter(status__in=["OPEN", "STARTED"]).count()
+    except Exception:
+        pass
+    try:
+        from management.models import Task
+        context["open_tasks"] = Task.objects.filter(is_completed=False).count()
+    except Exception:
+        pass
+    try:
+        from stock.models import Product
+        context["low_stock"] = Product.objects.filter(quantity__lte=5).count()
+    except Exception:
+        pass
+    return render(request, "admin_hub/hub.html", context)
+
+
+urlpatterns = [
+    # Custom admin hub (staff & superusers)
+    path("admin/", hub_view, name="admin-hub"),
+    # Django admin relocated to /admin/django/
+    path("admin/django/", admin.site.urls),
+    path("store/", include("store.urls")),
+    path("stock/", include("stock.urls")),
+    path("formations/", include("formations.urls")),
+    path("courses/", include("courses.urls")),
+    path("articles/", include("articles.urls")),
+    path("management/", include("management.urls")),
+    path("api/token/", TokenObtainPairView.as_view(), name="token-obtain"),
+    path("api/token/refresh/", TokenRefreshView.as_view(), name="token-refresh"),
+    path("", include("index.urls")),
+]
 
 urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

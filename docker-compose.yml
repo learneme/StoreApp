@@ -7,7 +7,6 @@ services:
       - .env
     environment:
       PORT: "8000"
-      DJANGO_SECRET_KEY: "Vxfs_SWn_kuop2cfqzzzzCQ3kMHbs1dbDclHfM2yD2OKH33UWrS4WIb4yrPZudvrdIg"
       DJANGO_SQLITE_PATH: /app/data/db.sqlite3
       DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,learnme.prod.page
       DJANGO_CSRF_TRUSTED_ORIGINS: http://localhost:8000,http://127.0.0.1:8000,https://learnme.prod.page
@@ -16,3 +15,5 @@ services:
       - ./db.sqlite3:/app/data/db.sqlite3
       - ./media:/app/media
     restart: unless-stopped
+
+

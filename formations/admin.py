@@ -7,6 +7,7 @@ from .models import (
     Enrollment,
     EnrollmentStatusHistory,
     Formation,
+    FormationComponent,
     Payment,
     Program,
     ProgramFormation,
@@ -50,6 +51,14 @@ class ProgramAdmin(admin.ModelAdmin):
     readonly_fields = ("created_at", "updated_at")
 
 
+class FormationComponentInline(admin.TabularInline):
+    model = FormationComponent
+    extra = 1
+    autocomplete_fields = ("product",)
+    fields = ("product", "quantity", "is_optional", "note")
+    ordering = ("id",)
+
+
 @admin.register(Formation)
 class FormationAdmin(admin.ModelAdmin):
     list_display = ("title", "level", "duration_hours", "duration_weeks", "price", "entrance_fee", "is_published")
@@ -58,6 +67,7 @@ class FormationAdmin(admin.ModelAdmin):
     prepopulated_fields = {"slug": ("title",)}
     filter_horizontal = ("categories", "tags")
     readonly_fields = ("created_at", "updated_at")
+    inlines = (FormationComponentInline,)
 
 
 @admin.register(StudentProfile)

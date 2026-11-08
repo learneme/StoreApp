@@ -9,11 +9,12 @@ import {
   ChartNoAxesCombined, Edit3, Bot, Code2, Laptop,
 } from "lucide-react";
 import logo from "./assets/learn-me-logo.png";
-import { api, errorMessage, mediaUrl } from "./aaa/lib/api";
+import { api, errorMessage, mediaUrl } from "./lib/api";
 import type {
   Attendance, Category, ClassSession, Enrollment, EnrollmentStatus, Formation,
-  Payment, Program, Season, StudentProfile, Tag, UserRole, WishlistEntry,
-} from "./aaa/types/formations";
+  Payment, Program, Season, SeasonComponents, StoreProduct,
+  StudentProfile, Tag, UserRole, WishlistEntry,
+} from "./types/formations";
 
 type View = "discover" | "programs" | "detail" | "student" | "staff";
 type StaffPage = "overview" | "applications" | "seasons" | "students" | "attendance" | "catalogue" | "programs";
@@ -90,6 +91,28 @@ function downloadCsv(filename: string, rows: string[][]) {
   link.download = filename;
   link.click();
   URL.revokeObjectURL(url);
+}
+
+async function fetchStoreProducts(): Promise<StoreProduct[]> {
+  const token = localStorage.getItem("access") || localStorage.getItem("access_token");
+  const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+  const products: StoreProduct[] = [];
+  let url: string | null = "/store/api/products/?in_stock=true";
+  let guard = 0;
+  while (url && guard < 30) {
+    const response = await fetch(url, { headers });
+    if (!response.ok) throw new Error("Could not load store products.");
+    const data = await response.json();
+    if (Array.isArray(data)) {
+      products.push(...data);
+      url = null;
+    } else {
+      products.push(...(data.results || []));
+      url = data.next;
+    }
+    guard += 1;
+  }
+  return products.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 function SelectMenu({ value, onChange, options, placeholder = "Choose", label, compact, disabled }: {
@@ -664,9 +687,10 @@ function FormationDetail({ formation, seasons, programs, activeTab, setActiveTab
     </div>
     <div className="detail-layout">
       <div className="detail-main">
-        <div className="detail-tabs">{["Overview", "Topics", "Seasons"].map((tab) => <button key={tab} className={activeTab === tab ? "active" : ""} onClick={() => setActiveTab(tab)}>{tab}</button>)}</div>
+        <div className="detail-tabs">{["Overview", "Topics", "Kit", "Seasons"].map((tab) => <button key={tab} className={activeTab === tab ? "active" : ""} onClick={() => setActiveTab(tab)}>{tab}</button>)}</div>
         {activeTab === "Overview" && <div className="detail-tab-content"><h2>{formation.short_description || "About this formation"}</h2><p>{formation.description}</p>{program && <div className="belongs-program"><Layers3 size={21} /><div><small>PART OF A LEARNING PATH</small><b>{program.title}</b><span>{program.formations.length} formations · {money(program.price)}</span></div></div>}</div>}
         {activeTab === "Topics" && <div className="detail-tab-content"><h2>Categories and tags</h2><div className="tag-row">{formation.categories.map((item) => <span key={item.id}>{item.name}</span>)}{formation.tags.map((item) => <span key={item.id}>#{item.name}</span>)}</div>{!formation.categories.length && !formation.tags.length && <p>Topics will appear here when the school adds them.</p>}</div>}
+        {activeTab === "Kit" && <div className="detail-tab-content"><h2>Included component kit</h2>{formation.components?.length ? <><p>These store products are part of the learning kit for this formation. You can buy them from the school store.</p><div className="kit-public-list">{formation.components.map((component) => <div className="kit-public-row" key={component.id}>{component.product_image ? <img src={mediaUrl(component.product_image)} alt="" /> : <div className="image-fallback"><Layers3 size={18} /></div>}<div><b>{component.product_name}</b><span>{component.product_reference} · {component.quantity} unit{component.quantity > 1 ? "s" : ""} per student{component.is_optional ? " · optional" : ""}</span>{component.note && <small>{component.note}</small>}</div><strong>{money(component.product_price)}</strong><a className="text-btn" href="/store/" target="_blank" rel="noreferrer">Open store <ArrowUpRight size={14} /></a></div>)}</div></> : <p>No component kit has been linked to this formation yet.</p>}</div>}
         {activeTab === "Seasons" && <div className="detail-tab-content"><h2>Open seasons</h2>{seasons.length ? seasons.map((season) => <div className="season-mini" key={season.id}><b>{season.name}</b><span>{dateLabel(season.starts_on)} – {dateLabel(season.ends_on)}</span><div className="seat-meter"><span style={{ width: `${Math.min(100, season.capacity ? (season.confirmed_count / season.capacity) * 100 : 0)}%` }} /></div><small>{season.remaining_places} places left · {money(season.effective_price)}</small></div>) : <p className="muted">No upcoming season is currently open. Save this formation and check again later.</p>}</div>}
       </div>
       <aside className="detail-aside"><div className="aside-card"><div className="aside-heading"><CalendarCheck size={19} /><b>Upcoming seasons</b></div>{seasons.length ? seasons.map((season) => <div className="season-mini" key={season.id}><b>{season.name}</b><span>{dateLabel(season.starts_on)} – {dateLabel(season.ends_on)}</span><small>{season.remaining_places} places left</small></div>) : <p className="muted">No upcoming season is currently open.</p>}<button className="btn btn-primary full-btn" onClick={onApply}>Apply now <ArrowRight size={16} /></button></div><div className="aside-help"><CircleHelp size={19} /><div><b>Need help choosing?</b><span>Our team can help you find the right level.</span></div></div></aside>
@@ -752,7 +776,7 @@ function StaffShell(props: {
         {props.page === "applications" && <ApplicationsPage {...props} />}
         {props.page === "seasons" && <SeasonsPage {...props} />}
         {props.page === "students" && <StudentsPage {...props} />}
-        {props.page === "attendance" && <AttendancePage {...props} />}
+        {props.page === "attendance" && <AttendancePage {...props} busy={props.busy} />}
         {props.page === "catalogue" && <CataloguePage {...props} />}
         {props.page === "programs" && <ProgramsPage {...props} />}
         <div className="catalogue-bottom"><button className="text-btn" onClick={props.onRefresh}>Refresh workspace data</button></div>
@@ -880,6 +904,7 @@ function SeasonsPage(props: { seasons: Season[]; formations: Formation[]; progra
   const [filter, setFilter] = useState("all");
   const [formationId, setFormationId] = useState("all");
   const [query, setQuery] = useState("");
+  const [kitSeason, setKitSeason] = useState<Season | null>(null);
   const rows = props.seasons.filter((season) => (filter === "all" || season.status === filter) && seasonIncludesFormation(season, formationId, props.programs) && `${season.name} ${season.target_title}`.toLowerCase().includes(query.toLowerCase()));
   const start = async (season: Season) => {
     const under = season.confirmed_count < season.capacity;
@@ -895,9 +920,10 @@ function SeasonsPage(props: { seasons: Season[]; formations: Formation[]; progra
     <div className="season-filter-tabs">{[["all", "All seasons"], ["DRAFT", "Draft"], ["OPEN", "Open"], ["STARTED", "In progress"], ["COMPLETED", "Completed"], ["CANCELLED", "Cancelled"]].map(([value, label]) => <button key={value} className={filter === value ? "active" : ""} onClick={() => setFilter(value)}>{label}</button>)}</div>
     <div className="season-grid">{rows.map((season) => {
       const percent = Math.min(100, Math.round(season.capacity ? (season.confirmed_count / season.capacity) * 100 : 0));
-      return <article className="season-card" key={season.id}><div className="season-card-top"><span className={`season-status ${statusClass(season.status)}`}>{STATUS_LABELS[season.status] || season.status}</span>{season.force_started && <span className="underfilled-warning">Started under capacity</span>}<button className="icon-btn" onClick={() => props.onEdit({ kind: "season", item: season })}><Edit3 size={16} /></button></div><div className="season-card-title"><span className="season-icon"><CalendarDays size={20} /></span><div><h3>{season.name}</h3><p>{season.target_title}</p></div></div><div className="season-dates"><span><CalendarDays size={15} />{dateLabel(season.starts_on)}</span><ArrowRight size={14} /><span>{dateLabel(season.ends_on)}</span></div><div className="seat-data"><div><b>{season.confirmed_count} <small>/ {season.capacity}</small></b><span>Students confirmed</span></div><strong>{percent}%</strong></div><div className="capacity-track large"><span style={{ width: `${percent}%` }} /></div><div className="season-card-bottom"><span>{season.remaining_places} places remaining · {money(season.effective_price)}{Number(season.effective_entrance_fee) > 0 ? ` · entrance ${money(season.effective_entrance_fee)}` : ""}</span>{season.status === "OPEN" ? <button onClick={() => void start(season)}>Start season <ArrowRight size={14} /></button> : <button onClick={() => props.onEdit({ kind: "season", item: season })}>Edit season <ArrowRight size={14} /></button>}</div></article>;
+      return <article className="season-card" key={season.id}><div className="season-card-top"><span className={`season-status ${statusClass(season.status)}`}>{STATUS_LABELS[season.status] || season.status}</span>{season.force_started && <span className="underfilled-warning">Started under capacity</span>}<button className="icon-btn" onClick={() => props.onEdit({ kind: "season", item: season })}><Edit3 size={16} /></button></div><div className="season-card-title"><span className="season-icon"><CalendarDays size={20} /></span><div><h3>{season.name}</h3><p>{season.target_title}</p></div></div><div className="season-dates"><span><CalendarDays size={15} />{dateLabel(season.starts_on)}</span><ArrowRight size={14} /><span>{dateLabel(season.ends_on)}</span></div><div className="seat-data"><div><b>{season.confirmed_count} <small>/ {season.capacity}</small></b><span>Students confirmed</span></div><strong>{percent}%</strong></div><div className="capacity-track large"><span style={{ width: `${percent}%` }} /></div><div className="season-card-bottom"><span>{season.remaining_places} places remaining · {money(season.effective_price)}{Number(season.effective_entrance_fee) > 0 ? ` · entrance ${money(season.effective_entrance_fee)}` : ""}</span><div className="season-actions"><button className="text-btn" onClick={() => setKitSeason(season)}>Component kit</button>{season.status === "OPEN" ? <button onClick={() => void start(season)}>Start season <ArrowRight size={14} /></button> : <button onClick={() => props.onEdit({ kind: "season", item: season })}>Edit season <ArrowRight size={14} /></button>}</div></div></article>;
     })}</div>
     {!rows.length && <EmptyState title="No seasons in this view" body="Create a season or choose another formation." action={() => { setFilter("all"); setFormationId("all"); setQuery(""); }} />}
+    {kitSeason && <SeasonKitModal season={kitSeason} onClose={() => setKitSeason(null)} />}
   </>;
 }
 
@@ -965,42 +991,83 @@ function StudentsPage(props: { students: StudentProfile[]; enrollments: Enrollme
   </>;
 }
 
-function AttendancePage(props: { seasons: Season[]; formations: Formation[]; programs: Program[]; sessions: ClassSession[]; enrollments: Enrollment[]; attendance: Attendance[]; attendanceSeasonId: string; setAttendanceSeasonId: (value: string) => void; attendanceSessionId: string; setAttendanceSessionId: (value: string) => void; runMutation: (work: () => Promise<unknown>, success: string) => Promise<boolean> }) {
+function AttendancePage(props: { seasons: Season[]; formations: Formation[]; programs: Program[]; sessions: ClassSession[]; enrollments: Enrollment[]; attendance: Attendance[]; attendanceSeasonId: string; setAttendanceSeasonId: (value: string) => void; attendanceSessionId: string; setAttendanceSessionId: (value: string) => void; runMutation: (work: () => Promise<unknown>, success: string) => Promise<boolean>; busy: boolean }) {
   const [formationId, setFormationId] = useState("all");
+  const [paying, setPaying] = useState<Enrollment | null>(null);
   const seasonChoices = props.seasons.filter((season) => ["STARTED", "COMPLETED"].includes(season.status) && seasonIncludesFormation(season, formationId, props.programs));
   const seasonValue = seasonChoices.some((season) => String(season.id) === props.attendanceSeasonId) ? props.attendanceSeasonId : "";
   const seasonSessions = props.sessions.filter((session) => String(session.season) === seasonValue);
   const selectedSession = seasonSessions.find((session) => String(session.id) === props.attendanceSessionId);
-  const roster = props.enrollments.filter((item) => String(item.season) === seasonValue && ["CONFIRMED", "IN_PROGRESS", "COMPLETED", "LEFT"].includes(item.status));
+  const roster = props.enrollments.filter((item) => String(item.season) === seasonValue && ["ENTRANCE_PAID", "CONFIRMED", "IN_PROGRESS", "COMPLETED", "LEFT"].includes(item.status));
+  const record = (enrollmentId: number) => props.attendance.find((item) => item.session === selectedSession?.id && item.enrollment === enrollmentId);
   const mark = (enrollment: Enrollment, status: Attendance["status"]) => {
     if (!selectedSession) return;
-    const existing = props.attendance.find((record) => record.session === selectedSession.id && record.enrollment === enrollment.id);
+    const existing = record(enrollment.id);
     void props.runMutation(() => existing ? api.patch(`/attendance/${existing.id}/`, { status }) : api.post("/attendance/", { session: selectedSession.id, enrollment: enrollment.id, status }), "Attendance saved.");
+  };
+  const markAndPresent = async (enrollment: Enrollment, status: Attendance["status"]) => {
+    if (!selectedSession) return;
+    const existing = record(enrollment.id);
+    await props.runMutation(() => existing ? api.patch(`/attendance/${existing.id}/`, { status }) : api.post("/attendance/", { session: selectedSession.id, enrollment: enrollment.id, status }), status === "PRESENT" ? "Attendance marked present." : "Attendance saved.");
   };
   const markAllPresent = () => {
     if (!selectedSession) return;
-    const missing = roster.filter((enrollment) => !props.attendance.some((record) => record.session === selectedSession.id && record.enrollment === enrollment.id && record.status === "PRESENT"));
+    const missing = roster.filter((enrollment) => record(enrollment.id)?.status !== "PRESENT");
     if (!missing.length) return;
     void props.runMutation(async () => {
       for (const enrollment of missing) {
-        const existing = props.attendance.find((record) => record.session === selectedSession.id && record.enrollment === enrollment.id);
+        const existing = record(enrollment.id);
         if (existing) await api.patch(`/attendance/${existing.id}/`, { status: "PRESENT" });
         else await api.post("/attendance/", { session: selectedSession.id, enrollment: enrollment.id, status: "PRESENT" });
       }
     }, "Everyone on this roster is marked present.");
   };
-  const present = roster.filter((item) => props.attendance.find((record) => record.session === selectedSession?.id && record.enrollment === item.id)?.status === "PRESENT").length;
-  const unmarked = selectedSession ? roster.filter((item) => !props.attendance.some((record) => record.session === selectedSession.id && record.enrollment === item.id)).length : 0;
+  const present = roster.filter((item) => record(item.id)?.status === "PRESENT").length;
+  const unmarked = selectedSession ? roster.filter((item) => !record(item.id)).length : 0;
+  const stillDue = roster.filter((item) => Number(item.balance_due) > 0).length;
   return <>
-    <StaffPageHeading eyebrow="SESSION TRACKING" title="Attendance" subtitle="Choose a formation, then the season and class session." actions={selectedSession ? <button className="outline-btn" onClick={markAllPresent}>Mark remaining present</button> : undefined} />
+    <StaffPageHeading eyebrow="SESSION TRACKING" title="Attendance & class payments" subtitle="Mark attendance and collect payments in one place. Totals update automatically." actions={selectedSession ? <button className="outline-btn" onClick={markAllPresent}>Mark remaining present</button> : undefined} />
     <div className="attendance-controls">
       <label><span>Formation</span><SelectMenu label="Filter attendance by formation" value={formationId} onChange={(value) => { setFormationId(value); props.setAttendanceSeasonId(""); props.setAttendanceSessionId(""); }} options={[{ value: "all", label: "All formations" }, ...props.formations.map((formation) => ({ value: String(formation.id), label: formation.title }))]} /></label>
       <label><span>Season</span><SelectMenu label="Attendance season" value={seasonValue} placeholder="Choose a season" onChange={(value) => { props.setAttendanceSeasonId(value); props.setAttendanceSessionId(""); }} options={seasonChoices.map((season) => ({ value: String(season.id), label: `${season.name} · ${season.target_title}` }))} /></label>
       <label><span>Class session</span><SelectMenu label="Class session" disabled={!seasonValue} value={props.attendanceSessionId} placeholder="Choose a session" onChange={props.setAttendanceSessionId} options={seasonSessions.map((session) => ({ value: String(session.id), label: `Session ${session.session_number} · ${dateLabel(session.date)}${session.topic ? ` · ${session.topic}` : ""}` }))} /></label>
-      <div className="attendance-count"><b>{present}<small> / {selectedSession ? roster.length : 0}</small></b><span>{unmarked ? `${unmarked} unmarked` : "Present"}</span></div>
+      <div className="attendance-count"><b>{present}<small> / {selectedSession ? roster.length : 0}</small></b><span>{unmarked ? `${unmarked} unmarked` : "Present"}</span>{stillDue > 0 && <small className="due-flag">{stillDue} still owe</small>}</div>
     </div>
-    {selectedSession ? <div className="panel attendance-panel"><div className="panel-heading"><div><h3>{selectedSession.topic || `Session ${selectedSession.session_number}`}</h3><p>{dateLabel(selectedSession.date)} · {roster.length} students on the roster</p></div></div>{roster.length ? <>{roster.map((enrollment) => { const record = props.attendance.find((item) => item.session === selectedSession.id && item.enrollment === enrollment.id); return <div className="attendance-row" key={enrollment.id}><div className="table-person"><span className="avatar small-avatar">{enrollment.student_name.slice(0, 1)}</span><div><b>{enrollment.student_name}</b><small>{enrollment.target_title}</small></div></div><div className="attendance-actions">{(["PRESENT", "ABSENT", "LATE", "EXCUSED"] as const).map((status) => <button key={status} className={`${statusClass(status)} ${record?.status === status ? "chosen" : ""}`} onClick={() => mark(enrollment, status)}>{status === "PRESENT" ? <Check size={14} /> : status === "ABSENT" ? <X size={14} /> : <Clock3 size={14} />} {STATUS_LABELS[status]}</button>)}</div></div>; })}</> : <EmptyState title="No enrolled students yet" body="Confirmed students for this season appear on the roster." action={() => undefined} />}</div> : <EmptyState title="Choose a season and session" body="Sessions can be added after a season has started." action={() => undefined} />}
+    {selectedSession ? <div className="panel attendance-panel"><div className="panel-heading"><div><h3>{selectedSession.topic || `Session ${selectedSession.session_number}`}</h3><p>{dateLabel(selectedSession.date)} · {roster.length} students on the roster · balances and payment status update after each payment.</p></div></div>{roster.length ? <div className="attendance-roster">{roster.map((enrollment) => {
+      const rec = record(enrollment.id);
+      const due = Number(enrollment.balance_due) > 0;
+      return <div className="attendance-row attendance-row-rich" key={enrollment.id}>
+        <div className="attendance-student"><span className="avatar small-avatar">{enrollment.student_name.slice(0, 1)}</span><div><b>{enrollment.student_name}</b><small>{enrollment.target_title}</small><div className="attendance-pay"><span className={`status-badge ${statusClass(enrollment.payment_status)}`}>{STATUS_LABELS[enrollment.payment_status] || enrollment.payment_status}</span><small>Paid {money(enrollment.amount_paid)} · due {money(enrollment.balance_due)}</small></div></div></div>
+        <div className="attendance-row-actions">
+          <div className="attendance-actions">{(["PRESENT", "ABSENT", "LATE", "EXCUSED"] as const).map((status) => <button key={status} className={`${statusClass(status)} ${rec?.status === status ? "chosen" : ""}`} onClick={() => mark(enrollment, status)}>{status === "PRESENT" ? <Check size={14} /> : status === "ABSENT" ? <X size={14} /> : <Clock3 size={14} />} {STATUS_LABELS[status]}</button>)}</div>
+          {canRecordPayment(enrollment) && <button className="btn btn-primary btn-small" onClick={() => setPaying(enrollment)}>{due ? "Collect payment" : "Payment"}</button>}
+        </div>
+      </div>;
+    })}</div> : <EmptyState title="No enrolled students yet" body="Confirmed students for this season appear on the roster." action={() => undefined} />}</div> : <EmptyState title="Choose a season and session" body="Sessions can be added after a season has started." action={() => undefined} />}
+    {paying && <AttendancePaymentEditor enrollment={paying} session={selectedSession} busy={props.busy} onClose={() => setPaying(null)} onSaved={async (status) => { await markAndPresent(paying, status || "PRESENT"); setPaying(null); }} runMutation={props.runMutation} />}
   </>;
+}
+
+function AttendancePaymentEditor({ enrollment, session, busy, onClose, onSaved, runMutation }: { enrollment: Enrollment; session?: ClassSession; busy: boolean; onClose: () => void; onSaved: (attendanceStatus?: Attendance["status"]) => Promise<void>; runMutation: (work: () => Promise<unknown>, success: string) => Promise<boolean> }) {
+  const feeDue = Math.max(Number(enrollment.entrance_fee_due || 0), 0);
+  const balance = Number(enrollment.balance_due || 0);
+  const choices = [
+    ...(feeDue > 0 ? [{ value: "ENTRANCE_FEE", label: "Entrance fee", amount: feeDue.toFixed(2) }] : []),
+    ...(balance > 0 ? [{ value: feeDue > 0 ? "FULL" : "BALANCE", label: feeDue > 0 ? "Pay full balance" : "Pay remaining balance", amount: balance.toFixed(2) }] : []),
+  ];
+  const [kind, setKind] = useState(choices[0]?.value || "PAYMENT");
+  const [amount, setAmount] = useState(choices[0]?.amount || enrollment.balance_due);
+  const [method, setMethod] = useState("CASH");
+  const [reference, setReference] = useState("");
+  const [note, setNote] = useState("");
+  const [attendanceStatus, setAttendanceStatus] = useState<Attendance["status"]>("PRESENT");
+  const choose = (value: string) => { const c = choices.find((item) => item.value === value); setKind(value); if (c) setAmount(c.amount); };
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const ok = await runMutation(() => api.post("/payments/", { enrollment_id: enrollment.id, amount, kind, method, reference, note }), "Payment recorded and totals updated.");
+    if (ok) await onSaved(attendanceStatus);
+  };
+  return <ModalFrame title="Collect payment in class" onClose={onClose}><div className="payment-context"><strong>{enrollment.student_name}</strong><span>{enrollment.target_title} · {enrollment.season_name}</span>{session && <span>Session {session.session_number} · {dateLabel(session.date)}</span>}<small>Paid {money(enrollment.amount_paid)} · due {money(enrollment.balance_due)} · entrance fee due {money(enrollment.entrance_fee_due)}</small><span className={`status-badge ${statusClass(enrollment.payment_status)}`}>{STATUS_LABELS[enrollment.payment_status]}</span></div><form className="modal-form" onSubmit={submit}><div className="form-two"><label>Payment type<SelectMenu label="Payment type" value={kind} onChange={choose} options={choices.map((c) => ({ value: c.value, label: `${c.label} · ${money(c.amount)}` }))} /></label><label>Amount (DA)<input type="number" min={0.01} max={Number(enrollment.balance_due)} step="0.01" required value={amount} onChange={(event) => setAmount(event.target.value)} /></label></div><div className="form-two"><label>Method<SelectMenu label="Payment method" value={method} onChange={setMethod} options={[{ value: "CASH", label: "Cash" }, { value: "BANK_TRANSFER", label: "Bank transfer" }, { value: "CARD", label: "Card" }, { value: "OTHER", label: "Other" }]} /></label><label>Attendance after payment<SelectMenu label="Attendance status" value={attendanceStatus} onChange={(value) => setAttendanceStatus(value as Attendance["status"])} options={[{ value: "PRESENT", label: "Present" }, { value: "LATE", label: "Late" }, { value: "EXCUSED", label: "Excused" }, { value: "ABSENT", label: "Absent" }]} /></label></div><label>Reference <span className="optional">(optional)</span><input value={reference} onChange={(event) => setReference(event.target.value)} /></label><label>Note <span className="optional">(optional)</span><textarea value={note} onChange={(event) => setNote(event.target.value)} placeholder="e.g. paid during class" /></label><button className="btn btn-primary full-btn" disabled={busy}>{busy ? "Saving…" : "Record payment & attendance"}</button></form></ModalFrame>;
 }
 
 function CataloguePage(props: { formations: Formation[]; categories: Category[]; tags: Tag[]; onEdit: (editor: Editor) => void; runMutation: (work: () => Promise<unknown>, success: string) => Promise<boolean> }) {
@@ -1025,6 +1092,32 @@ function ProgramsPage(props: { programs: Program[]; onEdit: (editor: Editor) => 
     <StaffPageHeading eyebrow="LEARNING PATHS" title="Programs" subtitle="Group formations into a sequence with one program price." />
     <div className="panel program-admin">{props.programs.map((program) => <div className="program-admin-row" key={program.id}><Layers3 size={20} /><div><b>{program.title}</b><small>{program.formations.map((item) => item.title).join(" · ") || "No formations yet"}</small></div><span className={`status-badge ${program.is_published ? "published" : "draft"}`}>{program.is_published ? "Published" : "Draft"}</span><strong>{money(program.price)}{Number(program.entrance_fee) > 0 ? ` · fee ${money(program.entrance_fee)}` : ""}</strong><button className="icon-btn" onClick={() => props.onEdit({ kind: "program", item: program })}><Edit3 size={16} /></button><button className="icon-btn" onClick={() => { if (window.confirm(`Delete ${program.title}?`)) void props.runMutation(() => api.delete(`/programs/${program.slug}/`), "Program deleted."); }}><X size={16} /></button></div>)}{!props.programs.length && <EmptyState title="No programs yet" body="Create a program to combine formations." action={() => props.onEdit({ kind: "program" })} />}</div>
   </>;
+}
+
+function SeasonKitModal({ season, onClose }: { season: Season; onClose: () => void }) {
+  const [data, setData] = useState<SeasonComponents | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    setData(null);
+    setError("");
+    void api.get<SeasonComponents>(`/seasons/${season.id}/components/`).then(setData).catch((err) => setError(errorMessage(err)));
+  }, [season.id]);
+  const rows = data?.components || [];
+  const shortLines = rows.filter((row) => !row.is_available && !row.is_optional).length;
+  return <ModalFrame title={`Component kit · ${season.name}`} wide onClose={onClose}>
+    <p className="modal-intro">This aggregate shows the store products needed to prepare the season. Quantities per student are multiplied by confirmed students and checked against current stock.</p>
+    {error && <p className="form-error">{error}</p>}
+    {!data && !error && <p className="muted">Loading kit…</p>}
+    {data && <>
+      <div className="kit-summary">
+        <div><small>SEASON</small><b>{data.season_name}</b><span>{data.target_title}</span></div>
+        <div><small>CONFIRMED STUDENTS</small><b>{data.confirmed_students}</b><span>{rows.length} product line{rows.length === 1 ? "" : "s"}</span></div>
+        <div><small>STOCK CHECK</small><b>{shortLines ? `${shortLines} short` : "Ready"}</b><span>{shortLines ? "Order before the season starts" : "All required quantities available"}</span></div>
+      </div>
+      {rows.length ? <div className="table-scroll"><table><thead><tr><th>PRODUCT</th><th>PER STUDENT</th><th>NEEDED</th><th>IN STOCK</th><th>STATUS</th></tr></thead><tbody>{rows.map((row) => <tr key={row.product_id}><td><b>{row.product_name}</b><small className="table-sub">{row.product_reference}{row.is_optional ? " · optional" : ""}{row.note ? ` · ${row.note}` : ""}</small></td><td>{row.quantity_per_student}</td><td>{row.required_total}</td><td>{row.available_quantity}</td><td><span className={`status-badge ${statusClass(row.is_available ? "CONFIRMED" : "REJECTED")}`}>{row.is_available ? "Ready" : row.is_optional ? "Optional short" : "Short"}</span></td></tr>)}</tbody></table></div> : <EmptyState title="No kit linked" body="Edit the formation and link store products to build its component kit." action={onClose} />}
+    </>}
+    <div className="modal-actions"><a className="outline-btn" href="/store/" target="_blank" rel="noreferrer">Open store</a><button type="button" className="btn btn-primary" onClick={onClose}>Done</button></div>
+  </ModalFrame>;
 }
 
 function StaffPageHeading({ eyebrow, title, subtitle, actions }: { eyebrow: string; title: string; subtitle: string; actions?: ReactNode }) {
@@ -1063,6 +1156,29 @@ function FormationEditor({ item, categories, tags, busy, onClose, onSave }: { it
   const [categoryIds, setCategoryIds] = useState<number[]>(item?.categories.map((entry) => entry.id) || []);
   const [tagIds, setTagIds] = useState<number[]>(item?.tags.map((entry) => entry.id) || []);
   const [image, setImage] = useState<File | null>(null);
+  const [products, setProducts] = useState<StoreProduct[]>([]);
+  const [kit, setKit] = useState<Array<{ product_id: number; quantity: number; is_optional: boolean; note: string }>>(
+    (item?.components || []).map((row) => ({ product_id: row.product, quantity: row.quantity, is_optional: row.is_optional, note: row.note })),
+  );
+  const [kitProduct, setKitProduct] = useState("");
+  const [kitQuantity, setKitQuantity] = useState("1");
+  const [kitOptional, setKitOptional] = useState(false);
+  useEffect(() => {
+    void fetchStoreProducts().then(setProducts).catch(() => setProducts([]));
+  }, []);
+  const productName = (id: number) => products.find((entry) => entry.id === id)?.name || item?.components.find((entry) => entry.product === id)?.product_name || `Product ${id}`;
+  const productRef = (id: number) => products.find((entry) => entry.id === id)?.reference || item?.components.find((entry) => entry.product === id)?.product_reference || "";
+  const addKitRow = () => {
+    const productId = Number(kitProduct);
+    if (!productId) return;
+    const quantity = Math.max(1, Number(kitQuantity) || 1);
+    setKit((current) => current.some((row) => row.product_id === productId)
+      ? current.map((row) => row.product_id === productId ? { ...row, quantity: row.quantity + quantity } : row)
+      : [...current, { product_id: productId, quantity, is_optional: kitOptional, note: "" }]);
+    setKitProduct("");
+    setKitQuantity("1");
+    setKitOptional(false);
+  };
   const change = (key: keyof typeof form, value: string | boolean) => setForm((current) => ({ ...current, [key]: value }));
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -1071,9 +1187,10 @@ function FormationEditor({ item, categories, tags, busy, onClose, onSave }: { it
     if (image) data.append("image", image);
     categoryIds.forEach((id) => data.append("category_ids", String(id)));
     tagIds.forEach((id) => data.append("tag_ids", String(id)));
+    data.append("component_items", JSON.stringify(kit));
     await onSave(data);
   };
-  return <ModalFrame title={item ? "Edit formation" : "Add a formation"} wide onClose={onClose}><form className="modal-form" onSubmit={submit}><div className="form-two"><label>Title<input required value={form.title} onChange={(event) => { change("title", event.target.value); if (!item) change("slug", slugify(event.target.value)); }} /></label><label>URL slug<input required value={form.slug} onChange={(event) => change("slug", event.target.value)} /></label></div><label>Short description<input maxLength={300} value={form.short_description} onChange={(event) => change("short_description", event.target.value)} /></label><label>Full description<textarea required value={form.description} onChange={(event) => change("description", event.target.value)} /></label><div className="form-two"><label>Video URL<input type="url" value={form.video_url} onChange={(event) => change("video_url", event.target.value)} placeholder="https://youtube.com/..." /></label><label>Image<input type="file" accept="image/*" onChange={(event) => setImage(event.target.files?.[0] || null)} /></label></div><div className="form-three"><label>Level<SelectMenu label="Formation level" value={form.level} onChange={(value) => change("level", value)} options={LEVELS.filter((level) => level.value).map((level) => ({ value: level.value, label: level.label }))} /></label><label>Hours<input type="number" min={1} required value={form.duration_hours} onChange={(event) => change("duration_hours", event.target.value)} /></label><label>Weeks<input type="number" min={1} value={form.duration_weeks} onChange={(event) => change("duration_weeks", event.target.value)} /></label></div><div className="form-two"><label>Price (DA)<input type="number" min={0} step="0.01" required value={form.price} onChange={(event) => change("price", event.target.value)} /></label><label>Entrance fee (DA)<input type="number" min={0} step="0.01" required value={form.entrance_fee} onChange={(event) => change("entrance_fee", event.target.value)} /></label></div><p className="inline-note">The entrance fee holds the place. A student can pay it first and the rest later, or pay the full price at once.</p><label className="check-row"><input type="checkbox" checked={form.is_published} onChange={(event) => change("is_published", event.target.checked)} /> Publish in the public catalogue</label><div className="choice-group"><span>Categories</span><div className="choice-list">{categories.map((category) => <label key={category.id}><input type="checkbox" checked={categoryIds.includes(category.id)} onChange={(event) => setCategoryIds((current) => event.target.checked ? [...current, category.id] : current.filter((id) => id !== category.id))} />{category.name}</label>)}</div></div><div className="choice-group"><span>Tags</span><div className="choice-list">{tags.map((tag) => <label key={tag.id}><input type="checkbox" checked={tagIds.includes(tag.id)} onChange={(event) => setTagIds((current) => event.target.checked ? [...current, tag.id] : current.filter((id) => id !== tag.id))} />{tag.name}</label>)}</div></div><div className="modal-actions"><button type="button" className="outline-btn" onClick={onClose}>Cancel</button><button className="btn btn-primary" disabled={busy}>{busy ? "Saving…" : item ? "Save changes" : "Add formation"}</button></div></form></ModalFrame>;
+  return <ModalFrame title={item ? "Edit formation" : "Add a formation"} wide onClose={onClose}><form className="modal-form" onSubmit={submit}><div className="form-two"><label>Title<input required value={form.title} onChange={(event) => { change("title", event.target.value); if (!item) change("slug", slugify(event.target.value)); }} /></label><label>URL slug<input required value={form.slug} onChange={(event) => change("slug", event.target.value)} /></label></div><label>Short description<input maxLength={300} value={form.short_description} onChange={(event) => change("short_description", event.target.value)} /></label><label>Full description<textarea required value={form.description} onChange={(event) => change("description", event.target.value)} /></label><div className="form-two"><label>Video URL<input type="url" value={form.video_url} onChange={(event) => change("video_url", event.target.value)} placeholder="https://youtube.com/..." /></label><label>Image<input type="file" accept="image/*" onChange={(event) => setImage(event.target.files?.[0] || null)} /></label></div><div className="form-three"><label>Level<SelectMenu label="Formation level" value={form.level} onChange={(value) => change("level", value)} options={LEVELS.filter((level) => level.value).map((level) => ({ value: level.value, label: level.label }))} /></label><label>Hours<input type="number" min={1} required value={form.duration_hours} onChange={(event) => change("duration_hours", event.target.value)} /></label><label>Weeks<input type="number" min={1} value={form.duration_weeks} onChange={(event) => change("duration_weeks", event.target.value)} /></label></div><div className="form-two"><label>Price (DA)<input type="number" min={0} step="0.01" required value={form.price} onChange={(event) => change("price", event.target.value)} /></label><label>Entrance fee (DA)<input type="number" min={0} step="0.01" required value={form.entrance_fee} onChange={(event) => change("entrance_fee", event.target.value)} /></label></div><p className="inline-note">The entrance fee holds the place. A student can pay it first and the rest later, or pay the full price at once.</p><label className="check-row"><input type="checkbox" checked={form.is_published} onChange={(event) => change("is_published", event.target.checked)} /> Publish in the public catalogue</label><div className="choice-group"><span>Categories</span><div className="choice-list">{categories.map((category) => <label key={category.id}><input type="checkbox" checked={categoryIds.includes(category.id)} onChange={(event) => setCategoryIds((current) => event.target.checked ? [...current, category.id] : current.filter((id) => id !== category.id))} />{category.name}</label>)}</div></div><div className="choice-group"><span>Tags</span><div className="choice-list">{tags.map((tag) => <label key={tag.id}><input type="checkbox" checked={tagIds.includes(tag.id)} onChange={(event) => setTagIds((current) => event.target.checked ? [...current, tag.id] : current.filter((id) => id !== tag.id))} />{tag.name}</label>)}</div></div><div className="choice-group"><span>Store component kit</span><p className="inline-note">Link the products students need for this formation. Workers use this list to prepare every season and class.</p><div className="kit-picker"><SelectMenu label="Store product" value={kitProduct} placeholder={products.length ? "Choose a product" : "No store products available"} onChange={setKitProduct} options={products.map((product) => ({ value: String(product.id), label: `${product.name} · ${product.reference} · ${money(product.price)}` }))} /><input type="number" min={1} value={kitQuantity} onChange={(event) => setKitQuantity(event.target.value)} aria-label="Quantity per student" /><label className="check-row"><input type="checkbox" checked={kitOptional} onChange={(event) => setKitOptional(event.target.checked)} /> Optional</label><button type="button" className="outline-btn" onClick={addKitRow} disabled={!kitProduct}>Add</button></div>{kit.length ? <div className="kit-list">{kit.map((row) => <div className="kit-row" key={row.product_id}><div><b>{productName(row.product_id)}</b><span>{productRef(row.product_id)} · {row.quantity} per student{row.is_optional ? " · optional" : ""}</span></div><input type="number" min={1} value={row.quantity} aria-label={`Quantity for ${productName(row.product_id)}`} onChange={(event) => setKit((current) => current.map((entry) => entry.product_id === row.product_id ? { ...entry, quantity: Math.max(1, Number(event.target.value) || 1) } : entry))} /><label className="check-row"><input type="checkbox" checked={row.is_optional} onChange={(event) => setKit((current) => current.map((entry) => entry.product_id === row.product_id ? { ...entry, is_optional: event.target.checked } : entry))} /> Optional</label><button type="button" className="icon-btn" onClick={() => setKit((current) => current.filter((entry) => entry.product_id !== row.product_id))} aria-label="Remove component"><X size={15} /></button></div>)}</div> : <p className="muted">No store products linked yet. Students will not see a kit for this formation.</p>}</div><div className="modal-actions"><button type="button" className="outline-btn" onClick={onClose}>Cancel</button><button className="btn btn-primary" disabled={busy}>{busy ? "Saving…" : item ? "Save changes" : "Add formation"}</button></div></form></ModalFrame>;
 }
 
 function ProgramEditor({ item, formations, busy, onClose, onSave }: { item?: Program; formations: Formation[]; busy: boolean; onClose: () => void; onSave: (payload: FormData) => Promise<boolean> }) {

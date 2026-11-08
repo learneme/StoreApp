@@ -14,13 +14,18 @@ class Command(BaseCommand):
         email = os.environ.get("DJANGO_SUPERUSER_EMAIL", "admin@example.com")
 
         if not password:
-            raise CommandError("DJANGO_SUPERUSER_PASSWORD is not set.")
+            raise CommandError(
+                "DJANGO_SUPERUSER_PASSWORD is not set. Add it to the environment "
+                "or .env and restart the container."
+            )
 
         user = User.objects.filter(username=username).first()
         if user:
             if not user.is_superuser:
                 raise CommandError(
-                    f"Username '{username}' exists but is not a superuser."
+                    f"Username '{username}' already exists but is not a superuser. "
+                    "Set DJANGO_SUPERUSER_USERNAME to a different name, or promote "
+                    "that account in the Django admin, then restart."
                 )
             self.stdout.write("Administrator already exists.")
             return
