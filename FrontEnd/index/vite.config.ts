@@ -3,28 +3,31 @@ import { defineConfig } from 'vite'
 
 export default defineConfig({
   plugins: [react()],
-
+  base: '/static/index/',
   server: {
+    host: '127.0.0.1',
+    port: 5173,
+    strictPort: true,
     proxy: {
-      "/formations/api": "http://127.0.0.1:8000",
-      "/store/api": "http://127.0.0.1:8000",
-      "/media": "http://127.0.0.1:8000",
+      '/store': 'http://127.0.0.1:8000',
+      '/stock': 'http://127.0.0.1:8000',
+      '/formations': 'http://127.0.0.1:8000',
+      '/courses': 'http://127.0.0.1:8000',
+      '/articles': 'http://127.0.0.1:8000',
+      '/management': 'http://127.0.0.1:8000',
+      '/admin': 'http://127.0.0.1:8000',
+      '/api': 'http://127.0.0.1:8000',
+      '/media': 'http://127.0.0.1:8000',
     },
   },
-
-  base: '/static/index/',
-
   build: {
     outDir: '../../index/static/index',
     emptyOutDir: true,
-
     rollupOptions: {
       output: {
-        // Stable entry names: the Django template is generated once and does not
-        // go stale when the bundle hash changes.
         entryFileNames: 'assets/app.js',
         chunkFileNames: 'assets/[name]-[hash].js',
-        assetFileNames: 'assets/[name][extname]',
+        assetFileNames: 'assets/[name]-[hash][extname]',
       },
     },
   },

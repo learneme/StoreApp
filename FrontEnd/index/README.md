@@ -1,32 +1,25 @@
-# React + TypeScript + Vite
+# Learn Me Public Landing Page — React + Vite
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+The public Learn Me home page connects visitors to the electronics store, formations, courses, articles, and the internal staff workspaces. Each section links to the Django app's existing URL.
 
-Currently, two official plugins are available:
+## Requirements
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- Node.js 22 or newer
+- The existing Django project running at `http://127.0.0.1:8000`
 
-## React Compiler
+## Development
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Open `http://127.0.0.1:5173`. Vite proxies app and API routes to the existing Django server on port `8000`.
+
+## Production build
+
+```bash
+npm run build
+```
+
+The build writes static assets to `index/static/index/` and moves the HTML entry point to `index/templates/index/index.html`, which is rendered by the existing `index.views.index` view. Run the command from this app directory so the relative output paths resolve correctly.

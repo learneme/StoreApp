@@ -1,1011 +1,769 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import type { FormEvent, ReactNode } from "react";
-import {
-  api,
-  errorMessage,
-  mediaUrl,
-} from "./lib/api";
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { FormEvent, ReactNode } from 'react'
+import Modal from './components/Modal'
+import { accessToken, api, apiList, apiPage, downloadFile, imageUrl, login, logout, paths } from './lib/api'
 import type {
-  Cart,
-  CartItem,
-  CatalogFacets,
-  CustomerAddress,
-  CustomerContact,
-  CustomerHistory,
-  CustomerProfile,
-  Delivery,
-  MostSoldRow,
-  Product,
-  ProductHistory,
-  Proforma,
-  Sale,
-  StockMovement,
-  UserRole,
-  WishlistItem,
-} from "./types/store";
-import "./App.css";
+  Cart, Customer, CustomerHistory, FacetBlock, Formation,
+  Product, ProductHistory, Proforma, Role, Sale, Season, SeasonKit,
+} from './types'
+import './App.css'
 
-type Tab = "catalog" | "wishlist" | "cart" | "account" | "orders" | "proformas" | "pos" | "journal" | "customers" | "pricing" | "deliveries";
-type Toast = { kind: "success" | "error" | "info"; text: string };
-type PosLine = { product_id: number; quantity: number; final_unit_price?: string; discount_reason?: string };
-type DeliveryForm = {
-  provider: Delivery["provider"];
-  recipient_name: string;
-  phone: string;
-  address_line: string;
-  city: string;
-  wilaya: string;
-  postal_code: string;
-  delivery_notes: string;
-};
+type StaffView = 'overview' | 'products' | 'pos' | 'sales' | 'deliveries' | 'customers' | 'proformas' | 'kits'
+type CustomerView = 'shop' | 'cart' | 'wishlist' | 'orders' | 'account'
+type AuthMode = 'login' | 'register'
+type SaleLine = { product: Product; quantity: number; finalPrice: string; discountReason: string }
 
-const DELIVERY_STATUSES: Delivery["status"][] = ["PENDING", "READY", "SHIPPED", "IN_TRANSIT", "DELIVERED", "RETURNED", "FAILED", "CANCELLED"];
-const PROVIDERS: Array<{ value: Delivery["provider"]; label: string }> = [
-  { value: "IN_HOUSE", label: "Store delivery" },
-  { value: "YALIDINE", label: "Yalidine" },
-  { value: "ALGERIA_POST", label: "Algérie Poste" },
-  { value: "OTHER", label: "Other carrier" },
-];
+const homeHref = import.meta.env.DEV ? 'http://127.0.0.1:5173/' : '/'
 
-function Icon({ name, size = 18 }: { name: string; size?: number }) {
-  const paths: Record<string, ReactNode> = {
-    search: <><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 5 5" /></>,
-    bag: <><path d="M5 8h14l1 13H4L5 8Z" /><path d="M9 9V6a3 3 0 0 1 6 0v3" /></>,
-    heart: <path d="M20.8 8.8c0 5.2-8.8 11-8.8 11s-8.8-5.8-8.8-11A4.8 4.8 0 0 1 12 6.2a4.8 4.8 0 0 1 8.8 2.6Z" />,
-    user: <><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></>,
-    box: <><path d="m3 7 9-4 9 4-9 4-9-4Z" /><path d="M3 7v10l9 4 9-4V7M12 11v10" /></>,
-    receipt: <><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z" /><path d="M9 8h6M9 12h6M9 16h3" /></>,
-    truck: <><path d="M3 6h11v11H3zM14 10h4l3 4v3h-7z" /><circle cx="7" cy="19" r="2" /><circle cx="18" cy="19" r="2" /></>,
-    users: <><circle cx="9" cy="8" r="3" /><path d="M3 21a6 6 0 0 1 12 0M16 5a3 3 0 0 1 0 6M18 15a5 5 0 0 1 3 5" /></>,
-    chart: <><path d="M4 20V5M4 20h17" /><path d="m7 15 4-4 3 2 5-7" /></>,
-    plus: <><path d="M12 5v14M5 12h14" /></>,
-    close: <path d="m6 6 12 12M18 6 6 18" />,
-    arrow: <><path d="M5 12h14M13 6l6 6-6 6" /></>,
-    check: <path d="m5 12 4 4L19 6" />,
-    edit: <><path d="m15 5 4 4M4 20l4-.8L19 8a2.1 2.1 0 0 0-3-3L5 16z" /></>,
-    trash: <><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6" /><path d="M10 11v5M14 11v5" /></>,
-    logout: <><path d="M10 17l5-5-5-5M15 12H3" /><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6" /></>,
-    filter: <><path d="M4 6h16M7 12h10m-7 6h4" /></>,
-    cash: <><rect x="2.5" y="5" width="19" height="14" rx="2" /><circle cx="12" cy="12" r="3" /><path d="M6 9h.01M18 15h.01" /></>,
-    menu: <><path d="M4 7h16M4 12h16M4 17h16" /></>,
-    pin: <><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2" /></>,
-    phone: <path d="M5 4h4l2 5-2.5 1.5a12 12 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2Z" />,
-    mail: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></>,
-    send: <path d="m22 2-7 20-4-9-9-4 20-7Z" />,
-  };
-  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name] || <circle cx="12" cy="12" r="8" />}</svg>;
+const contacts = {
+  phone: '0540 17 50 75',
+  email: 'Learn.me.schooldz@gmail.com',
+  telegram: 'https://t.me/learnmeschool',
+  tiktok: 'https://www.tiktok.com/@learn_me_dz',
+  instagram: 'https://www.instagram.com/learn_me_dz',
 }
 
-function money(value: string | number | null | undefined): string {
-  const amount = Number(value || 0);
-  return new Intl.NumberFormat("en-DZ", { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(Number.isFinite(amount) ? amount : 0) + " DZD";
+const staffNavigation: Array<{ id: StaffView; label: string; icon: string; group: string }> = [
+  { id: 'overview', label: 'Overview', icon: '▦', group: 'WORKSPACE' },
+  { id: 'pos', label: 'New sale', icon: '＋', group: 'SALES' },
+  { id: 'sales', label: 'Sales journal', icon: '▤', group: 'SALES' },
+  { id: 'deliveries', label: 'Deliveries', icon: '⌁', group: 'SALES' },
+  { id: 'customers', label: 'Customers', icon: '◎', group: 'RELATIONSHIPS' },
+  { id: 'proformas', label: 'Proforma quotes', icon: '▧', group: 'RELATIONSHIPS' },
+  { id: 'products', label: 'Product catalogue', icon: '▣', group: 'CATALOGUE' },
+  { id: 'kits', label: 'Formation kits', icon: '✳', group: 'CATALOGUE' },
+]
+
+function money(value: string | number | undefined | null): string {
+  const amount = Number(value ?? 0)
+  return `${new Intl.NumberFormat('fr-DZ', { maximumFractionDigits: 2 }).format(Number.isFinite(amount) ? amount : 0)} DA`
 }
 
-function dateTime(value: string | null | undefined): string {
-  if (!value) return "—";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat("en-DZ", { dateStyle: "medium", timeStyle: "short" }).format(date);
+function dateLabel(value?: string | null): string {
+  if (!value) return '—'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
 }
 
-function productImage(value: string | null): string {
-  return value ? mediaUrl(value) : "";
+function dateTimeLabel(value?: string | null): string {
+  if (!value) return '—'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
 }
 
-function getDisplayName(profile: CustomerProfile | null): string {
-  if (!profile) return "Guest";
-  return profile.customer_type === "COMPANY" && profile.company_name
-    ? profile.company_name
-    : `${profile.first_name} ${profile.last_name}`.trim() || profile.username;
+function getError(error: unknown): string {
+  return error instanceof Error ? error.message : 'Something went wrong. Please try again.'
 }
 
-function StatusBadge({ value }: { value: string }) {
-  const labels: Record<string, string> = {
-    UNPAID: "Unpaid", PARTIAL: "Partially paid", PAID: "Paid", REFUNDED: "Refunded",
-    CONFIRMED: "Confirmed", COMPLETED: "Completed", RETURNED: "Returned", CANCELLED: "Cancelled",
-    PENDING: "Pending", READY: "Ready", SHIPPED: "Shipped", IN_TRANSIT: "In transit",
-    DELIVERED: "Delivered", FAILED: "Failed", IN_STORE: "In store", DELIVERY: "Delivery",
-    ISSUED: "Issued", ACCEPTED: "Accepted", CONVERTED: "Converted", EXPIRED: "Expired", DRAFT: "Draft",
-  };
-  return <span className={`badge badge-${value.toLowerCase().replace(/_/g, "-")}`}>{labels[value] || value.replace(/_/g, " ")}</span>;
+function normalName(customer: Customer): string {
+  return customer.customer_type === 'COMPANY' && customer.company_name
+    ? customer.company_name
+    : `${customer.first_name} ${customer.last_name}`.trim() || customer.username
 }
 
-function Modal({ title, children, onClose, wide = false }: { title: string; children: ReactNode; onClose: () => void; wide?: boolean }) {
-  return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-    <section className={`modal-card ${wide ? "modal-wide" : ""}`} role="dialog" aria-modal="true" aria-label={title}>
-      <div className="modal-heading"><div><span className="eyebrow">CIRCUIT STORE</span><h2>{title}</h2></div><button className="icon-button" onClick={onClose} aria-label="Close"><Icon name="close" /></button></div>
-      {children}
-    </section>
-  </div>;
+function initials(name: string): string {
+  return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0] ?? '').join('').toUpperCase() || 'LM'
 }
 
-function ProductCard({ product, onOpen, onAdd, onWish, staffMode }: { product: Product; onOpen: () => void; onAdd: () => void; onWish: () => void; staffMode: boolean }) {
-  return <article className="product-card">
-    <button className="product-image" onClick={onOpen} aria-label={`View ${product.name}`}>
-      {productImage(product.image) ? <img src={productImage(product.image)} alt={product.name} /> : <div className="product-placeholder"><Icon name="box" size={33} /><span>COMPONENT</span></div>}
-      <span className={`stock-pill ${product.quantity > 0 ? "available" : "unavailable"}`}>{product.quantity > 0 ? "In stock" : "Out of stock"}</span>
-      {typeof product.units_sold === "number" && product.units_sold > 0 && <span className="best-seller-pill">★ Top seller</span>}
-    </button>
-    <div className="product-card-body">
-      <div className="product-ref">{product.reference}</div>
-      <button className="product-title-button" onClick={onOpen}><h3>{product.name}</h3></button>
-      <p className="product-location">{[product.block_name, product.subblock_name].filter(Boolean).join(" / ") || "Electronic components"}</p>
-      <div className="product-card-footer"><strong>{money(product.price)}</strong><div className="product-card-actions">
-        {!staffMode && <button className="round-action" onClick={onWish} title="Add to wishlist"><Icon name="heart" size={16} /></button>}
-        <button className="add-button" disabled={product.quantity < 1} onClick={onAdd}><Icon name="plus" size={15} /> Add</button>
-      </div></div>
-    </div>
-  </article>;
+function StatusPill({ value }: { value: string }) {
+  const key = value.toLowerCase().replaceAll('_', '-')
+  return <span className={`status-pill status-${key}`}>{value.replaceAll('_', ' ').toLowerCase()}</span>
 }
 
-function EmptyState({ title, description }: { title: string; description: string }) {
-  return <div className="empty-state"><div className="empty-state-icon"><Icon name="box" size={26} /></div><h3>{title}</h3><p>{description}</p></div>;
+function ProductVisual({ product }: { product: Product }) {
+  const source = imageUrl(product.image)
+  return source
+    ? <img className="product-visual-image" src={source} alt={product.name} loading="lazy" />
+    : <div className="product-visual-placeholder"><span>✳</span><small>{product.reference}</small></div>
+}
+
+function Alert({ text, onClose }: { text: string; onClose?: () => void }) {
+  if (!text) return null
+  return <div className="notice-bar" role="alert"><span>i</span><p>{text}</p>{onClose && <button type="button" onClick={onClose} aria-label="Dismiss">×</button>}</div>
+}
+
+function EmptyState({ title, detail, action }: { title: string; detail: string; action?: ReactNode }) {
+  return <div className="empty-state"><span>◇</span><h3>{title}</h3><p>{detail}</p>{action}</div>
 }
 
 function App() {
-  const [role, setRole] = useState<UserRole>("guest");
-  const [profile, setProfile] = useState<CustomerProfile | null>(null);
-  const [activeTab, setActiveTab] = useState<Tab>("catalog");
-  const [toast, setToast] = useState<Toast | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [authMode, setAuthMode] = useState<"login" | "register" | null>(null);
-  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [role, setRole] = useState<Role>('guest')
+  const [customerProfile, setCustomerProfile] = useState<Customer | null>(null)
+  const [activeStaffView, setActiveStaffView] = useState<StaffView>('overview')
+  const [activeCustomerView, setActiveCustomerView] = useState<CustomerView>('shop')
+  const [authOpen, setAuthOpen] = useState(false)
+  const [authMode, setAuthMode] = useState<AuthMode>('login')
+  const [cart, setCart] = useState<Cart | null>(null)
+  const [wishlist, setWishlist] = useState<Array<{ id: number; product: Product }>>([])
+  const [products, setProducts] = useState<Product[]>([])
+  const [facets, setFacets] = useState<FacetBlock[]>([])
+  const [sales, setSales] = useState<Sale[]>([])
+  const [customerSales, setCustomerSales] = useState<Sale[]>([])
+  const [customerQuotes, setCustomerQuotes] = useState<Proforma[]>([])
+  const [loadingOrders, setLoadingOrders] = useState(false)
+  const [customers, setCustomers] = useState<Customer[]>([])
+  const [proformas, setProformas] = useState<Proforma[]>([])
+  const [deliveries, setDeliveries] = useState<Sale[]>([])
+  const [bestSellers, setBestSellers] = useState<Array<{ product_name: string; product_reference: string; units_sold: number; revenue: string | number }>>([])
+  const [shopQuery, setShopQuery] = useState('')
+  const [shopBlock, setShopBlock] = useState('')
+  const [shopSubblock, setShopSubblock] = useState('')
+  const [shopSort, setShopSort] = useState('name')
+  const [shopMin, setShopMin] = useState('')
+  const [shopMax, setShopMax] = useState('')
+  const [inStockOnly, setInStockOnly] = useState(true)
+  const [loading, setLoading] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [productEditor, setProductEditor] = useState<Product | null>(null)
+  const [productHistory, setProductHistory] = useState<ProductHistory | null>(null)
+  const [customerHistory, setCustomerHistory] = useState<{ customer: Customer; history: CustomerHistory } | null>(null)
+  const [saleFocus, setSaleFocus] = useState<Sale | null>(null)
+  const [saleSearch, setSaleSearch] = useState('')
+  const [customerSearch, setCustomerSearch] = useState('')
+  const [posLines, setPosLines] = useState<SaleLine[]>([])
+  const [posSearch, setPosSearch] = useState('')
+  const [posCustomerId, setPosCustomerId] = useState('')
+  const [posFulfillment, setPosFulfillment] = useState<'IN_STORE' | 'DELIVERY'>('IN_STORE')
+  const [checkoutFulfillment, setCheckoutFulfillment] = useState<'IN_STORE' | 'DELIVERY'>('IN_STORE')
+  const [posCash, setPosCash] = useState('')
+  const [posShipping, setPosShipping] = useState('0')
+  const [posDelivery, setPosDelivery] = useState({ recipient_name: '', phone: '', address_line: '', city: '', wilaya: '', provider: 'IN_HOUSE', tracking_number: '', estimated_delivery_date: '' })
+  const [customerCreateOpen, setCustomerCreateOpen] = useState(false)
+  const [proformaCreateOpen, setProformaCreateOpen] = useState(false)
+  const [proformaCustomer, setProformaCustomer] = useState('')
+  const [proformaLines, setProformaLines] = useState<SaleLine[]>([])
+  const [formationList, setFormationList] = useState<Formation[]>([])
+  const [selectedFormation, setSelectedFormation] = useState('')
+  const [formationProducts, setFormationProducts] = useState<number[]>([])
+  const [seasons, setSeasons] = useState<Season[]>([])
+  const [selectedSeason, setSelectedSeason] = useState('')
+  const [seasonKit, setSeasonKit] = useState<SeasonKit | null>(null)
 
-  const [products, setProducts] = useState<Product[]>([]);
-  const [productSearch, setProductSearch] = useState("");
-  const [stockFilter, setStockFilter] = useState("all");
-  const [productsLoading, setProductsLoading] = useState(true);
-  const [facets, setFacets] = useState<CatalogFacets | null>(null);
-  const [blockFilter, setBlockFilter] = useState("");
-  const [subblockFilter, setSubblockFilter] = useState("");
-  const [minPrice, setMinPrice] = useState("");
-  const [maxPrice, setMaxPrice] = useState("");
-  const [bestSellerOnly, setBestSellerOnly] = useState(false);
-  const [sortOrder, setSortOrder] = useState("name");
-  const [historyProduct, setHistoryProduct] = useState<Product | null>(null);
-  const [historyCustomer, setHistoryCustomer] = useState<CustomerProfile | null>(null);
-  const [awaitingSales, setAwaitingSales] = useState<Sale[]>([]);
+  const refreshProducts = useCallback(async (query?: string, ordering = shopSort) => {
+    const params = new URLSearchParams()
+    const term = query ?? shopQuery
+    if (term.trim()) params.set('search', term.trim())
+    if (shopBlock) params.set('block', shopBlock)
+    if (shopSubblock) params.set('subblock', shopSubblock)
+    if (shopMin) params.set('min_price', shopMin)
+    if (shopMax) params.set('max_price', shopMax)
+    if (inStockOnly) params.set('in_stock', 'true')
+    if (ordering) params.set('ordering', ordering)
+    const qs = params.toString()
+    const page = await apiPage<Product>(`${paths.store('/products/')}${qs ? `?${qs}` : ''}`)
+    setProducts(page.items)
+  }, [inStockOnly, shopBlock, shopMax, shopMin, shopQuery, shopSort, shopSubblock])
 
-  const [cart, setCart] = useState<Cart | null>(null);
-  const [wishlist, setWishlist] = useState<WishlistItem[]>([]);
-  const [sales, setSales] = useState<Sale[]>([]);
-  const [proformas, setProformas] = useState<Proforma[]>([]);
-  const [contacts, setContacts] = useState<CustomerContact[]>([]);
-  const [addresses, setAddresses] = useState<CustomerAddress[]>([]);
+  const refreshCustomers = useCallback(async (search = customerSearch) => {
+    const query = search.trim() ? `?search=${encodeURIComponent(search.trim())}` : ''
+    const result = await apiPage<Customer>(paths.store(`/customers/${query}`))
+    setCustomers(result.items)
+  }, [customerSearch])
 
-  const [customers, setCustomers] = useState<CustomerProfile[]>([]);
-  const [deliveries, setDeliveries] = useState<Delivery[]>([]);
-  const [movements, setMovements] = useState<StockMovement[]>([]);
-  const [mostSold, setMostSold] = useState<MostSoldRow[]>([]);
-  const [staffProductSearch, setStaffProductSearch] = useState("");
-  const [saleSearch, setSaleSearch] = useState("");
-  const [saleDateFrom, setSaleDateFrom] = useState("");
-  const [saleDateTo, setSaleDateTo] = useState("");
-  const [saleProductFilter, setSaleProductFilter] = useState("");
+  const refreshSales = useCallback(async (search = saleSearch) => {
+    const query = search.trim() ? `?search=${encodeURIComponent(search.trim())}` : ''
+    setSales(await apiList<Sale>(paths.store(`/sales/${query}`)))
+  }, [saleSearch])
 
-  const [loginData, setLoginData] = useState({ username: "", password: "" });
-  const [registerData, setRegisterData] = useState({ username: "", email: "", password: "", first_name: "", last_name: "", phone: "", customer_type: "INDIVIDUAL" as "INDIVIDUAL" | "COMPANY", company_name: "" });
-  const [checkoutOpen, setCheckoutOpen] = useState(false);
-  const [checkoutAddressId, setCheckoutAddressId] = useState("");
-  const [checkoutMethod, setCheckoutMethod] = useState<"IN_STORE" | "DELIVERY">("IN_STORE");
-  const [checkoutShipping, setCheckoutShipping] = useState("0");
-  const [checkoutNote, setCheckoutNote] = useState("");
-  const [deliveryForm, setDeliveryForm] = useState<DeliveryForm>({ provider: "YALIDINE", recipient_name: "", phone: "", address_line: "", city: "", wilaya: "", postal_code: "", delivery_notes: "" });
+  const refreshCart = useCallback(async () => {
+    const result = await api<Cart>(paths.store('/cart/'))
+    setCart(result)
+  }, [])
 
-  const [contactForm, setContactForm] = useState({ contact_type: "INSTAGRAM" as CustomerContact["contact_type"], label: "", value: "", is_primary: false });
-  const [addressForm, setAddressForm] = useState({ label: "Home", recipient_name: "", phone: "", address_line: "", city: "", wilaya: "", postal_code: "", delivery_notes: "", is_default: false });
-  const [editingContactId, setEditingContactId] = useState<number | null>(null);
-  const [editingAddressId, setEditingAddressId] = useState<number | null>(null);
-  const [profileForm, setProfileForm] = useState({ customer_type: "INDIVIDUAL", company_name: "", phone: "" });
+  const refreshWishlist = useCallback(async () => {
+    const result = await apiPage<{ id: number; product: Product }>(paths.store('/wishlist/'))
+    setWishlist(result.items)
+  }, [])
 
-  const [posCustomerId, setPosCustomerId] = useState("");
-  const [posProductId, setPosProductId] = useState("");
-  const [posQuantity, setPosQuantity] = useState("1");
-  const [posFinalPrice, setPosFinalPrice] = useState("");
-  const [posDiscountReason, setPosDiscountReason] = useState("");
-  const [posLines, setPosLines] = useState<PosLine[]>([]);
-  const [posMethod, setPosMethod] = useState<"IN_STORE" | "DELIVERY">("IN_STORE");
-  const [posShipping, setPosShipping] = useState("0");
-  const [posCash, setPosCash] = useState("0");
-  const [posNote, setPosNote] = useState("");
-  const [posDelivery, setPosDelivery] = useState<DeliveryForm>({ provider: "YALIDINE", recipient_name: "", phone: "", address_line: "", city: "", wilaya: "", postal_code: "", delivery_notes: "" });
+  const refreshCustomerContent = useCallback(async () => {
+    const results = await Promise.allSettled([refreshProducts(), refreshCart(), refreshWishlist()])
+    const failures = results.filter((result) => result.status === 'rejected')
+    if (failures.length) setError('Some customer information could not be refreshed. Please try again.')
+  }, [refreshCart, refreshProducts, refreshWishlist])
 
-  const [customerSearch, setCustomerSearch] = useState("");
-  const [newCustomer, setNewCustomer] = useState({ username: "", email: "", password: "", first_name: "", last_name: "", phone: "", customer_type: "INDIVIDUAL" as "INDIVIDUAL" | "COMPANY", company_name: "" });
-  const [priceProduct, setPriceProduct] = useState<Product | null>(null);
-  const [priceForm, setPriceForm] = useState({ price: "", purchase_price: "", price_change_reason: "" });
-  const [stockForm, setStockForm] = useState({ product_id: "", action_type: "IN" as "IN" | "ADJUSTMENT", quantity: "1", new_purchase_price: "", note: "" });
+  const refreshStaffWorkspace = useCallback(async () => {
+    setRefreshing(true)
+    setError('')
+    const results = await Promise.allSettled([
+      refreshProducts(), refreshSales(), refreshCustomers(),
+      apiList<Proforma>(paths.store('/proformas/')),
+      apiList<Sale>(paths.store('/sales/awaiting-delivery/')),
+      apiList<{ product_name: string; product_reference: string; units_sold: number; revenue: string | number }>(paths.store('/sales/most-sold/')),
+      api<{ blocks: FacetBlock[] }>(paths.store('/products/facets/')),
+    ])
+    if (results[3].status === 'fulfilled') setProformas(results[3].value)
+    if (results[4].status === 'fulfilled') setDeliveries(results[4].value)
+    if (results[5].status === 'fulfilled') setBestSellers(results[5].value)
+    if (results[6].status === 'fulfilled') setFacets(results[6].value.blocks ?? [])
+    const failures = results.filter((result) => result.status === 'rejected')
+    if (failures.length) setError('Some dashboard data could not be loaded. Check your access and API availability.')
+    setRefreshing(false)
+  }, [refreshCustomers, refreshProducts, refreshSales])
 
-  const [proformaCustomerId, setProformaCustomerId] = useState("");
-  const [proformaProductId, setProformaProductId] = useState("");
-  const [proformaQuantity, setProformaQuantity] = useState("1");
-  const [proformaPrice, setProformaPrice] = useState("");
-  const [proformaLines, setProformaLines] = useState<Array<{ product_id: number; quantity: number; final_unit_price?: string }>>([]);
-  const [proformaValidUntil, setProformaValidUntil] = useState("");
-  const [proformaNote, setProformaNote] = useState("");
-
-  const [cashSale, setCashSale] = useState<Sale | null>(null);
-  const [cashAmount, setCashAmount] = useState("");
-  const [cashNote, setCashNote] = useState("");
-
-  const [detailsSale, setDetailsSale] = useState<Sale | null>(null);
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-
-  const notify = useCallback((kind: Toast["kind"], text: string) => {
-    setToast({ kind, text });
-    window.setTimeout(() => setToast((current) => current?.text === text ? null : current), 4500);
-  }, []);
-
-  const catalogParams = useMemo(() => {
-    const params: Record<string, string> = {};
-    if (blockFilter) params.block = blockFilter;
-    if (subblockFilter) params.subblock = subblockFilter;
-    if (minPrice) params.min_price = minPrice;
-    if (maxPrice) params.max_price = maxPrice;
-    if (bestSellerOnly) params.best_seller = "true";
-    if (sortOrder) params.ordering = sortOrder;
-    return params;
-  }, [blockFilter, subblockFilter, minPrice, maxPrice, bestSellerOnly, sortOrder]);
-
-  const loadProducts = useCallback(async (search: string, stock: string, extra: Record<string, string> = {}) => {
-    setProductsLoading(true);
+  const detectRole = useCallback(async () => {
+    if (!accessToken()) {
+      setRole('guest')
+      setCustomerProfile(null)
+      setCart(null)
+      setWishlist([])
+      return
+    }
     try {
-      const params: Record<string, string> = { ...extra };
-      if (search.trim()) params.search = search.trim();
-      if (stock === "in") params.in_stock = "true";
-      if (stock === "out") params.in_stock = "false";
-      const rows = await api.list<Product>("/products/", params);
-      setProducts(rows);
-    } catch (err) {
-      setError(errorMessage(err));
+      await apiPage<Customer>(paths.store('/customers/?page_size=1'))
+      setRole('staff')
+      setCustomerProfile(null)
+      setActiveStaffView('overview')
+      return
+    } catch {
+      // A normal customer is not permitted to list the staff customer directory.
+    }
+    try {
+      const profile = await api<Customer>(paths.store('/me/'))
+      setRole('customer')
+      setCustomerProfile(profile)
+      setActiveCustomerView('shop')
+    } catch {
+      logout()
+      setRole('guest')
+      setCustomerProfile(null)
+    }
+  }, [])
+
+  useEffect(() => {
+    void (async () => {
+      setLoading(true)
+      await detectRole()
+      try {
+        const [productPage, facetData, featured] = await Promise.all([
+          apiPage<Product>(paths.store('/products/?in_stock=true&ordering=name')),
+          api<{ blocks: FacetBlock[] }>(paths.store('/products/facets/')),
+          apiList<Product>(paths.store('/products/best-sellers/?limit=6')),
+        ])
+        setProducts(productPage.items)
+        setFacets(facetData.blocks ?? [])
+        setProducts((current) => current.length ? current : featured)
+      } catch (loadError) {
+        setError(getError(loadError))
+      } finally {
+        setLoading(false)
+      }
+    })()
+  }, [detectRole])
+
+  useEffect(() => {
+    if (role === 'staff') void refreshStaffWorkspace()
+    if (role === 'customer') void refreshCustomerContent()
+  }, [role, refreshCustomerContent, refreshStaffWorkspace])
+
+  useEffect(() => {
+    if (role !== 'customer' || activeCustomerView !== 'orders') return
+    let active = true
+    setLoadingOrders(true)
+    void Promise.allSettled([
+      apiList<Sale>(paths.store('/sales/')),
+      apiList<Proforma>(paths.store('/proformas/')),
+    ]).then(([saleResult, quoteResult]) => {
+      if (!active) return
+      if (saleResult.status === 'fulfilled') setCustomerSales(saleResult.value)
+      if (quoteResult.status === 'fulfilled') setCustomerQuotes(quoteResult.value)
+      setLoadingOrders(false)
+    })
+    return () => { active = false }
+  }, [activeCustomerView, role])
+
+  useEffect(() => {
+    if (role !== 'staff' || activeStaffView !== 'kits') return
+    void Promise.allSettled([
+      apiList<Formation>(paths.formations('/catalog/')),
+      apiList<Season>(paths.formations('/seasons/')),
+    ]).then(([formationResult, seasonResult]) => {
+      if (formationResult.status === 'fulfilled') {
+        setFormationList(formationResult.value)
+        if (!selectedFormation && formationResult.value[0]) setSelectedFormation(formationResult.value[0].slug)
+      }
+      if (seasonResult.status === 'fulfilled') {
+        setSeasons(seasonResult.value)
+        if (!selectedSeason && seasonResult.value[0]) setSelectedSeason(String(seasonResult.value[0].id))
+      }
+    })
+  }, [activeStaffView, role, selectedFormation, selectedSeason])
+
+  useEffect(() => {
+    const formation = formationList.find((item) => item.slug === selectedFormation)
+    setFormationProducts(formation?.required_products?.map((item) => item.id) ?? [])
+  }, [formationList, selectedFormation])
+
+  useEffect(() => {
+    if (role !== 'staff' || activeStaffView !== 'kits' || !selectedSeason) return
+    void api<SeasonKit>(paths.formations(`/seasons/${selectedSeason}/components/`))
+      .then(setSeasonKit)
+      .catch(() => setSeasonKit(null))
+  }, [activeStaffView, role, selectedSeason])
+
+  useEffect(() => {
+    if (!notice) return
+    const timer = window.setTimeout(() => setNotice(''), 4000)
+    return () => window.clearTimeout(timer)
+  }, [notice])
+
+  async function handleLogin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    try {
+      setLoading(true)
+      await login(String(form.get('username') || ''), String(form.get('password') || ''))
+      await detectRole()
+      setAuthOpen(false)
+      setNotice('Welcome back. Your workspace is ready.')
+    } catch (loginError) {
+      setError(getError(loginError))
     } finally {
-      setProductsLoading(false);
+      setLoading(false)
     }
-  }, []);
+  }
 
-  const reloadCatalog = useCallback(
-    () => loadProducts(productSearch, stockFilter, catalogParams),
-    [loadProducts, productSearch, stockFilter, catalogParams],
-  );
-
-  const loadCustomerWorkspace = useCallback(async () => {
-    const results = await Promise.allSettled([
-      api.get<CustomerProfile>("/me/"),
-      api.get<Cart>("/cart/"),
-      api.list<WishlistItem>("/wishlist/"),
-      api.list<Sale>("/sales/"),
-      api.list<Proforma>("/proformas/"),
-      api.list<CustomerContact>("/contacts/"),
-      api.list<CustomerAddress>("/addresses/"),
-    ]);
-    if (results[0].status === "fulfilled") {
-      const data = results[0].value;
-      setProfile(data);
-      setProfileForm({ customer_type: data.customer_type, company_name: data.company_name || "", phone: data.phone || "" });
-    }
-    if (results[1].status === "fulfilled") setCart(results[1].value);
-    if (results[2].status === "fulfilled") setWishlist(results[2].value);
-    if (results[3].status === "fulfilled") setSales(results[3].value);
-    if (results[4].status === "fulfilled") setProformas(results[4].value);
-    if (results[5].status === "fulfilled") setContacts(results[5].value);
-    if (results[6].status === "fulfilled") setAddresses(results[6].value);
-    const profileResult = results[0];
-    if (profileResult.status === "rejected") throw profileResult.reason;
-  }, []);
-
-  const loadStaffWorkspace = useCallback(async () => {
-    const results = await Promise.allSettled([
-      api.list<CustomerProfile>("/customers/"),
-      api.list<Sale>("/sales/"),
-      api.list<Delivery>("/deliveries/"),
-      api.list<StockMovement>("/stock-movements/"),
-      api.list<MostSoldRow>("/sales/most-sold/"),
-      api.list<Proforma>("/proformas/"),
-      api.list<Sale>("/sales/awaiting-delivery/"),
-    ]);
-    if (results[0].status === "fulfilled") setCustomers(results[0].value);
-    if (results[1].status === "fulfilled") setSales(results[1].value);
-    if (results[2].status === "fulfilled") setDeliveries(results[2].value);
-    if (results[3].status === "fulfilled") setMovements(results[3].value);
-    if (results[4].status === "fulfilled") setMostSold(results[4].value);
-    if (results[5].status === "fulfilled") setProformas(results[5].value);
-    if (results[6].status === "fulfilled") setAwaitingSales(results[6].value);
-    const failed = results.find((result) => result.status === "rejected") as PromiseRejectedResult | undefined;
-    if (failed) notify("error", errorMessage(failed.reason));
-  }, [notify]);
-
-  const detectRole = useCallback(async (): Promise<UserRole> => {
+  async function handleRegister(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const payload = Object.fromEntries(form.entries())
     try {
-      const customer = await api.get<CustomerProfile>("/me/");
-      setProfile(customer);
-      setProfileForm({ customer_type: customer.customer_type, company_name: customer.company_name || "", phone: customer.phone || "" });
-      return "customer";
-    } catch {
-      // The /me/ endpoint is customer-only. Staff accounts are detected through /customers/.
+      setLoading(true)
+      await api(paths.store('/register/'), { method: 'POST', body: JSON.stringify(payload) })
+      await login(String(payload.username), String(payload.password))
+      await detectRole()
+      setAuthOpen(false)
+      setNotice('Your account has been created. You can now continue shopping.')
+    } catch (registerError) {
+      setError(getError(registerError))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function handleLogout() {
+    logout()
+    setRole('guest')
+    setCustomerProfile(null)
+    setCart(null)
+    setWishlist([])
+    setActiveCustomerView('shop')
+    setNotice('You have been signed out.')
+  }
+
+  async function resetShopFilters() {
+    setShopQuery('')
+    setShopBlock('')
+    setShopSubblock('')
+    setShopMin('')
+    setShopMax('')
+    setInStockOnly(true)
+    setShopSort('name')
+    try {
+      const page = await apiPage<Product>(paths.store('/products/?in_stock=true&ordering=name'))
+      setProducts(page.items)
+    } catch (resetError) {
+      setError(getError(resetError))
+    }
+  }
+
+  async function addToCart(product: Product, quantity = 1) {
+    if (role !== 'customer') {
+      setAuthMode('login')
+      setAuthOpen(true)
+      return
     }
     try {
-      await api.list<CustomerProfile>("/customers/");
-      return "staff";
-    } catch {
-      return "guest";
+      await api(paths.store('/cart/add-item/'), { method: 'POST', body: JSON.stringify({ product_id: product.id, quantity }) })
+      await refreshCart()
+      setNotice(`${product.name} added to your cart.`)
+    } catch (cartError) {
+      setError(getError(cartError))
     }
-  }, []);
+  }
 
-  const refreshWorkspace = useCallback(async (nextRole: UserRole) => {
-    if (nextRole === "customer") {
-      await loadCustomerWorkspace();
-    } else if (nextRole === "staff") {
-      await loadStaffWorkspace();
+  async function toggleWishlist(product: Product) {
+    if (role !== 'customer') {
+      setAuthMode('login')
+      setAuthOpen(true)
+      return
     }
-  }, [loadCustomerWorkspace, loadStaffWorkspace]);
-
-  useEffect(() => {
-    const hasCredentials = Boolean(localStorage.getItem("access") || localStorage.getItem("access_token") || document.cookie.includes("sessionid="));
-    if (hasCredentials) {
-      void (async () => {
-        const detected = await detectRole();
-        setRole(detected);
-        await reloadCatalog();
-        if (detected !== "guest") {
-          try { await refreshWorkspace(detected); } catch (err) { setError(errorMessage(err)); }
-        }
-      })();
+    try {
+      const existing = wishlist.find((item) => item.product.id === product.id)
+      if (existing) await api(paths.store(`/wishlist/${existing.id}/`), { method: 'DELETE' })
+      else await api(paths.store('/wishlist/'), { method: 'POST', body: JSON.stringify({ product_id: product.id }) })
+      await refreshWishlist()
+      setNotice(existing ? 'Product removed from your wishlist.' : 'Product saved to your wishlist.')
+    } catch (wishlistError) {
+      setError(getError(wishlistError))
     }
-  }, [detectRole, loadProducts, refreshWorkspace]);
+  }
 
-  useEffect(() => {
-    const timer = window.setTimeout(
-      () => void loadProducts(productSearch, stockFilter, catalogParams),
-      productSearch ? 250 : 0,
-    );
-    return () => window.clearTimeout(timer);
-  }, [productSearch, stockFilter, catalogParams, loadProducts]);
+  async function removeCartItem(item: number) {
+    try {
+      await api(paths.store(`/cart-items/${item}/`), { method: 'DELETE' })
+      await refreshCart()
+    } catch (cartError) { setError(getError(cartError)) }
+  }
 
-  useEffect(() => {
-    void api.get<CatalogFacets>("/products/facets/").then(setFacets).catch(() => setFacets(null));
-  }, []);
+  async function setCartQuantity(item: number, quantity: number) {
+    try {
+      if (quantity < 1) return removeCartItem(item)
+      await api(paths.store(`/cart-items/${item}/`), { method: 'PATCH', body: JSON.stringify({ quantity }) })
+      await refreshCart()
+    } catch (cartError) { setError(getError(cartError)) }
+  }
 
-  const navItems = useMemo(() => {
-    if (role === "staff") return [
-      { id: "catalog" as Tab, label: "Catalogue", icon: "box" },
-      { id: "pos" as Tab, label: "Point of sale", icon: "bag" },
-      { id: "journal" as Tab, label: "Sales journal", icon: "receipt" },
-      { id: "customers" as Tab, label: "Customers", icon: "users" },
-      { id: "pricing" as Tab, label: "Prices & stock", icon: "chart" },
-      { id: "deliveries" as Tab, label: "Deliveries", icon: "truck" },
-      { id: "proformas" as Tab, label: "Proformas", icon: "receipt" },
-    ];
-    if (role === "customer") return [
-      { id: "catalog" as Tab, label: "Catalogue", icon: "box" },
-      { id: "wishlist" as Tab, label: "Wishlist", icon: "heart" },
-      { id: "cart" as Tab, label: "Cart", icon: "bag" },
-      { id: "orders" as Tab, label: "My purchases", icon: "receipt" },
-      { id: "proformas" as Tab, label: "Proformas", icon: "receipt" },
-      { id: "account" as Tab, label: "My account", icon: "user" },
-    ];
-    return [{ id: "catalog" as Tab, label: "Catalogue", icon: "box" }];
-  }, [role]);
+  async function saveProductPrice(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!productEditor) return
+    const form = new FormData(event.currentTarget)
+    try {
+      await api(paths.store(`/products/${productEditor.id}/`), {
+        method: 'PATCH',
+        body: JSON.stringify({
+          price: String(form.get('price')),
+          purchase_price: String(form.get('purchase_price')),
+          price_change_reason: String(form.get('price_change_reason') || ''),
+        }),
+      })
+      setProductEditor(null)
+      await refreshProducts()
+      setNotice('Product pricing was updated and recorded in the price history.')
+    } catch (saveError) { setError(getError(saveError)) }
+  }
 
-  function openTab(tab: Tab) {
-    setActiveTab(tab);
-    setIsMobileMenuOpen(false);
-    setError("");
-    if (tab === "cart" && role === "customer") void api.get<Cart>("/cart/").then(setCart).catch((err) => notify("error", errorMessage(err)));
-    if ((tab === "orders" || tab === "journal") && role !== "guest") void loadSalesForCurrentRole();
-    if (tab === "deliveries" && role === "staff") {
-      void Promise.all([
-        api.list<Delivery>("/deliveries/").then(setDeliveries),
-        api.list<Sale>("/sales/awaiting-delivery/").then(setAwaitingSales),
-      ]).catch((err) => notify("error", errorMessage(err)));
+  async function openProductHistory(product: Product) {
+    try {
+      const history = await api<ProductHistory>(paths.store(`/products/${product.id}/history/`))
+      setProductHistory(history)
+    } catch (historyError) { setError(getError(historyError)) }
+  }
+
+  async function openCustomerHistory(customer: Customer) {
+    try {
+      const history = await api<CustomerHistory>(paths.store(`/customers/${customer.id}/history/`))
+      setCustomerHistory({ customer, history })
+    } catch (historyError) { setError(getError(historyError)) }
+  }
+
+  async function createCustomer(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const payload = Object.fromEntries(form.entries())
+    try {
+      await api(paths.store('/customers/'), { method: 'POST', body: JSON.stringify(payload) })
+      setCustomerCreateOpen(false)
+      await refreshCustomers('')
+      setCustomerSearch('')
+      setNotice('Customer account created successfully.')
+    } catch (createError) { setError(getError(createError)) }
+  }
+
+  function addPosLine(product: Product) {
+    setPosLines((current) => {
+      const existing = current.find((line) => line.product.id === product.id)
+      if (existing) return current.map((line) => line.product.id === product.id ? { ...line, quantity: line.quantity + 1 } : line)
+      return [...current, { product, quantity: 1, finalPrice: String(product.price), discountReason: '' }]
+    })
+  }
+
+  function updatePosLine(productId: number, update: Partial<SaleLine>) {
+    setPosLines((current) => current.map((line) => line.product.id === productId ? { ...line, ...update } : line))
+  }
+
+  async function createSale(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!posLines.length) { setError('Add at least one product before creating the sale.'); return }
+    const payload: Record<string, unknown> = {
+      customer_id: posCustomerId ? Number(posCustomerId) : null,
+      fulfillment_method: posFulfillment,
+      items: posLines.map((line) => ({
+        product_id: line.product.id,
+        quantity: line.quantity,
+        final_unit_price: line.finalPrice,
+        discount_reason: line.discountReason,
+      })),
+      cash_received: posCash || '0',
+      shipping_fee: posShipping || '0',
     }
-    if (tab === "customers" && role === "staff") void api.list<CustomerProfile>("/customers/").then(setCustomers).catch((err) => notify("error", errorMessage(err)));
-  }
-
-  async function loadSalesForCurrentRole(params?: Record<string, string>) {
-    try { setSales(await api.list<Sale>("/sales/", params)); }
-    catch (err) { notify("error", errorMessage(err)); }
-  }
-
-  async function signIn(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    setError("");
+    if (posFulfillment === 'DELIVERY') payload.delivery = posDelivery
     try {
-      await api.login(loginData.username, loginData.password);
-      const detected = await detectRole();
-      if (detected === "guest") throw new Error("This account is not registered as a store customer or staff member.");
-      setRole(detected);
-      await refreshWorkspace(detected);
-      await reloadCatalog();
-      setAuthMode(null);
-      setLoginData({ username: "", password: "" });
-      setActiveTab(detected === "staff" ? "pos" : "catalog");
-      notify("success", `Welcome back${detected === "staff" ? ", staff member" : ""}.`);
-    } catch (err) { setError(errorMessage(err)); }
-    finally { setBusy(false); }
+      const sale = await api<Sale>(paths.store('/sales/'), { method: 'POST', body: JSON.stringify(payload) })
+      setSaleFocus(sale)
+      setPosLines([])
+      setPosCash('')
+      setPosCustomerId('')
+      setPosFulfillment('IN_STORE')
+      await Promise.all([refreshSales(), refreshProducts(), refreshCustomers(), refreshStaffWorkspace()])
+      setNotice(`Sale ${sale.reference} created. Stock has been deducted from inventory.`)
+    } catch (saleError) { setError(getError(saleError)) }
   }
 
-  async function registerCustomer(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    setError("");
+  async function recordPayment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!saleFocus) return
+    const form = new FormData(event.currentTarget)
     try {
-      await api.post("/register/", registerData);
-      await api.login(registerData.username, registerData.password);
-      const detected = await detectRole();
-      setRole(detected);
-      await refreshWorkspace(detected);
-      await reloadCatalog();
-      setAuthMode(null);
-      setActiveTab("catalog");
-      notify("success", "Your customer account has been created.");
-    } catch (err) { setError(errorMessage(err)); }
-    finally { setBusy(false); }
-  }
-
-  function signOut() {
-    api.logout();
-    setRole("guest");
-    setProfile(null);
-    setCart(null);
-    setWishlist([]);
-    setSales([]);
-    setProformas([]);
-    setContacts([]);
-    setAddresses([]);
-    setActiveTab("catalog");
-    notify("info", "You have signed out.");
-  }
-
-  async function addToCart(product: Product, qty = 1) {
-    if (role !== "customer") { setAuthMode("login"); notify("info", "Sign in as a customer to add products to your cart."); return; }
-    try {
-      const nextCart = await api.post<Cart>("/cart/add-item/", { product_id: product.id, quantity: qty });
-      setCart(nextCart);
-      notify("success", `${product.name} added to your cart.`);
-    } catch (err) { notify("error", errorMessage(err)); }
-  }
-
-  async function addToWishlist(product: Product) {
-    if (role !== "customer") { setAuthMode("login"); return; }
-    try {
-      await api.post("/wishlist/", { product_id: product.id });
-      setWishlist(await api.list<WishlistItem>("/wishlist/"));
-      notify("success", "Added to your wishlist.");
-    } catch (err) { notify("error", errorMessage(err)); }
-  }
-
-  async function removeWishlist(id: number) {
-    try { await api.delete(`/wishlist/${id}/`); setWishlist((items) => items.filter((item) => item.id !== id)); }
-    catch (err) { notify("error", errorMessage(err)); }
-  }
-
-  async function changeCartItem(item: CartItem, quantity: number) {
-    try {
-      if (quantity < 1) await api.delete(`/cart-items/${item.id}/`);
-      else await api.patch(`/cart-items/${item.id}/`, { quantity });
-      setCart(await api.get<Cart>("/cart/"));
-    } catch (err) { notify("error", errorMessage(err)); }
-  }
-
-  function openCheckout() {
-    const preferred = addresses.find((address) => address.is_default) || addresses[0];
-    setCheckoutAddressId(preferred ? String(preferred.id) : "");
-    if (preferred) setDeliveryForm({ provider: "YALIDINE", recipient_name: preferred.recipient_name, phone: preferred.phone, address_line: preferred.address_line, city: preferred.city, wilaya: preferred.wilaya, postal_code: preferred.postal_code, delivery_notes: preferred.delivery_notes });
-    else if (profile) setDeliveryForm((current) => ({ ...current, recipient_name: `${profile.first_name} ${profile.last_name}`.trim(), phone: profile.phone }));
-    setCheckoutOpen(true);
-  }
-
-
-  function chooseCheckoutAddress(addressId: string) {
-    setCheckoutAddressId(addressId);
-    const address = addresses.find((item) => String(item.id) === addressId);
-    if (!address) return;
-    setDeliveryForm({
-      provider: deliveryForm.provider,
-      recipient_name: address.recipient_name,
-      phone: address.phone,
-      address_line: address.address_line,
-      city: address.city,
-      wilaya: address.wilaya,
-      postal_code: address.postal_code,
-      delivery_notes: address.delivery_notes,
-    });
-  }
-
-  async function checkoutCart(event: FormEvent) {
-    event.preventDefault();
-    if (!cart?.items.length) return;
-    setBusy(true);
-    try {
-      const payload: Record<string, unknown> = { fulfillment_method: checkoutMethod, shipping_fee: checkoutShipping || "0", customer_note: checkoutNote };
-      if (checkoutMethod === "DELIVERY") payload.delivery = deliveryForm;
-      const sale = await api.post<Sale>("/cart/checkout/", payload);
-      setCheckoutOpen(false);
-      setCart(await api.get<Cart>("/cart/"));
-      setSales((current) => [sale, ...current]);
-      setActiveTab("orders");
-      await reloadCatalog();
-      notify("success", `Order ${sale.reference} has been placed. Payment is cash on collection/delivery.`);
-    } catch (err) { notify("error", errorMessage(err)); }
-    finally { setBusy(false); }
-  }
-
-  async function saveProfile(event: FormEvent) {
-    event.preventDefault();
-    try {
-      const updated = await api.patch<CustomerProfile>("/me/profile/", profileForm);
-      setProfile((current) => current ? { ...current, ...updated } : updated);
-      notify("success", "Account details updated.");
-    } catch (err) { notify("error", errorMessage(err)); }
-  }
-
-  async function saveContact(event: FormEvent) {
-    event.preventDefault();
-    try {
-      if (editingContactId) await api.patch(`/contacts/${editingContactId}/`, contactForm);
-      else await api.post("/contacts/", contactForm);
-      setContacts(await api.list<CustomerContact>("/contacts/"));
-      setEditingContactId(null);
-      setContactForm({ contact_type: "INSTAGRAM", label: "", value: "", is_primary: false });
-      notify("success", "Contact saved.");
-    } catch (err) { notify("error", errorMessage(err)); }
-  }
-
-  async function deleteContact(id: number) {
-    try { await api.delete(`/contacts/${id}/`); setContacts((rows) => rows.filter((row) => row.id !== id)); }
-    catch (err) { notify("error", errorMessage(err)); }
-  }
-
-  async function saveAddress(event: FormEvent) {
-    event.preventDefault();
-    try {
-      if (editingAddressId) await api.patch(`/addresses/${editingAddressId}/`, addressForm);
-      else await api.post("/addresses/", addressForm);
-      setAddresses(await api.list<CustomerAddress>("/addresses/"));
-      setEditingAddressId(null);
-      setAddressForm({ label: "Home", recipient_name: "", phone: "", address_line: "", city: "", wilaya: "", postal_code: "", delivery_notes: "", is_default: false });
-      notify("success", "Delivery address saved.");
-    } catch (err) { notify("error", errorMessage(err)); }
-  }
-
-  async function deleteAddress(id: number) {
-    try { await api.delete(`/addresses/${id}/`); setAddresses((rows) => rows.filter((row) => row.id !== id)); }
-    catch (err) { notify("error", errorMessage(err)); }
-  }
-
-  async function deactivateCustomer(customer: CustomerProfile) {
-    const label = customer.company_name || `${customer.first_name} ${customer.last_name}`.trim() || customer.username;
-    if (!window.confirm(`Deactivate the customer account for ${label}? Their previous sales and invoices will be preserved.`)) return;
-    try {
-      await api.delete(`/customers/${customer.id}/`);
-      setCustomers((rows) => rows.filter((row) => row.id !== customer.id));
-      notify("success", "Customer account deactivated.");
-    } catch (err) { notify("error", errorMessage(err)); }
-  }
-
-  async function createStaffCustomer(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    try {
-      await api.post("/customers/", newCustomer);
-      setCustomers(await api.list<CustomerProfile>("/customers/"));
-      setNewCustomer({ username: "", email: "", password: "", first_name: "", last_name: "", phone: "", customer_type: "INDIVIDUAL", company_name: "" });
-      notify("success", "Customer account created.");
-    } catch (err) { notify("error", errorMessage(err)); }
-    finally { setBusy(false); }
-  }
-
-  function addPosLine() {
-    const productId = Number(posProductId);
-    const quantity = Number(posQuantity);
-    if (!productId || !Number.isInteger(quantity) || quantity < 1) { notify("error", "Choose a product and a valid quantity."); return; }
-    const existing = posLines.find((line) => line.product_id === productId);
-    if (existing) {
-      setPosLines((rows) => rows.map((line) => line.product_id === productId ? { ...line, quantity: line.quantity + quantity } : line));
-    } else {
-      const line: PosLine = { product_id: productId, quantity };
-      if (posFinalPrice.trim()) line.final_unit_price = posFinalPrice.trim();
-      if (posDiscountReason.trim()) line.discount_reason = posDiscountReason.trim();
-      setPosLines((rows) => [...rows, line]);
-    }
-    setPosProductId(""); setPosQuantity("1"); setPosFinalPrice(""); setPosDiscountReason("");
-  }
-
-  function updatePosLine(productId: number, update: Partial<PosLine>) {
-    setPosLines((rows) => rows.map((line) => line.product_id === productId ? { ...line, ...update } : line));
-  }
-
-  const posTotal = posLines.reduce((sum, line) => {
-    const product = products.find((item) => item.id === line.product_id);
-    return sum + Number(line.final_unit_price || product?.price || 0) * line.quantity;
-  }, 0) + Number(posShipping || 0);
-
-  async function submitPosSale(event: FormEvent) {
-    event.preventDefault();
-    if (!posLines.length) { notify("error", "Add at least one product to the sale."); return; }
-    setBusy(true);
-    try {
-      const payload: Record<string, unknown> = {
-        fulfillment_method: posMethod,
-        items: posLines,
-        shipping_fee: posShipping || "0",
-        cash_received: posCash || "0",
-        customer_note: posNote,
-        internal_note: "",
-      };
-      if (posCustomerId) payload.customer_id = Number(posCustomerId);
-      if (posMethod === "DELIVERY") payload.delivery = posDelivery;
-      const sale = await api.post<Sale>("/sales/", payload);
-      setPosLines([]); setPosCustomerId(""); setPosCash("0"); setPosNote("");
-      setSales((rows) => [sale, ...rows]);
-      await Promise.all([reloadCatalog(), loadStaffWorkspace()]);
-      notify("success", `Sale ${sale.reference} saved. ${money(sale.total)} total.`);
-    } catch (err) { notify("error", errorMessage(err)); }
-    finally { setBusy(false); }
-  }
-
-  async function loadJournal() {
-    const params: Record<string, string> = {};
-    if (saleDateFrom) params.date_from = saleDateFrom;
-    if (saleDateTo) params.date_to = saleDateTo;
-    if (saleProductFilter) params.product = saleProductFilter;
-    if (saleSearch.trim()) params.search = saleSearch.trim();
-    await loadSalesForCurrentRole(params);
-    try {
-      const best = await api.list<MostSoldRow>("/sales/most-sold/", {
-        date_from: saleDateFrom || undefined,
-        date_to: saleDateTo || undefined,
-      });
-      setMostSold(best);
-    } catch (err) { notify("error", errorMessage(err)); }
-  }
-
-  async function recordCashPayment(event: FormEvent) {
-    event.preventDefault();
-    if (!cashSale) return;
-    setBusy(true);
-    try {
-      await api.post("/payments/", { sale_id: cashSale.id, amount: cashAmount, note: cashNote });
-      setCashSale(null); setCashAmount(""); setCashNote("");
-      await loadStaffWorkspace();
-      notify("success", "Cash payment recorded.");
-    } catch (err) { notify("error", errorMessage(err)); }
-    finally { setBusy(false); }
-  }
-
-  async function completeSale(sale: Sale) {
-    try {
-      const updated = await api.post<Sale>(`/sales/${sale.id}/complete/`, {});
-      setSales((rows) => rows.map((row) => row.id === sale.id ? updated : row));
-      notify("success", `${sale.reference} marked completed.`);
-    } catch (err) { notify("error", errorMessage(err)); }
-  }
-
-  async function cancelSale(sale: Sale) {
-    if (!window.confirm(`Cancel ${sale.reference}? Stock will be returned only if no cash has been recorded.`)) return;
-    try {
-      const updated = await api.post<Sale>(`/sales/${sale.id}/cancel/`, {});
-      setSales((rows) => rows.map((row) => row.id === sale.id ? updated : row));
-      await reloadCatalog();
-      notify("success", "Sale cancelled and stock restored.");
-    } catch (err) { notify("error", errorMessage(err)); }
+      await api(paths.store('/payments/'), {
+        method: 'POST',
+        body: JSON.stringify({ sale_id: saleFocus.id, amount: String(form.get('amount')), note: String(form.get('note') || '') }),
+      })
+      const updated = await api<Sale>(paths.store(`/sales/${saleFocus.id}/`))
+      setSaleFocus(updated)
+      await refreshSales()
+      setNotice('Cash payment recorded. The remaining balance has been updated.')
+    } catch (paymentError) { setError(getError(paymentError)) }
   }
 
   async function returnSale(sale: Sale) {
-    const reason = window.prompt(`Return ${sale.reference}? The products will be added back to stock. Reason (optional):`, "");
-    if (reason === null) return;
+    const reason = window.prompt(`Why is ${sale.reference} being returned?`, 'Customer returned the product')
+    if (reason === null) return
     try {
-      const updated = await api.post<Sale>(`/sales/${sale.id}/return/`, { reason });
-      setSales((rows) => rows.map((row) => row.id === updated.id ? updated : row));
-      setAwaitingSales((rows) => rows.filter((row) => row.id !== updated.id));
-      await Promise.all([reloadCatalog(), loadStaffWorkspace()]);
-      notify("success", `${sale.reference} marked returned and stock restored.`);
-    } catch (err) { notify("error", errorMessage(err)); }
+      await api(paths.store(`/sales/${sale.id}/return/`), { method: 'POST', body: JSON.stringify({ reason }) })
+      await Promise.all([refreshSales(), refreshProducts(), refreshStaffWorkspace()])
+      setSaleFocus(null)
+      setNotice('Return registered. The sale items have been restored to stock and the delivery was closed.')
+    } catch (returnError) { setError(getError(returnError)) }
   }
 
-  async function returnDelivery(delivery: Delivery) {
-    if (!window.confirm("Mark this delivery as returned? The sale items will be restored to stock and the delivery task will be closed.")) return;
+  async function updateDelivery(sale: Sale, status: string) {
+    if (!sale.delivery) return
     try {
-      const updated = await api.post<Delivery>(`/deliveries/${delivery.id}/return/`, {});
-      setDeliveries((rows) => rows.map((row) => row.id === updated.id ? updated : row));
-      await Promise.all([reloadCatalog(), loadStaffWorkspace()]);
-      notify("success", "Delivery returned; stock restored.");
-    } catch (err) { notify("error", errorMessage(err)); }
+      if (status === 'RETURNED') {
+        const reason = window.prompt(`Why was delivery ${sale.reference} returned?`, 'Parcel returned to store')
+        if (reason === null) return
+        await api(paths.store(`/deliveries/${sale.delivery.id}/return/`), { method: 'POST', body: JSON.stringify({ reason }) })
+        setNotice('Delivery marked returned. Stock has been restored automatically.')
+      } else {
+        await api(paths.store(`/deliveries/${sale.delivery.id}/`), { method: 'PATCH', body: JSON.stringify({ status }) })
+        setNotice(status === 'DELIVERED' ? 'Delivery confirmed. The order is now completed.' : 'Delivery status updated.')
+      }
+      await Promise.all([refreshStaffWorkspace(), refreshSales(), refreshProducts()])
+    } catch (deliveryError) { setError(getError(deliveryError)) }
   }
 
-  async function updateDelivery(delivery: Delivery, patch: Partial<Delivery>) {
+  async function downloadInvoice(sale: Sale) {
+    try { await downloadFile(paths.store(`/sales/${sale.id}/invoice-pdf/`), `${sale.reference}.pdf`) }
+    catch (downloadError) { setError(getError(downloadError)) }
+  }
+
+  async function createProforma(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!proformaLines.length) { setError('Add at least one product to the proforma.'); return }
+    const form = new FormData(event.currentTarget)
     try {
-      const updated = await api.patch<Delivery>(`/deliveries/${delivery.id}/`, patch);
-      setDeliveries((rows) => rows.map((row) => row.id === delivery.id ? updated : row));
-      notify("success", "Delivery updated.");
-    } catch (err) { notify("error", errorMessage(err)); }
+      const quote = await api<Proforma>(paths.store('/proformas/'), {
+        method: 'POST',
+        body: JSON.stringify({
+          customer_id: proformaCustomer ? Number(proformaCustomer) : undefined,
+          valid_until: String(form.get('valid_until') || '') || null,
+          note: String(form.get('note') || ''),
+          items: proformaLines.map((line) => ({ product_id: line.product.id, quantity: line.quantity, final_unit_price: line.finalPrice })),
+        }),
+      })
+      setProformaCreateOpen(false)
+      setProformaLines([])
+      setProformaCustomer('')
+      setProformas(await apiList<Proforma>(paths.store('/proformas/')))
+      setNotice(`Proforma ${quote.reference} created successfully.`)
+      try { await downloadFile(paths.store(`/proformas/${quote.id}/pdf/`), `${quote.reference}.pdf`) } catch { /* quote remains available in the list */ }
+    } catch (quoteError) { setError(getError(quoteError)) }
   }
 
-  function openPriceEditor(product: Product) {
-    setPriceProduct(product);
-    setPriceForm({ price: product.price, purchase_price: product.purchase_price || "0.00", price_change_reason: "" });
+  async function downloadProforma(quote: Proforma) {
+    try { await downloadFile(paths.store(`/proformas/${quote.id}/pdf/`), `${quote.reference}.pdf`) }
+    catch (downloadError) { setError(getError(downloadError)) }
   }
 
-  async function saveProductPrices(event: FormEvent) {
-    event.preventDefault();
-    if (!priceProduct) return;
+  async function saveFormationKit() {
+    const selected = formationList.find((item) => item.slug === selectedFormation)
+    if (!selected) return
     try {
-      const updated = await api.patch<Product>(`/products/${priceProduct.id}/`, priceForm);
-      setProducts((rows) => rows.map((row) => row.id === updated.id ? { ...row, ...updated } : row));
-      setPriceProduct(null);
-      notify("success", "Product prices updated.");
-    } catch (err) { notify("error", errorMessage(err)); }
+      await api(paths.formations(`/catalog/${selected.slug}/`), {
+        method: 'PATCH',
+        body: JSON.stringify({ required_product_ids: formationProducts }),
+      })
+      const updated = await apiList<Formation>(paths.formations('/catalog/'))
+      setFormationList(updated)
+      setNotice(`Products linked to ${selected.title} have been saved.`)
+    } catch (kitError) { setError(getError(kitError)) }
   }
 
-  async function createStockMovement(event: FormEvent) {
-    event.preventDefault();
-    try {
-      const body: Record<string, unknown> = {
-        product_id: Number(stockForm.product_id),
-        action_type: stockForm.action_type,
-        quantity: Number(stockForm.quantity),
-        note: stockForm.note,
-      };
-      if (stockForm.new_purchase_price.trim()) body.new_purchase_price = stockForm.new_purchase_price;
-      await api.post("/stock-movements/", body);
-      setStockForm({ product_id: "", action_type: "IN", quantity: "1", new_purchase_price: "", note: "" });
-      setMovements(await api.list<StockMovement>("/stock-movements/"));
-      await reloadCatalog();
-      notify("success", stockForm.action_type === "IN" ? "Stock received." : "Stock quantity adjusted.");
-    } catch (err) { notify("error", errorMessage(err)); }
-  }
-
-  function addProformaLine() {
-    const id = Number(proformaProductId);
-    const qty = Number(proformaQuantity);
-    if (!id || !Number.isInteger(qty) || qty < 1) { notify("error", "Choose a product and valid quantity."); return; }
-    const row: { product_id: number; quantity: number; final_unit_price?: string } = { product_id: id, quantity: qty };
-    if (proformaPrice.trim()) row.final_unit_price = proformaPrice.trim();
-    setProformaLines((lines) => [...lines, row]);
-    setProformaProductId(""); setProformaQuantity("1"); setProformaPrice("");
-  }
-
-  async function createProforma(event: FormEvent) {
-    event.preventDefault();
-    if (!proformaLines.length) { notify("error", "Add at least one product to the proforma."); return; }
-    const payload: Record<string, unknown> = { items: proformaLines, valid_until: proformaValidUntil || null, note: proformaNote };
-    if (role === "staff") {
-      if (!proformaCustomerId) { notify("error", "Select a customer for this proforma."); return; }
-      payload.customer_id = Number(proformaCustomerId);
+  async function checkout(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const fulfillment = String(form.get('fulfillment_method') || 'IN_STORE')
+    const delivery = {
+      recipient_name: String(form.get('recipient_name') || ''),
+      phone: String(form.get('phone') || ''),
+      address_line: String(form.get('address_line') || ''),
+      city: String(form.get('city') || ''),
+      wilaya: String(form.get('wilaya') || ''),
+      provider: String(form.get('provider') || 'IN_HOUSE'),
     }
     try {
-      const created = await api.post<Proforma>("/proformas/", payload);
-      setProformas((rows) => [created, ...rows]);
-      setProformaLines([]); setProformaCustomerId(""); setProformaNote(""); setProformaValidUntil("");
-      notify("success", `Proforma ${created.reference} created.`);
-    } catch (err) { notify("error", errorMessage(err)); }
+      const sale = await api<Sale>(paths.store('/cart/checkout/'), {
+        method: 'POST', body: JSON.stringify({ fulfillment_method: fulfillment, delivery: fulfillment === 'DELIVERY' ? delivery : undefined, customer_note: String(form.get('customer_note') || '') }),
+      })
+      setActiveCustomerView('orders')
+      setCart(null)
+      await Promise.all([refreshCart(), refreshProducts()])
+      setNotice(`Order ${sale.reference} submitted. The Learn Me team will contact you to arrange payment and fulfilment.`)
+    } catch (checkoutError) { setError(getError(checkoutError)) }
   }
 
-  async function convertProforma(proforma: Proforma) {
-    const methodInput = window.prompt("Enter IN_STORE for collection or DELIVERY for shipment:", "IN_STORE");
-    if (methodInput === null) return;
-    const method = methodInput.trim().toUpperCase();
-    if (method !== "IN_STORE" && method !== "DELIVERY") { notify("error", "Enter IN_STORE or DELIVERY."); return; }
-    const payload: Record<string, unknown> = { fulfillment_method: method };
-    if (method === "DELIVERY") {
-      const recipient_name = window.prompt("Recipient name:", profile ? `${profile.first_name} ${profile.last_name}`.trim() : "") || "";
-      const phone = window.prompt("Phone number:", profile?.phone || "") || "";
-      const address_line = window.prompt("Delivery address:") || "";
-      const city = window.prompt("City:") || "";
-      const wilaya = window.prompt("Wilaya:") || "";
-      if (![recipient_name, phone, address_line, city, wilaya].every(Boolean)) { notify("error", "All delivery fields are required."); return; }
-      payload.delivery = { provider: "YALIDINE", recipient_name, phone, address_line, city, wilaya };
-    }
+  async function createCustomerProforma() {
+    if (!cart?.items.length) { setError('Your cart is empty. Add products before requesting a proforma.'); return }
     try {
-      await api.post(`/proformas/${proforma.id}/convert/`, payload);
-      setProformas(await api.list<Proforma>("/proformas/"));
-      await loadSalesForCurrentRole();
-      await reloadCatalog();
-      notify("success", "Proforma converted into a sale.");
-    } catch (err) { notify("error", errorMessage(err)); }
+      const quote = await api<Proforma>(paths.store('/proformas/'), {
+        method: 'POST',
+        body: JSON.stringify({ items: cart.items.map((item) => ({ product_id: item.product.id, quantity: item.quantity })) }),
+      })
+      await downloadFile(paths.store(`/proformas/${quote.id}/pdf/`), `${quote.reference}.pdf`)
+      setNotice(`Proforma ${quote.reference} is ready to download.`)
+    } catch (quoteError) { setError(getError(quoteError)) }
   }
 
-  async function openDocument(path: string, pdf: boolean) {
-    try { await api.document(path, pdf); }
-    catch (err) { notify("error", errorMessage(err)); }
+  const activeSales = useMemo(() => sales.filter((sale) => sale.status !== 'CANCELLED' && sale.status !== 'RETURNED'), [sales])
+  const staffRevenue = useMemo(() => activeSales.reduce((sum, sale) => sum + Number(sale.total || 0), 0), [activeSales])
+  const staffOutstanding = useMemo(() => activeSales.reduce((sum, sale) => sum + Number(sale.balance_due || 0), 0), [activeSales])
+  const lowStock = useMemo(() => products.filter((product) => product.quantity <= 5).length, [products])
+  const filteredSales = useMemo(() => sales.filter((sale) => !saleSearch.trim() || `${sale.reference} ${sale.customer_name} ${sale.items.map((item) => item.product_name).join(' ')}`.toLowerCase().includes(saleSearch.toLowerCase())), [sales, saleSearch])
+  const filteredCustomers = useMemo(() => customers.filter((customer) => !customerSearch.trim() || `${normalName(customer)} ${customer.username} ${customer.email} ${customer.phone}`.toLowerCase().includes(customerSearch.toLowerCase())), [customers, customerSearch])
+  const selectedBlockData = facets.find((block) => String(block.id) === shopBlock)
+  const cartSubtotal = cart?.items.reduce((sum, item) => sum + Number(item.line_total), 0) ?? 0
+
+  const staffProducts = products.filter((product) => `${product.name} ${product.reference}`.toLowerCase().includes(posSearch.toLowerCase()))
+  const staffPosTotal = posLines.reduce((sum, line) => sum + Number(line.finalPrice || 0) * line.quantity, 0) + (posFulfillment === 'DELIVERY' ? Number(posShipping || 0) : 0)
+
+  function goToStaffView(view: StaffView) {
+    setActiveStaffView(view)
+    setError('')
+    if (view === 'products') void refreshProducts()
+    if (view === 'sales') void refreshSales()
+    if (view === 'customers') void refreshCustomers()
   }
 
-  const cartSubtotal = Number(cart?.subtotal || 0);
-  const currentBlock = facets?.blocks.find((block) => String(block.id) === blockFilter) || null;
-  const visibleProducts = products;
-
-  function clearFilters() {
-    setBlockFilter("");
-    setSubblockFilter("");
-    setMinPrice("");
-    setMaxPrice("");
-    setBestSellerOnly(false);
-    setSortOrder("name");
-    setStockFilter("all");
+  function ShopProductCard({ product, mode = 'shop' }: { product: Product; mode?: 'shop' | 'pos' }) {
+    const saved = wishlist.some((item) => item.product.id === product.id)
+    return (
+      <article className={`product-card ${mode === 'pos' ? 'product-card-pos' : ''}`}>
+        <div className="product-card-visual"><ProductVisual product={product} />{product.quantity <= 0 && <span className="stock-ribbon">Out of stock</span>}{mode === 'shop' && role === 'customer' && <button className={`wishlist-toggle ${saved ? 'wishlist-saved' : ''}`} type="button" aria-label={saved ? 'Remove from wishlist' : 'Save to wishlist'} onClick={() => void toggleWishlist(product)}>{saved ? '♥' : '♡'}</button>}</div>
+        <div className="product-card-body"><div className="product-reference">{product.reference}</div><h3>{product.name}</h3><div className="product-meta"><span>{product.subblock_name || product.block_name || 'Electronics'}</span><span className={product.quantity > 0 ? 'stock-available' : 'stock-empty'}>{product.quantity > 0 ? 'In stock' : 'Unavailable'}</span></div><div className="product-card-bottom"><strong>{money(product.price)}</strong>{mode === 'pos' ? <button className="small-add-button" type="button" disabled={product.quantity < 1} onClick={() => addPosLine(product)}>Add <span>＋</span></button> : <button className="small-add-button" type="button" disabled={product.quantity < 1} onClick={() => void addToCart(product)}>Add to cart <span>＋</span></button>}</div></div>
+      </article>
+    )
   }
-  const filteredCustomers = customers.filter((customer) => {
-    const text = `${customer.username} ${customer.email} ${customer.first_name} ${customer.last_name} ${customer.company_name} ${customer.phone}`.toLowerCase();
-    return text.includes(customerSearch.toLowerCase());
-  });
-  const posProduct = products.find((product) => product.id === Number(posProductId)) || null;
 
-  return <div className="store-app">
-    <div className="utility-bar"><div className="page-container utility-inner"><span>Electronics components · Tools · Maker supplies</span><span>Algeria <b>•</b> Prices in DZD <b>•</b> Cash payment only</span></div></div>
-    <header className="site-header">
-      <div className="page-container header-inner">
-        <button className="brand" onClick={() => openTab("catalog")} aria-label="Go to catalogue"><span className="brand-mark"><span /><span /><span /></span><span className="brand-copy"><strong>CIRCUIT<span>STORE</span></strong><small>Components for your ideas</small></span></button>
-        <button className="mobile-menu-button" onClick={() => setIsMobileMenuOpen((open) => !open)} aria-label="Toggle menu"><Icon name="menu" /></button>
-        <nav className={`main-nav ${isMobileMenuOpen ? "nav-open" : ""}`}>
-          {navItems.map((item) => <button key={item.id} className={activeTab === item.id ? "nav-link active" : "nav-link"} onClick={() => openTab(item.id)}><Icon name={item.icon} size={16} />{item.label}{item.id === "cart" && role === "customer" && cart?.item_count ? <i className="nav-count">{cart.item_count}</i> : null}</button>)}
-        </nav>
-        <div className="header-actions">
-          {role === "guest" ? <><button className="header-login" onClick={() => setAuthMode("login")}>Sign in</button><button className="button button-dark button-small" onClick={() => setAuthMode("register")}>Create account</button></> : <><span className="signed-in-as">{role === "staff" ? "Staff workspace" : getDisplayName(profile)}</span><button className="icon-button header-logout" onClick={signOut} title="Sign out"><Icon name="logout" size={16} /></button></>}
+  function ShopGrid() {
+    return (
+      <>
+        <section className="shop-intro"><div><span className="page-kicker">LEARN ME · ELECTRONICS STORE</span><h1>Tools for ideas.<br /><em>Parts for possibilities.</em></h1><p>Explore electronic components, boards, sensors, and equipment for learning and building.</p></div><div className="shop-intro-badge"><span>CURATED</span><b>✳</b><span>FOR MAKERS</span></div></section>
+        <div className="shop-layout"><aside className="filter-panel"><div className="filter-heading"><h3>Filter products</h3><button type="button" onClick={() => void resetShopFilters()}>Reset</button></div><label className="check-row"><input type="checkbox" checked={inStockOnly} onChange={(event) => setInStockOnly(event.target.checked)} /> Available products only</label><label className="field-label">Storage category<select value={shopBlock} onChange={(event) => { setShopBlock(event.target.value); setShopSubblock('') }}><option value="">All categories</option>{facets.map((block) => <option key={block.id} value={block.id}>{block.name}</option>)}</select></label><label className="field-label">Subcategory<select value={shopSubblock} onChange={(event) => setShopSubblock(event.target.value)} disabled={!selectedBlockData}><option value="">All subcategories</option>{selectedBlockData?.subblocks.map((sub) => <option key={sub.id} value={sub.id}>{sub.name}</option>)}</select></label><div className="field-label">Price range<div className="price-range-fields"><input type="number" min="0" value={shopMin} onChange={(event) => setShopMin(event.target.value)} placeholder="Min" /><input type="number" min="0" value={shopMax} onChange={(event) => setShopMax(event.target.value)} placeholder="Max" /></div></div><button className="button button-dark filter-apply" type="button" onClick={() => void refreshProducts()}>Apply filters <span>→</span></button><div className="filter-note"><span>i</span><p>Payment is arranged directly with our team. No online payment is collected here.</p></div></aside>
+          <section className="catalogue-panel"><div className="catalogue-toolbar"><label className="search-box"><span>⌕</span><input value={shopQuery} onChange={(event) => setShopQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void refreshProducts() }} placeholder="Search by product or reference..." /><button type="button" onClick={() => void refreshProducts()}>Search</button></label><select className="sort-select" value={shopSort} onChange={(event) => { setShopSort(event.target.value); void refreshProducts(undefined, event.target.value) }}><option value="name">Name: A to Z</option><option value="-price">Price: high to low</option><option value="price">Price: low to high</option><option value="-units_sold">Most popular</option></select></div><div className="catalogue-caption"><span>{products.length} products displayed</span><span>Electronics · Accessories · Learning kits</span></div>{loading ? <div className="loading-state">Loading the catalogue…</div> : products.length ? <div className="product-grid">{products.map((product) => ShopProductCard({ product }))}</div> : <EmptyState title="No products found" detail="Try another search term or adjust your filters." />}</section>
         </div>
-      </div>
-    </header>
+      </>
+    )
+  }
 
-    <main>
-      {activeTab === "catalog" && <>
-        <section className="store-hero"><div className="page-container hero-grid"><div className="hero-copy"><span className="eyebrow">THE COMPONENTS YOU NEED</span><h1>Build something<br /><em>extraordinary.</em></h1><p>Discover electronic components, development boards, modules and tools selected for makers, students and engineers.</p><div className="hero-actions"><button className="button button-lime" onClick={() => document.getElementById("catalogue-grid")?.scrollIntoView({ behavior: "smooth" })}>Explore catalogue <Icon name="arrow" size={16} /></button><span><b>Cash payment</b> · Store pickup or delivery</span></div></div><div className="hero-art"><div className="hero-orbit orbit-one" /><div className="hero-orbit orbit-two" /><div className="hero-chip"><span>IC</span><div className="chip-pins" /><strong>ENGINEER<br />YOUR IDEA</strong><small>COMPONENTS · MODULES · TOOLS</small></div><div className="hero-float float-a">3.3V <small>logic</small></div><div className="hero-float float-b">DZD <small>local pricing</small></div></div></div></section>
-        <section className="page-container catalogue-section" id="catalogue-grid"><div className="section-heading"><div><span className="eyebrow">PRODUCT CATALOGUE</span><h2>Find your next component</h2><p>Search by product name, reference or technical description.</p></div><div className="catalogue-count">{products.length} <span>products loaded</span></div></div>
-          <div className="catalogue-toolbar"><label className="search-field"><Icon name="search" size={19} /><input value={productSearch} onChange={(event) => setProductSearch(event.target.value)} placeholder="Search components, references, modules..." /></label><div className="filter-select"><Icon name="filter" size={16} /><select value={blockFilter} aria-label="Filter by category" onChange={(event) => { setBlockFilter(event.target.value); setSubblockFilter(""); }}><option value="">All categories</option>{facets?.blocks.map((block) => <option key={block.id} value={block.id}>{block.name} ({block.product_count})</option>)}</select></div>{currentBlock && currentBlock.subblocks.length > 0 && <div className="filter-select"><select value={subblockFilter} aria-label="Filter by subcategory" onChange={(event) => setSubblockFilter(event.target.value)}><option value="">All {currentBlock.name.toLowerCase()} types</option>{currentBlock.subblocks.map((subblock) => <option key={subblock.id} value={subblock.id}>{subblock.name} ({subblock.product_count})</option>)}</select></div>}<div className="filter-select"><select value={sortOrder} aria-label="Sort products" onChange={(event) => setSortOrder(event.target.value)}><option value="name">Name A–Z</option><option value="-name">Name Z–A</option><option value="price">Price: low to high</option><option value="-price">Price: high to low</option><option value="-quantity">Most stocked</option><option value="units_sold">Best selling</option></select></div><div className="filter-select"><select value={stockFilter} aria-label="Filter by availability" onChange={(event) => setStockFilter(event.target.value)}><option value="all">All availability</option><option value="in">In stock</option><option value="out">Out of stock</option></select></div></div>
-          <div className="catalogue-advanced"><label className="price-field"><span>Min DZD</span><input type="number" min="0" value={minPrice} onChange={(event) => setMinPrice(event.target.value)} placeholder={facets ? facets.price_range.min : "0"} /></label><label className="price-field"><span>Max DZD</span><input type="number" min="0" value={maxPrice} onChange={(event) => setMaxPrice(event.target.value)} placeholder={facets ? facets.price_range.max : "—"} /></label><button type="button" className={bestSellerOnly ? "filter-chip active" : "filter-chip"} onClick={() => setBestSellerOnly((value) => !value)}>★ Best sellers only</button>{(blockFilter || subblockFilter || minPrice || maxPrice || bestSellerOnly || sortOrder !== "name" || stockFilter !== "all") && <button type="button" className="text-button" onClick={clearFilters}>Reset filters</button>}</div>
-          {error && <div className="inline-error">{error}</div>}
-          {productsLoading ? <div className="loading-block"><span className="spinner" /> Loading catalogue...</div> : visibleProducts.length ? <div className="product-grid">{visibleProducts.map((product) => <ProductCard key={product.id} product={product} staffMode={role === "staff"} onOpen={() => setSelectedProduct(product)} onAdd={() => role === "staff" ? (setActiveTab("pos"), setPosProductId(String(product.id))) : void addToCart(product)} onWish={() => void addToWishlist(product)} />)}</div> : <EmptyState title="No products found" description="Try another search term or change the availability filter." />}
-        </section>
-      </>}
+  function StaffOverview() {
+    return (
+      <>
+        <div className="page-heading-row"><div><span className="page-kicker">YOUR STORE AT A GLANCE</span><h1>Good to see you.</h1><p>Here’s what is happening across the Learn Me store today.</p></div><button className="button button-primary" type="button" onClick={() => goToStaffView('pos')}>Create a sale <span>＋</span></button></div>
+        <div className="metric-grid"><div className="metric-card metric-card-accent"><div className="metric-top"><span>Sales value</span><b>↗</b></div><strong>{money(staffRevenue)}</strong><small>Based on the current sales journal</small></div><div className="metric-card"><div className="metric-top"><span>Outstanding cash</span><b>◷</b></div><strong>{money(staffOutstanding)}</strong><small>Balances still to collect</small></div><div className="metric-card"><div className="metric-top"><span>Awaiting delivery</span><b>⌁</b></div><strong>{deliveries.length}</strong><small>Orders not yet completed</small></div><div className="metric-card"><div className="metric-top"><span>Low stock alerts</span><b>!</b></div><strong>{lowStock}</strong><small>Products with five units or less</small></div></div>
+        <div className="dashboard-grid"><section className="panel-card dashboard-sales"><div className="panel-title-row"><div><span className="panel-kicker">RECENT ACTIVITY</span><h2>Latest sales</h2></div><button className="text-button" type="button" onClick={() => goToStaffView('sales')}>View journal ↗</button></div>{sales.slice(0, 5).length ? <div className="compact-table-wrap"><table className="data-table"><thead><tr><th>Reference</th><th>Customer</th><th>Date</th><th>Total</th><th>Status</th></tr></thead><tbody>{sales.slice(0, 5).map((sale) => <tr key={sale.id} onClick={() => setSaleFocus(sale)}><td className="reference-cell">{sale.reference}</td><td>{sale.customer_name || 'Walk-in customer'}</td><td>{dateLabel(sale.created_at)}</td><td className="amount-cell">{money(sale.total)}</td><td><StatusPill value={sale.payment_status} /></td></tr>)}</tbody></table></div> : <EmptyState title="No sales yet" detail="Once you create your first sale, it will appear here." action={<button className="text-button" type="button" onClick={() => goToStaffView('pos')}>Create your first sale →</button>} />}</section>
+          <section className="panel-card dashboard-best"><div className="panel-title-row"><div><span className="panel-kicker">WHAT CUSTOMERS LOVE</span><h2>Best sellers</h2></div><span className="mini-pill">TOP PRODUCTS</span></div>{bestSellers.length ? <div className="best-list">{bestSellers.slice(0, 5).map((item, index) => <div className="best-row" key={item.product_reference}><b className="best-rank">0{index + 1}</b><div><strong>{item.product_name}</strong><small>{item.product_reference}</small></div><span>{item.units_sold} sold</span></div>)}</div> : <EmptyState title="No sales ranking yet" detail="Best sellers will be calculated after products are sold." />}</section>
+          <section className="panel-card dashboard-delivery"><div className="panel-title-row"><div><span className="panel-kicker">FULFILMENT</span><h2>Delivery follow-up</h2></div><button className="text-button" type="button" onClick={() => goToStaffView('deliveries')}>Open deliveries ↗</button></div>{deliveries.slice(0, 3).length ? deliveries.slice(0, 3).map((sale) => <div className="delivery-preview-row" key={sale.id}><div><strong>{sale.reference}</strong><small>{sale.delivery?.recipient_name} · {sale.delivery?.wilaya}</small></div><StatusPill value={sale.delivery?.status || 'PENDING'} /></div>) : <div className="soft-empty">All caught up. There are no pending deliveries.</div>}</section>
+          <section className="quick-action-card"><div><span className="panel-kicker">QUICK ACTION</span><h2>Keep work moving.</h2><p>Start a sale, create a customer account, or prepare a quotation from one place.</p></div><div className="quick-actions"><button type="button" onClick={() => goToStaffView('pos')}>＋ New sale</button><button type="button" onClick={() => setCustomerCreateOpen(true)}>＋ Add customer</button><button type="button" onClick={() => { setProformaLines([]); setProformaCreateOpen(true) }}>＋ New proforma</button></div></section>
+        </div>
+      </>
+    )
+  }
 
-      {activeTab === "wishlist" && role === "customer" && <section className="page-container content-page"><PageTitle eyebrow="YOUR SAVED ITEMS" title="Wishlist" description="Keep the components you are interested in close at hand." />{wishlist.length ? <div className="product-grid">{wishlist.map((entry) => <ProductCard key={entry.id} product={entry.product} staffMode={false} onOpen={() => setSelectedProduct(entry.product)} onAdd={() => void addToCart(entry.product)} onWish={() => void removeWishlist(entry.id)} />)}</div> : <EmptyState title="Your wishlist is empty" description="Save components from the catalogue and they will appear here." />}</section>}
+  function StaffProducts() {
+    return <><div className="page-heading-row"><div><span className="page-kicker">CATALOGUE & PRICE CONTROL</span><h1>Product catalogue</h1><p>Search products, review availability, update prices, and inspect their complete history.</p></div><a className="button button-secondary" href="/stock/">Manage stock & add products <span>↗</span></a></div><label className="search-box wide-search"><span>⌕</span><input value={shopQuery} onChange={(event) => setShopQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void refreshProducts() }} placeholder="Find a product by name or reference..." /><button type="button" onClick={() => void refreshProducts()}>Search</button></label><section className="panel-card table-panel"><div className="panel-title-row"><div><span className="panel-kicker">LIVE INVENTORY</span><h2>{products.length} products in this view</h2></div><span className="mini-pill">PRICE & HISTORY</span></div>{products.length ? <div className="table-scroll"><table className="data-table"><thead><tr><th>Product</th><th>Reference</th><th>Location</th><th>On hand</th><th>Cost price</th><th>Selling price</th><th>Actions</th></tr></thead><tbody>{products.map((product) => <tr key={product.id}><td><div className="product-table-name"><ProductVisual product={product} /><strong>{product.name}</strong></div></td><td>{product.reference}</td><td>{product.block_name || '—'}{product.subblock_name ? ` / ${product.subblock_name}` : ''}</td><td><span className={product.quantity <= 5 ? 'quantity-low' : ''}>{product.quantity}</span></td><td>{money(product.purchase_price)}</td><td className="amount-cell">{money(product.price)}</td><td><div className="table-actions"><button type="button" onClick={() => setProductEditor(product)}>Edit price</button><button type="button" onClick={() => void openProductHistory(product)}>History</button></div></td></tr>)}</tbody></table></div> : <EmptyState title="No products match" detail="Try another search or add products from the Stock workspace." action={<a className="text-link" href="/stock/">Open stock management ↗</a>} />}</section><div className="info-callout"><span>i</span><p>Product creation, quantities, and storage locations remain in the Stock app. This workspace focuses on store pricing, selling, quotations, customer history, and fulfilment.</p></div></>
+  }
 
-      {activeTab === "cart" && role === "customer" && <section className="page-container content-page"><PageTitle eyebrow="READY WHEN YOU ARE" title="Shopping cart" description="Review your items before confirming the order." />{cart?.items.length ? <div className="cart-layout"><div className="panel cart-items-panel">{cart.items.map((item) => <div className="cart-line" key={item.id}><div className="cart-thumb">{productImage(item.product.image) ? <img src={productImage(item.product.image)} alt="" /> : <Icon name="box" />}</div><div className="cart-line-main"><strong>{item.product.name}</strong><small>{item.product.reference}</small><span>{money(item.product.price)} each</span></div><div className="quantity-control"><button onClick={() => void changeCartItem(item, item.quantity - 1)} aria-label="Decrease">−</button><span>{item.quantity}</span><button onClick={() => void changeCartItem(item, item.quantity + 1)} aria-label="Increase">+</button></div><strong className="cart-line-total">{money(item.line_total)}</strong><button className="row-icon danger" onClick={() => void changeCartItem(item, 0)} aria-label="Remove item"><Icon name="trash" size={16} /></button></div>)}</div><aside className="panel cart-summary"><span className="eyebrow">ORDER SUMMARY</span><div className="summary-row"><span>Items ({cart.item_count})</span><strong>{money(cartSubtotal)}</strong></div><div className="summary-row"><span>Delivery</span><span>Calculated at checkout</span></div><div className="summary-total"><span>Subtotal</span><strong>{money(cartSubtotal)}</strong></div><button className="button button-dark button-full" onClick={openCheckout}>Continue to checkout <Icon name="arrow" /></button><p className="cash-note"><Icon name="cash" size={15} /> Cash is collected in store or on delivery.</p></aside></div> : <EmptyState title="Your cart is empty" description="Browse the catalogue and add the products you need." />}</section>}
+  function StaffPOS() {
+    return <><div className="page-heading-row"><div><span className="page-kicker">POINT OF SALE</span><h1>Create a sale</h1><p>Select products, choose the customer, apply discounts, and record any cash collected.</p></div><span className="mini-pill">CASH PAYMENTS ONLY</span></div><div className="pos-layout"><section className="panel-card pos-products"><div className="panel-title-row"><div><span className="panel-kicker">SELECT ITEMS</span><h2>Product list</h2></div><span className="mini-pill">{staffProducts.length} FOUND</span></div><label className="search-box"><span>⌕</span><input value={posSearch} onChange={(event) => setPosSearch(event.target.value)} placeholder="Search products..." /></label><div className="pos-product-list">{staffProducts.slice(0, 40).map((product) => <button className="pos-product-row" type="button" key={product.id} disabled={product.quantity < 1} onClick={() => addPosLine(product)}><ProductVisual product={product} /><span><strong>{product.name}</strong><small>{product.reference} · {product.quantity} in stock</small></span><b>{money(product.price)}</b><i>＋</i></button>)}</div></section><form className="panel-card pos-summary" onSubmit={(event) => void createSale(event)}><div className="panel-title-row"><div><span className="panel-kicker">SALE DETAILS</span><h2>Order summary</h2></div><span className="cart-count">{posLines.reduce((sum, line) => sum + line.quantity, 0)} items</span></div><label className="field-label">Customer account<select value={posCustomerId} onChange={(event) => setPosCustomerId(event.target.value)}><option value="">Walk-in customer</option>{customers.map((customer) => <option key={customer.id} value={customer.user}>{normalName(customer)} · {customer.phone}</option>)}</select></label><label className="field-label">Fulfilment<select value={posFulfillment} onChange={(event) => setPosFulfillment(event.target.value as 'IN_STORE' | 'DELIVERY')}><option value="IN_STORE">Customer collects in store</option><option value="DELIVERY">Delivery</option></select></label>{posFulfillment === 'DELIVERY' && <div className="delivery-form-fields"><div className="form-two-col"><label className="field-label">Recipient<input required value={posDelivery.recipient_name} onChange={(event) => setPosDelivery({ ...posDelivery, recipient_name: event.target.value })} /></label><label className="field-label">Phone<input required value={posDelivery.phone} onChange={(event) => setPosDelivery({ ...posDelivery, phone: event.target.value })} /></label></div><label className="field-label">Address<input required value={posDelivery.address_line} onChange={(event) => setPosDelivery({ ...posDelivery, address_line: event.target.value })} /></label><div className="form-two-col"><label className="field-label">City<input required value={posDelivery.city} onChange={(event) => setPosDelivery({ ...posDelivery, city: event.target.value })} /></label><label className="field-label">Wilaya<input required value={posDelivery.wilaya} onChange={(event) => setPosDelivery({ ...posDelivery, wilaya: event.target.value })} /></label></div><div className="form-two-col"><label className="field-label">Carrier<select value={posDelivery.provider} onChange={(event) => setPosDelivery({ ...posDelivery, provider: event.target.value })}><option value="IN_HOUSE">Store delivery</option><option value="YALIDINE">Yalidine</option><option value="ALGERIA_POST">Algérie Poste</option><option value="OTHER">Other</option></select></label><label className="field-label">Tracking number<input value={posDelivery.tracking_number} onChange={(event) => setPosDelivery({ ...posDelivery, tracking_number: event.target.value })} /></label></div></div>}
+          <div className="pos-line-list">{posLines.map((line) => <div className="pos-line" key={line.product.id}><div><strong>{line.product.name}</strong><small>{line.product.reference} · {money(line.product.price)} list price</small></div><div className="pos-line-controls"><label>Qty<input type="number" min="1" max={line.product.quantity} value={line.quantity} onChange={(event) => updatePosLine(line.product.id, { quantity: Math.max(1, Math.min(line.product.quantity, Number(event.target.value))) })} /></label><label>Unit price<input type="number" min="0" max={line.product.price} step="0.01" value={line.finalPrice} onChange={(event) => updatePosLine(line.product.id, { finalPrice: event.target.value })} /></label><button type="button" aria-label="Remove item" onClick={() => setPosLines((current) => current.filter((item) => item.product.id !== line.product.id))}>×</button></div>{Number(line.finalPrice) < Number(line.product.price) && <input className="discount-reason-input" required={Number(line.finalPrice) < Number(line.product.price)} value={line.discountReason} onChange={(event) => updatePosLine(line.product.id, { discountReason: event.target.value })} placeholder="Discount reason (required)" />}</div>)}</div>
+          {!posLines.length && <div className="pos-empty">Choose products from the list to begin.</div>}
+          <label className="field-label">Delivery fee (DA)<input type="number" min="0" step="0.01" value={posShipping} onChange={(event) => setPosShipping(event.target.value)} disabled={posFulfillment !== 'DELIVERY'} /></label><label className="field-label">Cash received now (DA)<input type="number" min="0" step="0.01" value={posCash} onChange={(event) => setPosCash(event.target.value)} placeholder="0.00" /></label><div className="order-total"><span>Current total</span><strong>{money(staffPosTotal)}</strong></div><button className="button button-primary full-button" type="submit" disabled={!posLines.length}>Confirm sale <span>→</span></button><p className="form-hint">Stock is deducted when the sale is confirmed. Any unpaid balance remains on the customer account.</p></form></div></>
+  }
 
-      {activeTab === "account" && role === "customer" && <section className="page-container content-page"><PageTitle eyebrow="CUSTOMER PROFILE" title="My account" description="Manage your company details, contact options and delivery addresses." />{profile && <div className="account-grid"><section className="panel account-panel"><PanelTitle title="Account details" subtitle="Your customer information" /><form className="form-grid" onSubmit={saveProfile}><label className="field"><span>Account type</span><select value={profileForm.customer_type} onChange={(event) => setProfileForm({ ...profileForm, customer_type: event.target.value })}><option value="INDIVIDUAL">Individual</option><option value="COMPANY">Company</option></select></label><label className="field"><span>Phone number</span><input required value={profileForm.phone} onChange={(event) => setProfileForm({ ...profileForm, phone: event.target.value })} /></label>{profileForm.customer_type === "COMPANY" && <label className="field field-wide"><span>Company name</span><input required value={profileForm.company_name} onChange={(event) => setProfileForm({ ...profileForm, company_name: event.target.value })} /></label>}<div className="profile-identity field-wide"><strong>{profile.username}</strong><span>{profile.email}</span></div><div className="field-wide"><button className="button button-dark" type="submit">Save profile</button></div></form></section>
-          <section className="panel account-panel"><PanelTitle title="Contact methods" subtitle="Phone, Instagram, TikTok, Messenger and more" />{contacts.map((contact) => <div className="manage-row" key={contact.id}><div><strong>{contact.label || contact.contact_type}</strong><span>{contact.value}</span></div><div className="manage-actions"><button className="row-icon" onClick={() => { setEditingContactId(contact.id); setContactForm({ contact_type: contact.contact_type, label: contact.label, value: contact.value, is_primary: contact.is_primary }); }}><Icon name="edit" size={15} /></button><button className="row-icon danger" onClick={() => void deleteContact(contact.id)}><Icon name="trash" size={15} /></button></div></div>)}<form className="compact-form" onSubmit={saveContact}><div className="form-grid"><label className="field"><span>Contact type</span><select value={contactForm.contact_type} onChange={(event) => setContactForm({ ...contactForm, contact_type: event.target.value as CustomerContact["contact_type"] })}><option value="PHONE">Phone</option><option value="INSTAGRAM">Instagram</option><option value="TIKTOK">TikTok</option><option value="MESSENGER">Messenger</option><option value="WHATSAPP">WhatsApp</option><option value="FACEBOOK">Facebook</option><option value="OTHER">Other</option></select></label><label className="field"><span>Label</span><input value={contactForm.label} onChange={(event) => setContactForm({ ...contactForm, label: event.target.value })} placeholder="Personal / Work" /></label><label className="field field-wide"><span>Contact link or number</span><input required value={contactForm.value} onChange={(event) => setContactForm({ ...contactForm, value: event.target.value })} placeholder="@username or phone number" /></label><label className="check-field field-wide"><input type="checkbox" checked={contactForm.is_primary} onChange={(event) => setContactForm({ ...contactForm, is_primary: event.target.checked })} /> Primary contact</label></div><div className="form-actions"><button className="button button-outline" type="submit">{editingContactId ? "Update contact" : "Add contact"}</button>{editingContactId && <button type="button" className="text-button" onClick={() => { setEditingContactId(null); setContactForm({ contact_type: "INSTAGRAM", label: "", value: "", is_primary: false }); }}>Cancel</button>}</div></form></section>
-          <section className="panel account-panel field-wide"><PanelTitle title="Delivery addresses" subtitle="Save addresses to make future delivery checkout faster" />{addresses.map((address) => <div className="manage-row" key={address.id}><div><strong>{address.label} {address.is_default && <span className="mini-label">DEFAULT</span>}</strong><span>{address.recipient_name} · {address.phone}</span><small>{address.address_line}, {address.city}, {address.wilaya}</small></div><div className="manage-actions"><button className="row-icon" onClick={() => { setEditingAddressId(address.id); setAddressForm({ label: address.label, recipient_name: address.recipient_name, phone: address.phone, address_line: address.address_line, city: address.city, wilaya: address.wilaya, postal_code: address.postal_code, delivery_notes: address.delivery_notes, is_default: address.is_default }); }}><Icon name="edit" size={15} /></button><button className="row-icon danger" onClick={() => void deleteAddress(address.id)}><Icon name="trash" size={15} /></button></div></div>)}<form className="compact-form" onSubmit={saveAddress}><div className="form-grid"><label className="field"><span>Label</span><input value={addressForm.label} onChange={(event) => setAddressForm({ ...addressForm, label: event.target.value })} /></label><label className="field"><span>Recipient name</span><input required value={addressForm.recipient_name} onChange={(event) => setAddressForm({ ...addressForm, recipient_name: event.target.value })} /></label><label className="field"><span>Phone</span><input required value={addressForm.phone} onChange={(event) => setAddressForm({ ...addressForm, phone: event.target.value })} /></label><label className="field"><span>City</span><input required value={addressForm.city} onChange={(event) => setAddressForm({ ...addressForm, city: event.target.value })} /></label><label className="field"><span>Wilaya</span><input required value={addressForm.wilaya} onChange={(event) => setAddressForm({ ...addressForm, wilaya: event.target.value })} /></label><label className="field"><span>Postal code</span><input value={addressForm.postal_code} onChange={(event) => setAddressForm({ ...addressForm, postal_code: event.target.value })} /></label><label className="field field-wide"><span>Address</span><textarea required value={addressForm.address_line} onChange={(event) => setAddressForm({ ...addressForm, address_line: event.target.value })} /></label><label className="field field-wide"><span>Delivery notes</span><textarea value={addressForm.delivery_notes} onChange={(event) => setAddressForm({ ...addressForm, delivery_notes: event.target.value })} /></label><label className="check-field field-wide"><input type="checkbox" checked={addressForm.is_default} onChange={(event) => setAddressForm({ ...addressForm, is_default: event.target.checked })} /> Make default address</label></div><div className="form-actions"><button className="button button-outline" type="submit">{editingAddressId ? "Update address" : "Add address"}</button>{editingAddressId && <button className="text-button" type="button" onClick={() => setEditingAddressId(null)}>Cancel</button>}</div></form></section></div>}</section>}
+  function StaffSales() {
+    return <><div className="page-heading-row"><div><span className="page-kicker">SALES & CASH JOURNAL</span><h1>Sales journal</h1><p>Review every sale, download invoices, collect remaining balances, and register returns.</p></div><button className="button button-primary" type="button" onClick={() => goToStaffView('pos')}>New sale <span>＋</span></button></div><label className="search-box wide-search"><span>⌕</span><input value={saleSearch} onChange={(event) => setSaleSearch(event.target.value)} placeholder="Search by reference, customer, or product..." /><button type="button" onClick={() => void refreshSales()}>Refresh</button></label><section className="panel-card table-panel"><div className="panel-title-row"><div><span className="panel-kicker">ALL TRANSACTIONS</span><h2>{filteredSales.length} sales</h2></div><span className="mini-pill">CASH & OFFLINE</span></div>{filteredSales.length ? <div className="table-scroll"><table className="data-table"><thead><tr><th>Sale reference</th><th>Customer</th><th>Date</th><th>Fulfilment</th><th>Total</th><th>Balance</th><th>Status</th><th>Actions</th></tr></thead><tbody>{filteredSales.map((sale) => <tr key={sale.id}><td className="reference-cell">{sale.reference}</td><td>{sale.customer_name || 'Walk-in'}</td><td>{dateLabel(sale.created_at)}</td><td>{sale.fulfillment_method === 'DELIVERY' ? 'Delivery' : 'In store'}</td><td className="amount-cell">{money(sale.total)}</td><td className={Number(sale.balance_due) > 0 ? 'quantity-low' : ''}>{money(sale.balance_due)}</td><td><StatusPill value={sale.status} /></td><td><div className="table-actions"><button type="button" onClick={() => setSaleFocus(sale)}>Details</button><button type="button" onClick={() => void downloadInvoice(sale)}>PDF</button></div></td></tr>)}</tbody></table></div> : <EmptyState title="No sales found" detail="Change the search or create a new sale." />}</section></>
+  }
 
-      {activeTab === "orders" && role === "customer" && <section className="page-container content-page"><PageTitle eyebrow="ORDER HISTORY" title="My purchases" description="Track your orders, cash payments and invoices." />{sales.length ? <SaleTable sales={sales} staff={false} onView={setDetailsSale} onInvoice={(sale) => void openDocument(`/sales/${sale.id}/invoice-html/`, false)} onPdf={(sale) => void openDocument(`/sales/${sale.id}/invoice-pdf/`, true)} /> : <EmptyState title="No purchases yet" description="Your confirmed store purchases will appear here." />}</section>}
+  function StaffDeliveries() {
+    const deliveryStatuses = ['PENDING', 'READY', 'SHIPPED', 'IN_TRANSIT', 'DELIVERED', 'FAILED']
+    return <><div className="page-heading-row"><div><span className="page-kicker">FULFILMENT CONTROL</span><h1>Delivery tracking</h1><p>Follow every parcel until it is delivered or returned. Returned parcels are added back to stock automatically.</p></div><span className="delivery-counter"><b>{deliveries.length}</b> awaiting closure</span></div>{deliveries.length ? <div className="delivery-board">{deliveries.map((sale) => <article className="delivery-card" key={sale.id}><div className="delivery-card-header"><div><span className="panel-kicker">{sale.reference}</span><h3>{sale.delivery?.recipient_name}</h3><p>{sale.delivery?.phone}</p></div><StatusPill value={sale.delivery?.status || 'PENDING'} /></div><div className="delivery-address"><span>⌖</span><p>{sale.delivery?.address_line}<br />{sale.delivery?.city}, {sale.delivery?.wilaya}</p></div><div className="delivery-facts"><div><small>Order total</small><strong>{money(sale.total)}</strong></div><div><small>Carrier</small><strong>{sale.delivery?.provider_display || '—'}</strong></div><div><small>Tracking</small><strong>{sale.delivery?.tracking_number || 'Not assigned'}</strong></div></div><div className="delivery-items">{sale.items.map((item) => <span key={item.id}>{item.quantity} × {item.product_name}</span>)}</div><div className="delivery-actions"><label className="field-label">Update status<select value={sale.delivery?.status || 'PENDING'} onChange={(event) => void updateDelivery(sale, event.target.value)}>{deliveryStatuses.map((status) => <option key={status} value={status}>{status.replaceAll('_', ' ')}</option>)}</select></label><button className="return-button" type="button" onClick={() => void updateDelivery(sale, 'RETURNED')}>Mark as returned ↶</button></div><p className="delivery-explainer">Mark <b>Delivered</b> when the customer has received the parcel. Mark <b>Returned</b> only when the products are back at the store.</p></article>)}</div> : <EmptyState title="No deliveries awaiting closure" detail="New delivery sales appear here until they are delivered, returned, or cancelled." />}</>
+  }
 
-      {activeTab === "proformas" && (role === "customer" || role === "staff") && <section className="page-container content-page"><PageTitle eyebrow="QUOTATIONS" title="Proforma invoices" description="Create a quotation before confirming a purchase. Proformas do not reserve stock." /><div className="two-column-content"><section className="panel form-panel"><PanelTitle title="Create proforma" subtitle={role === "staff" ? "Prepare a quotation for a customer" : "Prepare a personal quotation"} /><form onSubmit={createProforma} className="form-stack">{role === "staff" && <label className="field"><span>Customer</span><select required value={proformaCustomerId} onChange={(event) => setProformaCustomerId(event.target.value)}><option value="">Select customer</option>{customers.map((customer) => <option key={customer.id} value={customer.user}>{customer.company_name || `${customer.first_name} ${customer.last_name}`.trim() || customer.username} · {customer.phone}</option>)}</select></label>}<div className="form-grid"><label className="field field-wide"><span>Product</span><select value={proformaProductId} onChange={(event) => setProformaProductId(event.target.value)}><option value="">Choose product</option>{products.map((product) => <option key={product.id} value={product.id}>{product.reference} · {product.name} ({money(product.price)})</option>)}</select></label><label className="field"><span>Quantity</span><input type="number" min="1" value={proformaQuantity} onChange={(event) => setProformaQuantity(event.target.value)} /></label>{role === "staff" && <label className="field"><span>Agreed unit price (optional)</span><input type="number" min="0" step="0.01" value={proformaPrice} onChange={(event) => setProformaPrice(event.target.value)} placeholder="Use listed price" /></label>}</div><button className="button button-outline" type="button" onClick={addProformaLine}><Icon name="plus" size={15} /> Add line</button>{proformaLines.length > 0 && <div className="simple-line-list">{proformaLines.map((line, index) => { const product = products.find((row) => row.id === line.product_id); return <div key={`${line.product_id}-${index}`}><span>{line.quantity} × {product?.name || `Product ${line.product_id}`}</span><strong>{money((Number(line.final_unit_price || product?.price || 0) * line.quantity))}</strong><button type="button" className="row-icon danger" onClick={() => setProformaLines((rows) => rows.filter((_, i) => i !== index))}><Icon name="trash" size={14} /></button></div>; })}</div>}<label className="field"><span>Valid until</span><input type="date" value={proformaValidUntil} onChange={(event) => setProformaValidUntil(event.target.value)} /></label><label className="field"><span>Note</span><textarea value={proformaNote} onChange={(event) => setProformaNote(event.target.value)} /></label><button className="button button-dark" type="submit">Create proforma</button></form></section><section className="panel list-panel"><PanelTitle title="Your proformas" subtitle="HTML and PDF versions are available" />{proformas.length ? proformas.map((item) => <div className="document-row" key={item.id}><div><strong>{item.reference}</strong><span>{dateTime(item.created_at)} · {money(item.total)}</span><small>{role === "staff" ? item.customer_name : item.status}</small></div><div className="document-actions"><StatusBadge value={item.status} /><button className="row-icon" title="Open HTML" onClick={() => void openDocument(`/proformas/${item.id}/html/`, false)}><Icon name="receipt" size={15} /></button><button className="row-icon" title="Download PDF" onClick={() => void openDocument(`/proformas/${item.id}/pdf/`, true)}><Icon name="arrow" size={15} /></button>{(item.status === "ISSUED" || item.status === "ACCEPTED") && <button className="button button-small button-outline" onClick={() => void convertProforma(item)}>Convert</button>}</div></div>) : <EmptyState title="No proformas" description="Your created quotations will appear here." />}</section></div></section>}
+  function StaffCustomers() {
+    return <><div className="page-heading-row"><div><span className="page-kicker">CUSTOMER RELATIONSHIPS</span><h1>Customers</h1><p>Create customer accounts, review their purchase history, and understand what they buy.</p></div><button className="button button-primary" type="button" onClick={() => setCustomerCreateOpen(true)}>Add customer <span>＋</span></button></div><label className="search-box wide-search"><span>⌕</span><input value={customerSearch} onChange={(event) => setCustomerSearch(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void refreshCustomers() }} placeholder="Search name, email, phone, or company..." /><button type="button" onClick={() => void refreshCustomers()}>Search</button></label><section className="customer-grid">{filteredCustomers.map((customer) => <article className="customer-card" key={customer.id}><div className="customer-card-top"><div className="customer-avatar">{initials(normalName(customer))}</div><span className="customer-type">{customer.customer_type === 'COMPANY' ? 'COMPANY' : 'INDIVIDUAL'}</span></div><h3>{normalName(customer)}</h3><p>{customer.email}</p><p>{customer.phone}</p><div className="customer-card-bottom"><span>@{customer.username}</span><button type="button" onClick={() => void openCustomerHistory(customer)}>View history ↗</button></div></article>)}</section>{!filteredCustomers.length && <EmptyState title="No customers found" detail="Create a customer account or change your search." />}</>
+  }
 
-      {activeTab === "pos" && role === "staff" && <section className="page-container content-page"><PageTitle eyebrow="STAFF WORKSPACE" title="Point of sale" description="Create a sale for a customer or a walk-in purchase. Record cash received now or later." /><div className="pos-layout"><section className="panel pos-builder"><PanelTitle title="Build a sale" subtitle="Add products and set an optional final price per line." /><form onSubmit={submitPosSale} className="form-stack"><label className="field"><span>Customer account (optional)</span><select value={posCustomerId} onChange={(event) => setPosCustomerId(event.target.value)}><option value="">Walk-in customer</option>{customers.map((customer) => <option key={customer.id} value={customer.user}>{customer.company_name || `${customer.first_name} ${customer.last_name}`.trim() || customer.username}</option>)}</select></label><div className="form-grid"><label className="field field-wide"><span>Product</span><select value={posProductId} onChange={(event) => setPosProductId(event.target.value)}><option value="">Select available product</option>{products.filter((product) => product.quantity > 0).map((product) => <option key={product.id} value={product.id}>{product.reference} · {product.name} — {money(product.price)} (qty {product.quantity})</option>)}</select></label><label className="field"><span>Quantity</span><input type="number" min="1" value={posQuantity} onChange={(event) => setPosQuantity(event.target.value)} /></label><label className="field"><span>Final unit price (optional)</span><input type="number" min="0" step="0.01" value={posFinalPrice} onChange={(event) => setPosFinalPrice(event.target.value)} placeholder={posProduct ? money(posProduct.price) : "Listed price"} /></label><label className="field field-wide"><span>Discount reason (required when discounted)</span><input value={posDiscountReason} onChange={(event) => setPosDiscountReason(event.target.value)} placeholder="Customer discount / bulk purchase..." /></label></div><button className="button button-outline" type="button" onClick={addPosLine}><Icon name="plus" size={15} /> Add product to sale</button>
-              {posLines.length > 0 && <div className="pos-lines">{posLines.map((line) => { const product = products.find((row) => row.id === line.product_id); return <div className="pos-line" key={line.product_id}><div><strong>{product?.name}</strong><small>{product?.reference}</small><label className="pos-qty-inline"><span>Qty</span><input type="number" min="1" value={line.quantity} onChange={(event) => updatePosLine(line.product_id, { quantity: Math.max(1, Number(event.target.value) || 1) })} /></label></div><strong>{money(Number(line.final_unit_price || product?.price || 0) * line.quantity)}</strong><button type="button" className="row-icon danger" onClick={() => setPosLines((rows) => rows.filter((row) => row.product_id !== line.product_id))}><Icon name="trash" size={15} /></button></div>; })}</div>}
-              <div className="form-divider" /><div className="form-grid"><label className="field"><span>Purchase method</span><select value={posMethod} onChange={(event) => setPosMethod(event.target.value as "IN_STORE" | "DELIVERY")}><option value="IN_STORE">In-store collection</option><option value="DELIVERY">Delivery</option></select></label><label className="field"><span>Cash received now (DZD)</span><input type="number" min="0" step="0.01" value={posCash} onChange={(event) => setPosCash(event.target.value)} /></label><label className="field"><span>Delivery fee (DZD)</span><input type="number" min="0" step="0.01" disabled={posMethod !== "DELIVERY"} value={posShipping} onChange={(event) => setPosShipping(event.target.value)} /></label><label className="field"><span>Customer note</span><input value={posNote} onChange={(event) => setPosNote(event.target.value)} /></label></div>
-              {posMethod === "DELIVERY" && <DeliveryFields value={posDelivery} onChange={setPosDelivery} />}
-              <div className="pos-submit-row"><div><span>Sale total</span><strong>{money(posTotal)}</strong></div><button className="button button-dark" type="submit" disabled={busy || posLines.length === 0}>{busy ? "Saving..." : "Confirm sale"}</button></div>
-            </form></section><aside className="pos-aside"><div className="panel mini-stat-panel"><span className="eyebrow">TODAY'S SALES</span><strong>{money(sales.filter((sale) => sale.created_at.slice(0, 10) === new Date().toISOString().slice(0, 10)).reduce((sum, sale) => sum + Number(sale.total), 0))}</strong><small>Value of sales loaded in this workspace</small></div><div className="panel note-panel"><div className="note-icon"><Icon name="cash" size={20} /></div><h3>Cash-only checkout</h3><p>Every payment is recorded as cash. You can record a partial cash collection now and add the remaining amount later from the sales journal.</p></div><div className="panel note-panel"><div className="note-icon"><Icon name="truck" size={20} /></div><h3>Delivery workflow</h3><p>Delivery orders automatically create a task for the Delivery group in your Management app.</p></div></aside></div></section>}
+  function StaffProformas() {
+    return <><div className="page-heading-row"><div><span className="page-kicker">QUOTATIONS & PROFORMA</span><h1>Proforma documents</h1><p>Prepare a quotation for a customer, agree the product prices, and download it as a PDF.</p></div><button className="button button-primary" type="button" onClick={() => { setProformaLines([]); setProformaCreateOpen(true) }}>Create proforma <span>＋</span></button></div><section className="panel-card table-panel"><div className="panel-title-row"><div><span className="panel-kicker">DOCUMENT REGISTER</span><h2>{proformas.length} quotations</h2></div><span className="mini-pill">PDF READY</span></div>{proformas.length ? <div className="table-scroll"><table className="data-table"><thead><tr><th>Reference</th><th>Customer</th><th>Issued</th><th>Valid until</th><th>Amount</th><th>Status</th><th>Document</th></tr></thead><tbody>{proformas.map((quote) => <tr key={quote.id}><td className="reference-cell">{quote.reference}</td><td>{quote.customer_name}</td><td>{dateLabel(quote.created_at)}</td><td>{dateLabel(quote.valid_until)}</td><td className="amount-cell">{money(quote.total)}</td><td><StatusPill value={quote.status} /></td><td><button className="table-text-action" type="button" onClick={() => void downloadProforma(quote)}>Download PDF ↓</button></td></tr>)}</tbody></table></div> : <EmptyState title="No proforma documents" detail="Create a quotation for a customer. It will be saved here for future reference." />}</section></>
+  }
 
-      {activeTab === "journal" && role === "staff" && <section className="page-container content-page"><PageTitle eyebrow="SALES & DEMAND" title="Sales journal" description="Filter sales by date, product or reference, and review the products customers buy most." /><div className="journal-filters panel"><label className="field"><span>Search</span><input value={saleSearch} onChange={(event) => setSaleSearch(event.target.value)} placeholder="Sale reference / customer / item" /></label><label className="field"><span>From</span><input type="date" value={saleDateFrom} onChange={(event) => setSaleDateFrom(event.target.value)} /></label><label className="field"><span>To</span><input type="date" value={saleDateTo} onChange={(event) => setSaleDateTo(event.target.value)} /></label><label className="field"><span>Product</span><select value={saleProductFilter} onChange={(event) => setSaleProductFilter(event.target.value)}><option value="">All products</option>{products.map((product) => <option key={product.id} value={product.id}>{product.reference} · {product.name}</option>)}</select></label><button className="button button-dark" onClick={() => void loadJournal()}>Apply filters</button></div><div className="journal-summary-grid"><div className="summary-card"><span>Sales in result</span><strong>{sales.length}</strong></div><div className="summary-card"><span>Gross total</span><strong>{money(sales.reduce((sum, sale) => sum + Number(sale.total), 0))}</strong></div><div className="summary-card"><span>Cash collected</span><strong>{money(sales.reduce((sum, sale) => sum + Number(sale.amount_paid), 0))}</strong></div><div className="summary-card"><span>Outstanding</span><strong>{money(sales.reduce((sum, sale) => sum + Number(sale.balance_due), 0))}</strong></div></div><div className="panel table-panel"><PanelTitle title="Sales" subtitle="Newest transactions first" /><SaleTable sales={sales} staff onView={setDetailsSale} onInvoice={(sale) => void openDocument(`/sales/${sale.id}/invoice-html/`, false)} onPdf={(sale) => void openDocument(`/sales/${sale.id}/invoice-pdf/`, true)} onCash={setCashSale} onComplete={completeSale} onCancel={cancelSale} onReturn={returnSale} /></div><div className="panel table-panel top-products-panel"><PanelTitle title="Most sold products" subtitle="Ranked by total units sold in the selected date range" /><div className="table-wrap"><table><thead><tr><th>RANK</th><th>PRODUCT</th><th>REFERENCE</th><th>UNITS SOLD</th><th>REVENUE</th></tr></thead><tbody>{mostSold.slice(0, 20).map((row, index) => <tr key={row.product_id}><td>#{index + 1}</td><td><strong>{row.product_name}</strong></td><td><code>{row.product_reference}</code></td><td>{row.units_sold}</td><td>{money(row.revenue)}</td></tr>)}</tbody></table>{!mostSold.length && <EmptyState title="No sales data" description="Most-sold products will appear after sales are recorded." />}</div></div></section>}
+  function StaffKits() {
+    const selected = formationList.find((formation) => formation.slug === selectedFormation)
+    return <><div className="page-heading-row"><div><span className="page-kicker">SCHOOL × STORE CONNECTION</span><h1>Formation kits</h1><p>Link store products to practical formations and check the material availability for each season.</p></div><a className="button button-secondary" href="/formations/">Open formations workspace ↗</a></div><div className="kits-layout"><section className="panel-card kit-editor"><div className="panel-title-row"><div><span className="panel-kicker">PRODUCT REQUIREMENTS</span><h2>Products for a formation</h2></div><span className="mini-pill">SHARED CATALOGUE</span></div><label className="field-label">Choose a formation<select value={selectedFormation} onChange={(event) => setSelectedFormation(event.target.value)}><option value="">Select formation</option>{formationList.map((formation) => <option key={formation.id} value={formation.slug}>{formation.title}</option>)}</select></label>{selected ? <><div className="formation-selection-summary"><strong>{selected.title}</strong><small>{selected.is_published ? 'Published formation' : 'Draft formation'} · {formationProducts.length} linked products</small></div><div className="kit-product-list">{products.map((product) => <label className="kit-product-row" key={product.id}><input type="checkbox" checked={formationProducts.includes(product.id)} onChange={(event) => setFormationProducts((current) => event.target.checked ? [...current, product.id] : current.filter((id) => id !== product.id))} /><ProductVisual product={product} /><span><strong>{product.name}</strong><small>{product.reference} · {product.quantity} in stock</small></span><b>{money(product.price)}</b></label>)}</div><button className="button button-primary full-button" type="button" onClick={() => void saveFormationKit()}>Save formation products <span>✓</span></button></> : <EmptyState title="Choose a formation" detail="Select a formation above to link its required products." />}</section><section className="panel-card season-kit-panel"><div className="panel-title-row"><div><span className="panel-kicker">SEASON PREPARATION</span><h2>Material availability</h2></div><span className="mini-pill">LIVE STOCK CHECK</span></div><label className="field-label">Choose a season<select value={selectedSeason} onChange={(event) => setSelectedSeason(event.target.value)}><option value="">Select season</option>{seasons.map((season) => <option key={season.id} value={season.id}>{season.name} · {season.target_title}</option>)}</select></label>{seasonKit ? <><div className="season-kit-summary"><strong>{seasonKit.season_name}</strong><small>{seasonKit.confirmed_students} confirmed learners · {seasonKit.target_title}</small></div>{seasonKit.components.length ? <div className="season-components">{seasonKit.components.map((component) => <div className="season-component" key={component.product_id}><span className={`availability-dot ${component.is_available ? 'available' : 'missing'}`} /><div><strong>{component.product_name}</strong><small>{component.quantity_per_student} per learner · need {component.required_total}</small></div><b>{component.available_quantity} available</b></div>)}</div> : <EmptyState title="No component list configured" detail="The selected season has no saved component rows yet." />}</> : <EmptyState title="Select a season" detail="The material check compares required quantities with current stock." />}</section></div><div className="info-callout"><span>i</span><p>Product links are saved through the backend’s existing <code>required_product_ids</code> field. Season preparation reads the separate component list returned by the existing season API; the current backend does not expose write operations for per-student quantities or optional-item notes in this workflow.</p></div></>
+  }
 
-      {activeTab === "customers" && role === "staff" && <section className="page-container content-page"><PageTitle eyebrow="CUSTOMER ACCOUNTS" title="Customers" description="Create customer accounts for people who call, visit the store or contact you online." /><div className="two-column-content customers-layout"><section className="panel form-panel"><PanelTitle title="Create customer account" subtitle="The customer can use these credentials to sign in later." /><form className="form-stack" onSubmit={createStaffCustomer}><div className="form-grid"><label className="field"><span>Username</span><input required value={newCustomer.username} onChange={(event) => setNewCustomer({ ...newCustomer, username: event.target.value })} /></label><label className="field"><span>Email</span><input required type="email" value={newCustomer.email} onChange={(event) => setNewCustomer({ ...newCustomer, email: event.target.value })} /></label><label className="field"><span>Password</span><input required minLength={8} type="password" value={newCustomer.password} onChange={(event) => setNewCustomer({ ...newCustomer, password: event.target.value })} /></label><label className="field"><span>Phone</span><input required value={newCustomer.phone} onChange={(event) => setNewCustomer({ ...newCustomer, phone: event.target.value })} /></label><label className="field"><span>First name</span><input value={newCustomer.first_name} onChange={(event) => setNewCustomer({ ...newCustomer, first_name: event.target.value })} /></label><label className="field"><span>Last name</span><input value={newCustomer.last_name} onChange={(event) => setNewCustomer({ ...newCustomer, last_name: event.target.value })} /></label><label className="field field-wide"><span>Account type</span><select value={newCustomer.customer_type} onChange={(event) => setNewCustomer({ ...newCustomer, customer_type: event.target.value as "INDIVIDUAL" | "COMPANY" })}><option value="INDIVIDUAL">Individual</option><option value="COMPANY">Company</option></select></label>{newCustomer.customer_type === "COMPANY" && <label className="field field-wide"><span>Company name</span><input required value={newCustomer.company_name} onChange={(event) => setNewCustomer({ ...newCustomer, company_name: event.target.value })} /></label>}</div><button className="button button-dark" type="submit" disabled={busy}>{busy ? "Creating..." : "Create account"}</button></form></section><section className="panel list-panel"><div className="panel-heading-inline"><PanelTitle title="Customer directory" subtitle={`${customers.length} accounts`} /><label className="search-field compact-search"><Icon name="search" size={16} /><input value={customerSearch} onChange={(event) => setCustomerSearch(event.target.value)} placeholder="Search customers" /></label></div>{filteredCustomers.map((customer) => <div className="customer-row" key={customer.id}><div className="customer-avatar">{(customer.company_name || customer.first_name || customer.username).slice(0, 1).toUpperCase()}</div><div className="customer-row-main"><strong>{customer.company_name || `${customer.first_name} ${customer.last_name}`.trim() || customer.username}</strong><span>{customer.email}</span><small>{customer.phone} · {customer.customer_type === "COMPANY" ? "Company" : "Individual"}</small></div><div className="customer-contact-count"><b>{customer.addresses?.length || 0}</b><small>addresses</small></div><button className="row-icon" title="Customer history" onClick={() => setHistoryCustomer(customer)}><Icon name="chart" size={15} /></button><button className="row-icon danger" title="Deactivate customer account" onClick={() => void deactivateCustomer(customer)}><Icon name="trash" size={15} /></button></div>)}{!filteredCustomers.length && <EmptyState title="No customers found" description="Create a customer account or change your search." />}</section></div></section>}
+  function CustomerShop() {
+    return <>{ShopGrid()}{role === 'guest' && <section className="guest-order-note"><div><span className="page-kicker">READY WHEN YOU ARE</span><h2>Save products and build your cart.</h2><p>Create a customer account to keep a wishlist, prepare your order, and request a proforma quotation.</p></div><button className="button button-primary" type="button" onClick={() => { setAuthMode('register'); setAuthOpen(true) }}>Create an account <span>↗</span></button></section>}</>
+  }
 
-      {activeTab === "pricing" && role === "staff" && <section className="page-container content-page"><PageTitle eyebrow="INVENTORY CONNECTION" title="Prices & stock" description="Update cost and selling prices, receive stock and review stock movements. Product creation remains in the Stock app." /><div className="pricing-layout"><section className="panel table-panel"><div className="panel-heading-inline"><PanelTitle title="Product prices" subtitle="Selling price is shown to customers; purchase cost is staff-only." /><label className="search-field compact-search"><Icon name="search" size={16} /><input value={staffProductSearch} onChange={(event) => setStaffProductSearch(event.target.value)} placeholder="Search products" /></label></div><div className="table-wrap"><table><thead><tr><th>PRODUCT</th><th>STOCK</th><th>PURCHASE COST</th><th>SELL PRICE</th><th /></tr></thead><tbody>{products.filter((p) => `${p.name} ${p.reference}`.toLowerCase().includes(staffProductSearch.toLowerCase())).map((product) => <tr key={product.id}><td><div className="table-product"><div className="table-thumb">{productImage(product.image) ? <img src={productImage(product.image)} alt="" /> : <Icon name="box" />}</div><div><strong>{product.name}</strong><small>{product.reference}</small></div></div></td><td>{product.quantity}</td><td>{money(product.purchase_price || "0")}</td><td><strong>{money(product.price)}</strong></td><td><div className="table-actions"><button className="button button-small button-outline" onClick={() => openPriceEditor(product)}>Edit prices</button><button className="row-icon" title="Product history" onClick={() => setHistoryProduct(product)}><Icon name="chart" size={15} /></button></div></td></tr>)}</tbody></table></div></section><section className="panel form-panel"><PanelTitle title="Stock movement" subtitle="Use IN for received stock or ADJUSTMENT to set the verified total." /><form className="form-stack" onSubmit={createStockMovement}><label className="field"><span>Product</span><select required value={stockForm.product_id} onChange={(event) => setStockForm({ ...stockForm, product_id: event.target.value })}><option value="">Select product</option>{products.map((product) => <option key={product.id} value={product.id}>{product.reference} · {product.name}</option>)}</select></label><label className="field"><span>Action</span><select value={stockForm.action_type} onChange={(event) => setStockForm({ ...stockForm, action_type: event.target.value as "IN" | "ADJUSTMENT", quantity: "1" })}><option value="IN">Stock in — add units</option><option value="ADJUSTMENT">Adjustment — set total stock</option></select></label><label className="field"><span>{stockForm.action_type === "IN" ? "Quantity received" : "New total quantity"}</span><input required type="number" min={stockForm.action_type === "IN" ? 1 : 0} value={stockForm.quantity} onChange={(event) => setStockForm({ ...stockForm, quantity: event.target.value })} /></label><label className="field"><span>New purchase cost (optional)</span><input type="number" min="0" step="0.01" value={stockForm.new_purchase_price} onChange={(event) => setStockForm({ ...stockForm, new_purchase_price: event.target.value })} placeholder="Leave unchanged" /></label><label className="field"><span>Movement note</span><textarea value={stockForm.note} onChange={(event) => setStockForm({ ...stockForm, note: event.target.value })} placeholder="Supplier, invoice reference, stock count..." /></label><button className="button button-dark" type="submit">Record movement</button></form></section></div><section className="panel table-panel movement-panel"><PanelTitle title="Recent stock movements" subtitle="Latest 200 records from the shared Stock ledger" /><div className="table-wrap"><table><thead><tr><th>DATE</th><th>PRODUCT</th><th>ACTION</th><th>QUANTITY</th><th>WORKER</th><th>NOTE</th></tr></thead><tbody>{movements.slice(0, 40).map((movement) => <tr key={movement.id}><td>{dateTime(movement.update_date)}</td><td><strong>{movement.product_name}</strong><small className="table-subline">{movement.reference}</small></td><td><StatusBadge value={movement.action_type} /></td><td>{movement.quantity}</td><td>{movement.user}</td><td>{movement.note || "—"}</td></tr>)}</tbody></table></div></section></section>}
+  function CustomerCart() {
+    return <><div className="page-heading-row"><div><span className="page-kicker">YOUR SELECTION</span><h1>Shopping cart</h1><p>Review quantities and submit your order request. Payment is arranged offline with our team.</p></div><button className="button button-secondary" type="button" onClick={() => setActiveCustomerView('shop')}>Continue shopping <span>↗</span></button></div><div className="cart-layout"><section className="panel-card cart-items-panel"><div className="panel-title-row"><div><span className="panel-kicker">CART ITEMS</span><h2>{cart?.item_count ?? 0} products</h2></div></div>{cart?.items?.length ? cart.items.map((item) => <div className="cart-item-row" key={item.id}><ProductVisual product={item.product} /><div className="cart-item-info"><strong>{item.product.name}</strong><small>{item.product.reference} · {money(item.product.price)} each</small><button className="table-text-action" type="button" onClick={() => void removeCartItem(item.id)}>Remove</button></div><div className="quantity-control"><button type="button" onClick={() => void setCartQuantity(item.id, item.quantity - 1)} aria-label="Decrease quantity">−</button><span>{item.quantity}</span><button type="button" onClick={() => void setCartQuantity(item.id, item.quantity + 1)} aria-label="Increase quantity">＋</button></div><strong className="cart-line-total">{money(item.line_total)}</strong></div>) : <EmptyState title="Your cart is empty" detail="Browse the catalogue and add products that you need." action={<button className="text-button" type="button" onClick={() => setActiveCustomerView('shop')}>Explore products →</button>} />}</section><form className="panel-card checkout-panel" onSubmit={(event) => void checkout(event)}><span className="panel-kicker">ORDER REQUEST</span><h2>Checkout details</h2><div className="order-total"><span>Subtotal</span><strong>{money(cartSubtotal)}</strong></div><label className="field-label">How would you like to receive it?<select name="fulfillment_method" value={checkoutFulfillment} onChange={(event) => setCheckoutFulfillment(event.target.value as 'IN_STORE' | 'DELIVERY')}><option value="IN_STORE">Collect from the store</option><option value="DELIVERY">Delivery</option></select></label>{checkoutFulfillment === 'DELIVERY' && <div className="checkout-delivery-fields"><label className="field-label">Recipient name<input name="recipient_name" placeholder="Full name" required /></label><label className="field-label">Phone number<input name="phone" placeholder="05 xx xx xx xx" required /></label><label className="field-label">Address<input name="address_line" placeholder="Street, building, details" required /></label><div className="form-two-col"><label className="field-label">City<input name="city" placeholder="City" required /></label><label className="field-label">Wilaya<input name="wilaya" placeholder="Wilaya" required /></label></div><label className="field-label">Delivery service<select name="provider"><option value="IN_HOUSE">Store delivery</option><option value="YALIDINE">Yalidine</option><option value="ALGERIA_POST">Algérie Poste</option><option value="OTHER">Other carrier</option></select></label></div>}<label className="field-label">Order note<textarea name="customer_note" rows={3} placeholder="Any details our team should know?" /></label><button className="button button-primary full-button" type="submit" disabled={!cart?.items.length}>Submit order request <span>→</span></button><button className="button button-secondary full-button" type="button" disabled={!cart?.items.length} onClick={() => void createCustomerProforma()}>Download proforma PDF <span>↓</span></button><p className="form-hint">No online payment is collected. Our team will contact you to confirm the order, payment, and delivery.</p></form></div></>
+  }
 
-      {activeTab === "deliveries" && role === "staff" && <section className="page-container content-page"><PageTitle eyebrow="DELIVERY OPERATIONS" title="Deliveries" description="Prepare orders, record carrier tracking details and update delivery progress. Returns restore stock automatically." /><section className="panel table-panel"><PanelTitle title="Awaiting delivery" subtitle="Sales still waiting to go out or in transit. Record a return when a parcel comes back." /><div className="table-wrap"><table><thead><tr><th>SALE</th><th>CUSTOMER</th><th>DESTINATION</th><th>TOTAL</th><th>PAYMENT</th><th>DELIVERY</th><th>ACTION</th></tr></thead><tbody>{awaitingSales.map((sale) => <tr key={sale.id}><td><code>{sale.reference}</code><small className="table-subline">{dateTime(sale.created_at)}</small></td><td><strong>{sale.customer_name || "Walk-in customer"}</strong><small className="table-subline">{sale.customer_phone}</small></td><td>{sale.delivery ? `${sale.delivery.city}, ${sale.delivery.wilaya}` : "—"}<small className="table-subline">{sale.delivery?.recipient_name}</small></td><td><strong>{money(sale.total)}</strong></td><td><StatusBadge value={sale.payment_status} /></td><td><StatusBadge value={sale.delivery?.status || "PENDING"} /></td><td><button className="button button-small button-outline return-button" onClick={() => void returnSale(sale)}>Mark returned</button></td></tr>)}</tbody></table>{!awaitingSales.length && <EmptyState title="Nothing awaiting delivery" description="Delivery orders that are not delivered yet will appear here until they are delivered or returned." />}</div></section><section className="panel table-panel"><PanelTitle title="Delivery records" subtitle="Every delivery created by checkout or the point of sale." /><div className="table-wrap"><table><thead><tr><th>SALE</th><th>RECIPIENT</th><th>DESTINATION</th><th>PROVIDER</th><th>STATUS</th><th>TRACKING</th><th>UPDATE</th></tr></thead><tbody>{deliveries.map((delivery) => <DeliveryRow key={delivery.id} delivery={delivery} onSave={updateDelivery} onReturn={returnDelivery} />)}</tbody></table>{!deliveries.length && <EmptyState title="No delivery orders" description="Delivery orders created through checkout will appear here." />}</div></section></section>}
-    </main>
+  function CustomerWishlist() {
+    return <><div className="page-heading-row"><div><span className="page-kicker">SAVED FOR LATER</span><h1>Your wishlist</h1><p>Keep the products you are considering in one place.</p></div><button className="button button-secondary" type="button" onClick={() => setActiveCustomerView('shop')}>Explore products <span>↗</span></button></div>{wishlist.length ? <div className="product-grid">{wishlist.map((item) => <div key={item.id} className="wishlist-product-wrap">{ShopProductCard({ product: item.product })}<button className="wishlist-remove" type="button" onClick={() => void toggleWishlist(item.product)}>Remove from wishlist</button></div>)}</div> : <EmptyState title="Nothing saved yet" detail="Tap the heart on a product to add it to your wishlist." action={<button className="text-button" type="button" onClick={() => setActiveCustomerView('shop')}>Browse the store →</button>} />}</>
+  }
 
-    <footer className="site-footer"><div className="page-container footer-main"><div className="footer-brand-block"><div className="footer-brand"><span className="brand-mark"><span /><span /><span /></span><div><strong>LEARN ME STORE</strong><small>Electronic components & maker supplies</small></div></div><p>Practical kits and components for students, makers and engineers. Cash payment only, store pickup or delivery across Algeria.</p></div><div className="footer-contact"><span className="eyebrow">CONTACT US</span><a href="tel:+213540175075"><Icon name="phone" size={14} /> 0540 17 50 75</a><a href="mailto:Learn.me.schooldz@gmail.com"><Icon name="mail" size={14} /> Learn.me.schooldz@gmail.com</a><a href="https://t.me/learnmeschool" target="_blank" rel="noreferrer"><Icon name="send" size={14} /> t.me/learnmeschool</a><a href="https://tiktok.com/@learn_me_dz" target="_blank" rel="noreferrer"><Icon name="arrow" size={14} /> tiktok.com/@learn_me_dz</a><a href="https://instagram.com/learn_me_dz" target="_blank" rel="noreferrer"><Icon name="heart" size={14} /> instagram.com/learn_me_dz</a></div><div className="footer-links"><span className="eyebrow">EXPLORE</span><a href="/">Home</a><a href="/formations/">Learn Me school</a><a href="/store/">Circuit Store</a><a href="/admin/">Staff admin</a></div></div><div className="page-container footer-bottom"><p>© {new Date().getFullYear()} Circuit Store · Cash payment only · Algeria</p><span>Built for makers, students and engineers.</span></div></footer>
+  function CustomerOrders() {
+    return <><div className="page-heading-row"><div><span className="page-kicker">YOUR ACTIVITY</span><h1>Orders & quotations</h1><p>Track your orders and download previously created proforma documents.</p></div></div><section className="panel-card table-panel"><div className="panel-title-row"><div><span className="panel-kicker">ORDER HISTORY</span><h2>Your orders</h2></div></div>{loadingOrders ? <div className="loading-state">Loading your orders…</div> : customerSales.length ? <div className="table-scroll"><table className="data-table"><thead><tr><th>Reference</th><th>Created</th><th>Items</th><th>Total</th><th>Payment</th><th>Order status</th><th>Invoice</th></tr></thead><tbody>{customerSales.map((sale) => <tr key={sale.id}><td className="reference-cell">{sale.reference}</td><td>{dateLabel(sale.created_at)}</td><td>{sale.items.reduce((sum, item) => sum + item.quantity, 0)}</td><td>{money(sale.total)}</td><td><StatusPill value={sale.payment_status} /></td><td><StatusPill value={sale.status} /></td><td><button className="table-text-action" type="button" onClick={() => void downloadInvoice(sale)}>PDF ↓</button></td></tr>)}</tbody></table></div> : <EmptyState title="No orders yet" detail="When you submit an order request, it will appear here." />}</section><section className="panel-card table-panel customer-quotes-panel"><div className="panel-title-row"><div><span className="panel-kicker">DOCUMENTS</span><h2>Proforma quotations</h2></div></div>{customerQuotes.length ? <div className="table-scroll"><table className="data-table"><thead><tr><th>Reference</th><th>Created</th><th>Valid until</th><th>Total</th><th>Status</th><th>PDF</th></tr></thead><tbody>{customerQuotes.map((quote) => <tr key={quote.id}><td className="reference-cell">{quote.reference}</td><td>{dateLabel(quote.created_at)}</td><td>{dateLabel(quote.valid_until)}</td><td>{money(quote.total)}</td><td><StatusPill value={quote.status} /></td><td><button className="table-text-action" type="button" onClick={() => void downloadProforma(quote)}>Download ↓</button></td></tr>)}</tbody></table></div> : <div className="soft-empty">No proforma quotations have been created yet.</div>}</section></>
+  }
 
-    {selectedProduct && <Modal title={selectedProduct.name} onClose={() => setSelectedProduct(null)} wide><div className="product-detail"><div className="detail-image">{productImage(selectedProduct.image) ? <img src={productImage(selectedProduct.image)} alt={selectedProduct.name} /> : <div className="product-placeholder"><Icon name="box" size={42} /><span>COMPONENT</span></div>}</div><div className="detail-info"><span className="product-ref">{selectedProduct.reference}</span><h2>{selectedProduct.name}</h2><div className="detail-location"><Icon name="pin" size={15} /> {[selectedProduct.block_name, selectedProduct.subblock_name].filter(Boolean).join(" / ") || "Store catalogue"}</div><p>{selectedProduct.description || "No additional product description."}</p><div className="detail-stock"><span className={selectedProduct.quantity > 0 ? "dot dot-green" : "dot dot-red"} />{selectedProduct.quantity > 0 ? `${selectedProduct.quantity} units available` : "Currently out of stock"}{typeof selectedProduct.units_sold === "number" ? ` · ${selectedProduct.units_sold} sold` : ""}</div><div className="detail-price">{money(selectedProduct.price)}</div><div className="detail-actions">{role === "staff" ? <><button className="button button-dark" onClick={() => { setSelectedProduct(null); setActiveTab("pos"); setPosProductId(String(selectedProduct.id)); }}>Add to POS</button><button className="button button-outline" onClick={() => { setHistoryProduct(selectedProduct); setSelectedProduct(null); }}><Icon name="chart" size={15} /> History</button></> : <><button className="button button-dark" disabled={selectedProduct.quantity < 1} onClick={() => void addToCart(selectedProduct)}>Add to cart</button>{role === "customer" && <button className="button button-outline" onClick={() => void addToWishlist(selectedProduct)}><Icon name="heart" size={15} /> Wishlist</button>}</>}</div></div></div></Modal>}
+  function CustomerAccount() {
+    return <><div className="page-heading-row"><div><span className="page-kicker">YOUR LEARN ME ACCOUNT</span><h1>Account details</h1><p>Your contact details are used to confirm orders and arrange delivery.</p></div></div><section className="panel-card account-card"><div className="customer-avatar account-avatar">{initials(customerProfile ? normalName(customerProfile) : 'Learn Me')}</div><div><span className="panel-kicker">{customerProfile?.customer_type === 'COMPANY' ? 'BUSINESS ACCOUNT' : 'CUSTOMER ACCOUNT'}</span><h2>{customerProfile ? normalName(customerProfile) : 'Customer'}</h2><p>{customerProfile?.email}</p><p>{customerProfile?.phone}</p><small>@{customerProfile?.username}</small></div><div className="account-actions"><button className="button button-secondary" type="button" onClick={() => void handleLogout()}>Sign out</button></div></section><div className="info-callout"><span>i</span><p>For changes to your contact information, saved addresses, or business details, contact our team at <a href={`mailto:${contacts.email}`}>{contacts.email}</a> or call {contacts.phone}.</p></div></>
+  }
 
-    {authMode && <Modal title={authMode === "login" ? "Welcome back" : "Create your customer account"} onClose={() => { setAuthMode(null); setError(""); }}>
-      {authMode === "login" ? <form className="form-stack" onSubmit={signIn}><p className="modal-description">Sign in to manage your cart, wishlist and purchases. Staff can use their employee account.</p><label className="field"><span>Username</span><input autoComplete="username" required value={loginData.username} onChange={(event) => setLoginData({ ...loginData, username: event.target.value })} /></label><label className="field"><span>Password</span><input type="password" autoComplete="current-password" required value={loginData.password} onChange={(event) => setLoginData({ ...loginData, password: event.target.value })} /></label>{error && <div className="inline-error">{error}</div>}<button className="button button-dark button-full" disabled={busy}>{busy ? "Signing in..." : "Sign in"}</button><p className="auth-switch">New customer? <button type="button" onClick={() => { setAuthMode("register"); setError(""); }}>Create an account</button></p></form> : <form className="form-stack" onSubmit={registerCustomer}><p className="modal-description">Create an account to save products, place orders and request proforma invoices.</p><div className="form-grid"><label className="field"><span>Username</span><input required value={registerData.username} onChange={(event) => setRegisterData({ ...registerData, username: event.target.value })} /></label><label className="field"><span>Email</span><input required type="email" value={registerData.email} onChange={(event) => setRegisterData({ ...registerData, email: event.target.value })} /></label><label className="field"><span>Password (8+ characters)</span><input required type="password" minLength={8} value={registerData.password} onChange={(event) => setRegisterData({ ...registerData, password: event.target.value })} /></label><label className="field"><span>Phone</span><input required value={registerData.phone} onChange={(event) => setRegisterData({ ...registerData, phone: event.target.value })} /></label><label className="field"><span>First name</span><input value={registerData.first_name} onChange={(event) => setRegisterData({ ...registerData, first_name: event.target.value })} /></label><label className="field"><span>Last name</span><input value={registerData.last_name} onChange={(event) => setRegisterData({ ...registerData, last_name: event.target.value })} /></label><label className="field field-wide"><span>Account type</span><select value={registerData.customer_type} onChange={(event) => setRegisterData({ ...registerData, customer_type: event.target.value as "INDIVIDUAL" | "COMPANY" })}><option value="INDIVIDUAL">Individual</option><option value="COMPANY">Company</option></select></label>{registerData.customer_type === "COMPANY" && <label className="field field-wide"><span>Company name</span><input required value={registerData.company_name} onChange={(event) => setRegisterData({ ...registerData, company_name: event.target.value })} /></label>}</div>{error && <div className="inline-error">{error}</div>}<button className="button button-dark button-full" disabled={busy}>{busy ? "Creating account..." : "Create account"}</button><p className="auth-switch">Already registered? <button type="button" onClick={() => { setAuthMode("login"); setError(""); }}>Sign in</button></p></form>}
-    </Modal>}
+  function CustomerArea() {
+    const items: Array<{ id: CustomerView; title: string; icon: string }> = [
+      { id: 'shop', title: 'Shop', icon: '⌕' }, { id: 'cart', title: 'Cart', icon: '▱' },
+      { id: 'wishlist', title: 'Wishlist', icon: '♡' }, { id: 'orders', title: 'Orders', icon: '▤' },
+      { id: 'account', title: 'Account', icon: '◎' },
+    ]
+    return <div className="customer-workspace"><aside className="customer-subnav"><span className="customer-subnav-title">MY STORE</span>{items.map((item) => <button className={activeCustomerView === item.id ? 'customer-nav-active' : ''} key={item.id} type="button" onClick={() => setActiveCustomerView(item.id)}><span>{item.icon}</span>{item.title}{item.id === 'cart' && cart?.item_count ? <b>{cart.item_count}</b> : null}{item.id === 'wishlist' && wishlist.length ? <b>{wishlist.length}</b> : null}</button>)}</aside><section className="customer-main-content">{activeCustomerView === 'shop' && CustomerShop()}{activeCustomerView === 'cart' && CustomerCart()}{activeCustomerView === 'wishlist' && CustomerWishlist()}{activeCustomerView === 'orders' && CustomerOrders()}{activeCustomerView === 'account' && CustomerAccount()}</section></div>
+  }
 
-    {checkoutOpen && <Modal title="Checkout" onClose={() => setCheckoutOpen(false)} wide><form className="form-stack" onSubmit={checkoutCart}><div className="checkout-summary"><span>{cart?.item_count || 0} item(s)</span><strong>{money(cartSubtotal)}</strong></div><div className="checkout-methods"><button type="button" className={checkoutMethod === "IN_STORE" ? "method-option selected" : "method-option"} onClick={() => setCheckoutMethod("IN_STORE")}><Icon name="bag" size={20} /><strong>Buy in store</strong><small>Collect and pay cash at the store</small></button><button type="button" className={checkoutMethod === "DELIVERY" ? "method-option selected" : "method-option"} onClick={() => setCheckoutMethod("DELIVERY")}><Icon name="truck" size={20} /><strong>Delivery</strong><small>Pay cash when your order arrives</small></button></div>{checkoutMethod === "DELIVERY" && <>{addresses.length > 0 && <label className="field"><span>Use a saved address</span><select value={checkoutAddressId} onChange={(event) => chooseCheckoutAddress(event.target.value)}><option value="">Enter a different address</option>{addresses.map((address) => <option key={address.id} value={address.id}>{address.label} · {address.city}, {address.wilaya}{address.is_default ? " (default)" : ""}</option>)}</select></label>}<DeliveryFields value={deliveryForm} onChange={setDeliveryForm} /><label className="field"><span>Delivery fee (DZD)</span><input type="number" min="0" step="0.01" value={checkoutShipping} onChange={(event) => setCheckoutShipping(event.target.value)} /></label><p className="helper-note">Yalidine and other carriers are selected here. Carrier booking and tracking are handled by store staff.</p></>}<label className="field"><span>Order note (optional)</span><textarea value={checkoutNote} onChange={(event) => setCheckoutNote(event.target.value)} /></label><button className="button button-dark button-full" type="submit" disabled={busy}>{busy ? "Placing order..." : "Confirm order"}</button><p className="cash-note"><Icon name="cash" size={15} /> Payment is cash only. No online payment is collected here.</p></form></Modal>}
+  function AuthDialog() {
+    return <Modal title={authMode === 'login' ? 'Welcome back' : 'Create your account'} subtitle={authMode === 'login' ? 'Sign in to manage your orders and saved products.' : 'Create a customer account to build a cart and keep your wishlist.'} onClose={() => setAuthOpen(false)}>
+      {authMode === 'login' ? <form className="stack-form" onSubmit={(event) => void handleLogin(event)}><label className="field-label">Username<input name="username" autoComplete="username" required /></label><label className="field-label">Password<input name="password" type="password" autoComplete="current-password" required /></label><button className="button button-primary full-button" type="submit" disabled={loading}>Sign in <span>→</span></button><p className="switch-auth">New to Learn Me? <button type="button" onClick={() => setAuthMode('register')}>Create an account</button></p></form> : <form className="stack-form" onSubmit={(event) => void handleRegister(event)}><div className="form-two-col"><label className="field-label">First name<input name="first_name" required /></label><label className="field-label">Last name<input name="last_name" required /></label></div><label className="field-label">Username<input name="username" autoComplete="username" required /></label><label className="field-label">Email<input name="email" type="email" required /></label><label className="field-label">Phone number<input name="phone" type="tel" required /></label><label className="field-label">Account type<select name="customer_type"><option value="INDIVIDUAL">Individual</option><option value="COMPANY">Company</option></select></label><label className="field-label">Company name (for business accounts)<input name="company_name" /></label><label className="field-label">Password<input name="password" type="password" minLength={8} autoComplete="new-password" required /></label><button className="button button-primary full-button" type="submit" disabled={loading}>Create account <span>→</span></button><p className="switch-auth">Already have an account? <button type="button" onClick={() => setAuthMode('login')}>Sign in</button></p></form>}
+    </Modal>
+  }
 
-    {priceProduct && <Modal title="Update product prices" onClose={() => setPriceProduct(null)}><form className="form-stack" onSubmit={saveProductPrices}><p className="modal-description">{priceProduct.reference} · {priceProduct.name}. Only staff can see purchase cost.</p><label className="field"><span>Selling price (DZD)</span><input required type="number" min="0" step="0.01" value={priceForm.price} onChange={(event) => setPriceForm({ ...priceForm, price: event.target.value })} /></label><label className="field"><span>Purchase cost (DZD)</span><input required type="number" min="0" step="0.01" value={priceForm.purchase_price} onChange={(event) => setPriceForm({ ...priceForm, purchase_price: event.target.value })} /></label><label className="field"><span>Reason for price change</span><textarea value={priceForm.price_change_reason} onChange={(event) => setPriceForm({ ...priceForm, price_change_reason: event.target.value })} /></label><button className="button button-dark button-full">Save prices</button><p className="helper-note">Selling below purchase cost requires superuser approval in the backend.</p></form></Modal>}
-
-    {cashSale && <Modal title={`Record cash · ${cashSale.reference}`} onClose={() => setCashSale(null)}><form className="form-stack" onSubmit={recordCashPayment}><div className="checkout-summary"><span>Outstanding balance</span><strong>{money(cashSale.balance_due)}</strong></div><label className="field"><span>Cash received (DZD)</span><input required type="number" min="0.01" max={cashSale.balance_due} step="0.01" value={cashAmount} onChange={(event) => setCashAmount(event.target.value)} /></label><label className="field"><span>Note</span><textarea value={cashNote} onChange={(event) => setCashNote(event.target.value)} placeholder="Cash collected at counter" /></label><button className="button button-dark button-full" disabled={busy}>Record cash payment</button></form></Modal>}
-
-    {detailsSale && <Modal title={`Sale ${detailsSale.reference}`} onClose={() => setDetailsSale(null)} wide><div className="sale-details"><div className="sale-detail-top"><div><span className="eyebrow">CUSTOMER</span><h3>{detailsSale.customer_name || "Walk-in customer"}</h3><p>{detailsSale.customer_email} · {detailsSale.customer_phone}</p></div><div className="sale-badges"><StatusBadge value={detailsSale.status} /><StatusBadge value={detailsSale.payment_status} /></div></div><div className="table-wrap"><table><thead><tr><th>PRODUCT</th><th>REFERENCE</th><th>QTY</th><th>UNIT PRICE</th><th>TOTAL</th></tr></thead><tbody>{detailsSale.items.map((item) => <tr key={item.id}><td>{item.product_name}</td><td>{item.product_reference}</td><td>{item.quantity}</td><td>{money(item.final_unit_price)}</td><td>{money(item.line_total)}</td></tr>)}</tbody></table></div><div className="sale-totals"><span>Total <strong>{money(detailsSale.total)}</strong></span><span>Cash received <strong>{money(detailsSale.amount_paid)}</strong></span><span>Balance <strong>{money(detailsSale.balance_due)}</strong></span></div>{detailsSale.delivery && <div className="delivery-detail"><strong>Delivery address</strong><p>{detailsSale.delivery.recipient_name} · {detailsSale.delivery.phone}<br />{detailsSale.delivery.address_line}, {detailsSale.delivery.city}, {detailsSale.delivery.wilaya}</p></div>}<div className="document-actions"><button className="button button-outline" onClick={() => void openDocument(`/sales/${detailsSale.id}/invoice-html/`, false)}>Open HTML invoice</button><button className="button button-outline" onClick={() => void openDocument(`/sales/${detailsSale.id}/invoice-pdf/`, true)}>Open PDF invoice</button>{role === "staff" && (detailsSale.status === "CONFIRMED" || detailsSale.status === "COMPLETED") && <button className="button button-outline return-button" onClick={() => { const sale = detailsSale; setDetailsSale(null); void returnSale(sale); }}>Return & restock</button>}</div></div></Modal>}
-
-    {historyProduct && <ProductHistoryModal product={historyProduct} onClose={() => setHistoryProduct(null)} />}
-
-    {historyCustomer && <CustomerHistoryModal customer={historyCustomer} onClose={() => setHistoryCustomer(null)} />}
-
-    {toast && <div className={`toast toast-${toast.kind}`}><span>{toast.text}</span><button onClick={() => setToast(null)}><Icon name="close" size={15} /></button></div>}
-  </div>;
+  return (
+    <div className="store-app-shell">
+      <header className="store-header"><a className="store-brand" href={homeHref}><img src="/static/store/learn-me-logo.png" alt="Learn Me" /><span><strong>Learn Me</strong><small>ELECTRONICS STORE</small></span></a>{role === 'staff' ? <div className="store-header-context"><span className="workspace-status"><i /> STAFF WORKSPACE</span><span className="header-divider" /> <span className="header-muted">Store operations</span></div> : <nav className="store-public-nav"><a href={homeHref}>Home</a><a href="/formations/">Formations</a><a href="/courses/">Courses</a><a href="/articles/">Resources</a></nav>}<div className="store-header-actions">{role === 'customer' && <button className="header-icon-button" type="button" onClick={() => { setActiveCustomerView('wishlist'); setNotice('') }} aria-label="Wishlist">♡<span>{wishlist.length}</span></button>}{role !== 'staff' && <button className="header-cart-button" type="button" onClick={() => role === 'customer' ? setActiveCustomerView('cart') : (setAuthMode('login'), setAuthOpen(true))}>Cart <b>{cart?.item_count ?? 0}</b></button>}{role === 'staff' ? <><span className="user-chip"><i>LM</i> Store team</span><button className="header-signout" type="button" onClick={() => void handleLogout()}>Sign out</button></> : role === 'customer' ? <button className="header-account" type="button" onClick={() => setActiveCustomerView('account')}>{initials(customerProfile ? normalName(customerProfile) : 'LM')}</button> : <button className="header-signin" type="button" onClick={() => { setAuthMode('login'); setAuthOpen(true) }}>Sign in</button>}</div></header>
+      {role === 'staff' ? <div className="staff-layout"><aside className="staff-sidebar"><div className="sidebar-label">YOUR WORKSPACE</div>{['WORKSPACE', 'SALES', 'RELATIONSHIPS', 'CATALOGUE'].map((group) => <div className="sidebar-group" key={group}><div className="sidebar-group-label">{group}</div>{staffNavigation.filter((item) => item.group === group).map((item) => <button className={activeStaffView === item.id ? 'staff-nav-active' : ''} type="button" key={item.id} onClick={() => goToStaffView(item.id)}><span>{item.icon}</span>{item.label}{item.id === 'deliveries' && deliveries.length > 0 ? <b>{deliveries.length}</b> : null}</button>)}</div>)}<div className="sidebar-footer"><span>LEARN ME STORE</span><p>Sales, fulfilment, and customer care in one place.</p><a href="/stock/">Open stock workspace ↗</a></div></aside><main className="staff-main"><div className="staff-main-top"><div className="breadcrumbs"><a href={homeHref}>Learn Me</a><span>/</span><strong>{staffNavigation.find((item) => item.id === activeStaffView)?.label}</strong></div><div className="staff-top-actions"><span className="system-status"><i /> Connected workspace</span><button type="button" onClick={() => void refreshStaffWorkspace()} disabled={refreshing}>{refreshing ? 'Refreshing…' : '↻ Refresh'}</button></div></div><Alert text={error} onClose={() => setError('')} />{notice && <Alert text={notice} onClose={() => setNotice('')} />}{activeStaffView === 'overview' && StaffOverview()}{activeStaffView === 'products' && StaffProducts()}{activeStaffView === 'pos' && StaffPOS()}{activeStaffView === 'sales' && StaffSales()}{activeStaffView === 'deliveries' && StaffDeliveries()}{activeStaffView === 'customers' && StaffCustomers()}{activeStaffView === 'proformas' && StaffProformas()}{activeStaffView === 'kits' && StaffKits()}</main></div> : <main className="public-store-main">{role === 'customer' && <div className="customer-welcome-strip"><span>Welcome{customerProfile?.first_name ? `, ${customerProfile.first_name}` : ''}.</span><span>Your next project starts with the right components. <a href="/formations/">Find a formation ↗</a></span></div>}{role === 'customer' ? <><Alert text={error} onClose={() => setError('')} />{notice && <Alert text={notice} onClose={() => setNotice('')} />}{CustomerArea()}</> : <><Alert text={error} onClose={() => setError('')} />{notice && <Alert text={notice} onClose={() => setNotice('')} />}{CustomerShop()}</>}</main>}
+      <footer className="store-footer"><div className="store-footer-brand"><img src="/static/store/learn-me-logo.png" alt="Learn Me" /><span><strong>Learn Me</strong><small>TAKE UP YOUR MIND</small></span></div><p>Electronics for learners, makers, and curious minds.</p><div className="store-footer-links"><a href={`tel:+213540175075`}>{contacts.phone}</a><a href={`mailto:${contacts.email}`}>{contacts.email}</a><a href={contacts.telegram} target="_blank" rel="noreferrer">Telegram ↗</a><a href={contacts.tiktok} target="_blank" rel="noreferrer">TikTok ↗</a><a href={contacts.instagram} target="_blank" rel="noreferrer">Instagram ↗</a></div><div className="store-footer-bottom"><span>© {new Date().getFullYear()} Learn Me. All rights reserved.</span><span>Payment is arranged offline with the Learn Me team.</span><a href={homeHref}>Back to main site ↗</a></div></footer>
+      {authOpen && AuthDialog()}
+      {productEditor && <Modal title="Update product pricing" subtitle={`${productEditor.name} · ${productEditor.reference}`} onClose={() => setProductEditor(null)}><form className="stack-form" onSubmit={(event) => void saveProductPrice(event)}><label className="field-label">Purchase price (DA)<input type="number" min="0" step="0.01" name="purchase_price" defaultValue={productEditor.purchase_price ?? 0} required /></label><label className="field-label">Selling price (DA)<input type="number" min="0" step="0.01" name="price" defaultValue={productEditor.price} required /></label><label className="field-label">Reason for price change<input name="price_change_reason" placeholder="Supplier update, promotion, correction..." /></label><button className="button button-primary full-button" type="submit">Save price changes <span>✓</span></button></form></Modal>}
+      {productHistory && <Modal title="Product history" subtitle={`${productHistory.product.name} · ${productHistory.product.reference}`} onClose={() => setProductHistory(null)} wide><div className="history-metrics"><div><small>Units sold</small><strong>{productHistory.summary.units_sold}</strong></div><div><small>Revenue</small><strong>{money(productHistory.summary.revenue)}</strong></div><div><small>Stock on hand</small><strong>{productHistory.summary.stock_on_hand}</strong></div></div><h3 className="modal-section-title">Recent sales</h3>{productHistory.sales.length ? productHistory.sales.slice(0, 8).map((item) => <div className="history-row" key={`${item.sale_id}-${item.quantity}`}><span><strong>{item.reference}</strong><small>{item.customer_name} · {dateLabel(item.created_at)}</small></span><span>{item.quantity} units · {money(item.line_total)}</span></div>) : <p className="muted-copy">No sales recorded for this product.</p>}<h3 className="modal-section-title">Price history</h3>{productHistory.price_history.length ? productHistory.price_history.slice(0, 6).map((item) => <div className="history-row" key={`${item.changed_at}-${item.reason}`}><span><strong>{money(item.old_selling_price)} → {money(item.new_selling_price)}</strong><small>{item.reason || 'No reason supplied'} · {item.changed_by_name}</small></span><span>{dateLabel(item.changed_at)}</span></div>) : <p className="muted-copy">No price changes recorded.</p>}<h3 className="modal-section-title">Stock movements</h3>{productHistory.stock_movements.slice(0, 6).map((item) => <div className="history-row" key={item.id}><span><strong>{item.action_type} · {item.quantity} units</strong><small>{item.note || 'No note'} · {item.user}</small></span><span>{dateLabel(item.update_date)}</span></div>)}</Modal>}
+      {customerHistory && <Modal title="Customer history" subtitle={normalName(customerHistory.customer)} onClose={() => setCustomerHistory(null)} wide><div className="history-metrics"><div><small>Total purchases</small><strong>{customerHistory.history.summary.sale_count}</strong></div><div><small>Value</small><strong>{money(customerHistory.history.summary.total_value)}</strong></div><div><small>Outstanding</small><strong>{money(customerHistory.history.summary.outstanding)}</strong></div><div><small>Returned</small><strong>{customerHistory.history.summary.returned_count}</strong></div></div><div className="customer-history-contact"><span>{customerHistory.customer.email}</span><span>{customerHistory.customer.phone}</span><span>@{customerHistory.customer.username}</span></div><h3 className="modal-section-title">Purchase history</h3>{customerHistory.history.sales.length ? customerHistory.history.sales.slice(0, 12).map((sale) => <div className="history-row" key={sale.id}><span><strong>{sale.reference} · {money(sale.total)}</strong><small>{dateLabel(sale.created_at)} · {sale.items.map((item) => `${item.quantity}× ${item.product_name}`).join(', ')}</small></span><StatusPill value={sale.status} /></div>) : <p className="muted-copy">No sales for this customer yet.</p>}<h3 className="modal-section-title">Frequently purchased</h3>{customerHistory.history.top_products.map((product) => <div className="history-row" key={product.product_reference}><span><strong>{product.product_name}</strong><small>{product.product_reference}</small></span><span>{product.units} units · {money(product.spend)}</span></div>)}</Modal>}
+      {saleFocus && <Modal title={`Sale ${saleFocus.reference}`} subtitle={`${saleFocus.customer_name || 'Walk-in customer'} · ${dateTimeLabel(saleFocus.created_at)}`} onClose={() => setSaleFocus(null)} wide><div className="sale-detail-summary"><div><small>Sale total</small><strong>{money(saleFocus.total)}</strong></div><div><small>Paid</small><strong>{money(saleFocus.amount_paid)}</strong></div><div><small>Balance due</small><strong>{money(saleFocus.balance_due)}</strong></div><div><small>Status</small><StatusPill value={saleFocus.status} /></div></div><h3 className="modal-section-title">Items</h3>{saleFocus.items.map((item) => <div className="history-row" key={item.id}><span><strong>{item.product_name}</strong><small>{item.product_reference} · {item.quantity} × {money(item.final_unit_price)}</small></span><b>{money(item.line_total)}</b></div>)}{saleFocus.delivery && <><h3 className="modal-section-title">Delivery</h3><div className="delivery-detail-card"><span>{saleFocus.delivery.recipient_name} · {saleFocus.delivery.phone}</span><span>{saleFocus.delivery.address_line}, {saleFocus.delivery.city}, {saleFocus.delivery.wilaya}</span><StatusPill value={saleFocus.delivery.status} /></div></>}<h3 className="modal-section-title">Cash payments</h3>{saleFocus.payments.map((payment) => <div className="history-row" key={payment.id}><span><strong>{money(payment.amount)}</strong><small>{payment.note || 'Cash received'} · {dateTimeLabel(payment.received_at)}</small></span></div>)}{Number(saleFocus.balance_due) > 0 && saleFocus.status !== 'RETURNED' && saleFocus.status !== 'CANCELLED' && <form className="payment-capture-form" onSubmit={(event) => void recordPayment(event)}><h3>Record cash received</h3><label className="field-label">Amount (DA)<input name="amount" type="number" min="0.01" max={saleFocus.balance_due} step="0.01" required /></label><label className="field-label">Note<input name="note" placeholder="Cash payment / instalment..." /></label><button className="button button-primary" type="submit">Save payment <span>✓</span></button></form>}<div className="modal-action-row"><button className="button button-secondary" type="button" onClick={() => void downloadInvoice(saleFocus)}>Download invoice PDF ↓</button>{role === 'staff' && saleFocus.status !== 'RETURNED' && saleFocus.status !== 'CANCELLED' && <button className="return-button" type="button" onClick={() => void returnSale(saleFocus)}>Register return ↶</button>}</div></Modal>}
+      {customerCreateOpen && <Modal title="Create customer account" subtitle="The customer can use these details to sign in to the store." onClose={() => setCustomerCreateOpen(false)}><form className="stack-form" onSubmit={(event) => void createCustomer(event)}><div className="form-two-col"><label className="field-label">First name<input name="first_name" required /></label><label className="field-label">Last name<input name="last_name" required /></label></div><label className="field-label">Username<input name="username" required /></label><label className="field-label">Email<input name="email" type="email" required /></label><label className="field-label">Phone number<input name="phone" required /></label><label className="field-label">Customer type<select name="customer_type"><option value="INDIVIDUAL">Individual</option><option value="COMPANY">Company</option></select></label><label className="field-label">Company name<input name="company_name" /></label><label className="field-label">Temporary password<input name="password" type="password" minLength={8} required /></label><button className="button button-primary full-button" type="submit">Create customer <span>✓</span></button></form></Modal>}
+      {proformaCreateOpen && <Modal title="Create proforma" subtitle="Select the customer and the products to include in the quotation." onClose={() => setProformaCreateOpen(false)} wide><div className="proforma-builder"><label className="field-label">Customer<select value={proformaCustomer} onChange={(event) => setProformaCustomer(event.target.value)}><option value="">Choose customer</option>{customers.map((customer) => <option key={customer.id} value={customer.user}>{normalName(customer)}</option>)}</select></label><label className="field-label">Add products<select defaultValue="" onChange={(event) => { const product = products.find((item) => String(item.id) === event.target.value); if (product && !proformaLines.some((line) => line.product.id === product.id)) setProformaLines((current) => [...current, { product, quantity: 1, finalPrice: String(product.price), discountReason: '' }]); event.currentTarget.value = '' }}><option value="">Choose a product to add</option>{products.map((product) => <option value={product.id} key={product.id}>{product.name} · {product.reference}</option>)}</select></label><div className="pos-line-list">{proformaLines.map((line) => <div className="pos-line" key={line.product.id}><div><strong>{line.product.name}</strong><small>{line.product.reference}</small></div><div className="pos-line-controls"><label>Qty<input type="number" min="1" max={line.product.quantity} value={line.quantity} onChange={(event) => setProformaLines((current) => current.map((item) => item.product.id === line.product.id ? { ...item, quantity: Math.max(1, Number(event.target.value)) } : item))} /></label><label>Agreed price<input type="number" min="0" step="0.01" value={line.finalPrice} onChange={(event) => setProformaLines((current) => current.map((item) => item.product.id === line.product.id ? { ...item, finalPrice: event.target.value } : item))} /></label><button type="button" onClick={() => setProformaLines((current) => current.filter((item) => item.product.id !== line.product.id))}>×</button></div></div>)}</div><form className="stack-form" onSubmit={(event) => void createProforma(event)}><div className="form-two-col"><label className="field-label">Valid until<input type="date" name="valid_until" /></label><label className="field-label">Quotation total<strong className="builder-total">{money(proformaLines.reduce((sum, line) => sum + Number(line.finalPrice || 0) * line.quantity, 0))}</strong></label></div><label className="field-label">Notes<textarea name="note" rows={2} placeholder="Quotation notes..." /></label><button className="button button-primary full-button" type="submit" disabled={!proformaLines.length || !proformaCustomer}>Create and download PDF <span>↓</span></button></form></div></Modal>}
+      <button className="floating-help" type="button" onClick={() => window.location.href = `mailto:${contacts.email}`} aria-label="Contact Learn Me">?</button>
+    </div>
+  )
 }
 
-function PageTitle({ eyebrow, title, description }: { eyebrow: string; title: string; description: string }) {
-  return <div className="page-title"><div><span className="eyebrow">{eyebrow}</span><h1>{title}</h1><p>{description}</p></div></div>;
-}
-
-function PanelTitle({ title, subtitle }: { title: string; subtitle: string }) {
-  return <div className="panel-heading"><div><h2>{title}</h2><p>{subtitle}</p></div></div>;
-}
-
-function DeliveryFields({ value, onChange }: { value: DeliveryForm; onChange: (value: DeliveryForm) => void }) {
-  const set = (key: keyof DeliveryForm, next: string) => onChange({ ...value, [key]: next });
-  return <div className="delivery-fields"><div className="form-grid"><label className="field"><span>Delivery provider</span><select value={value.provider} onChange={(event) => set("provider", event.target.value as DeliveryForm["provider"])}>{PROVIDERS.map((provider) => <option key={provider.value} value={provider.value}>{provider.label}</option>)}</select></label><label className="field"><span>Recipient name</span><input required value={value.recipient_name} onChange={(event) => set("recipient_name", event.target.value)} /></label><label className="field"><span>Phone number</span><input required value={value.phone} onChange={(event) => set("phone", event.target.value)} /></label><label className="field"><span>City</span><input required value={value.city} onChange={(event) => set("city", event.target.value)} /></label><label className="field"><span>Wilaya</span><input required value={value.wilaya} onChange={(event) => set("wilaya", event.target.value)} /></label><label className="field"><span>Postal code</span><input value={value.postal_code} onChange={(event) => set("postal_code", event.target.value)} /></label><label className="field field-wide"><span>Full address</span><textarea required value={value.address_line} onChange={(event) => set("address_line", event.target.value)} /></label><label className="field field-wide"><span>Delivery notes</span><textarea value={value.delivery_notes} onChange={(event) => set("delivery_notes", event.target.value)} /></label></div></div>;
-}
-
-function SaleTable({ sales, staff, onView, onInvoice, onPdf, onCash, onComplete, onCancel, onReturn }: { sales: Sale[]; staff: boolean; onView: (sale: Sale) => void; onInvoice: (sale: Sale) => void; onPdf: (sale: Sale) => void; onCash?: (sale: Sale) => void; onComplete?: (sale: Sale) => void; onCancel?: (sale: Sale) => void; onReturn?: (sale: Sale) => void }) {
-  return <div className="table-wrap"><table><thead><tr><th>REFERENCE</th><th>CUSTOMER</th><th>DATE</th><th>FULFILMENT</th><th>TOTAL</th><th>PAYMENT</th><th>STATUS</th><th>ACTIONS</th></tr></thead><tbody>{sales.map((sale) => <tr key={sale.id}><td><code>{sale.reference}</code></td><td><strong>{sale.customer_name || "Walk-in customer"}</strong>{sale.customer_phone && <small className="table-subline">{sale.customer_phone}</small>}</td><td>{dateTime(sale.created_at)}</td><td><StatusBadge value={sale.fulfillment_method} /></td><td><strong>{money(sale.total)}</strong></td><td><StatusBadge value={sale.payment_status} /><small className="table-subline">Due: {money(sale.balance_due)}</small></td><td><StatusBadge value={sale.status} /></td><td><div className="table-actions"><button className="row-icon" title="Details" onClick={() => onView(sale)}><Icon name="receipt" size={15} /></button><button className="row-icon" title="HTML invoice" onClick={() => onInvoice(sale)}><Icon name="box" size={15} /></button><button className="row-icon" title="PDF invoice" onClick={() => onPdf(sale)}><Icon name="arrow" size={15} /></button>{staff && sale.balance_due !== "0.00" && (sale.status === "CONFIRMED" || sale.status === "COMPLETED") && onCash && <button className="row-icon" title="Record cash" onClick={() => onCash(sale)}><Icon name="cash" size={15} /></button>}{staff && sale.status === "CONFIRMED" && onComplete && <button className="row-icon" title="Complete" onClick={() => onComplete(sale)}><Icon name="check" size={15} /></button>}{staff && onReturn && (sale.status === "CONFIRMED" || sale.status === "COMPLETED") && <button className="row-icon" title="Return sale and restore stock" onClick={() => onReturn(sale)}><Icon name="truck" size={15} /></button>}{staff && sale.status !== "CANCELLED" && sale.status !== "RETURNED" && sale.amount_paid === "0.00" && onCancel && <button className="row-icon danger" title="Cancel sale" onClick={() => onCancel(sale)}><Icon name="trash" size={15} /></button>}</div></td></tr>)}</tbody></table>{!sales.length && <EmptyState title="No sales found" description="Sales will appear here after a customer checks out or staff creates a POS sale." />}</div>;
-}
-
-function DeliveryRow({ delivery, onSave, onReturn }: { delivery: Delivery; onSave: (delivery: Delivery, patch: Partial<Delivery>) => void; onReturn: (delivery: Delivery) => void }) {
-  const [status, setStatus] = useState<Delivery["status"]>(delivery.status);
-  const [tracking, setTracking] = useState(delivery.tracking_number);
-  useEffect(() => { setStatus(delivery.status); setTracking(delivery.tracking_number); }, [delivery.status, delivery.tracking_number]);
-  const canReturn = delivery.status !== "RETURNED" && delivery.status !== "CANCELLED";
-  return <tr><td><code>#{delivery.sale}</code></td><td><strong>{delivery.recipient_name}</strong><small className="table-subline">{delivery.phone}</small></td><td>{delivery.city}, {delivery.wilaya}<small className="table-subline">{delivery.address_line}</small></td><td>{delivery.provider_display || delivery.provider}</td><td><select className="table-select" value={status} onChange={(event) => setStatus(event.target.value as Delivery["status"])}>{DELIVERY_STATUSES.map((item) => <option key={item} value={item}>{item.replace(/_/g, " ")}</option>)}</select></td><td><input className="table-input" value={tracking} onChange={(event) => setTracking(event.target.value)} placeholder="Tracking number" /></td><td><div className="table-actions"><button className="button button-small button-outline" onClick={() => onSave(delivery, { status, tracking_number: tracking })}>Save</button>{canReturn && <button className="button button-small button-outline return-button" onClick={() => onReturn(delivery)}>Return</button>}</div></td></tr>;
-}
-
-function ProductHistoryModal({ product, onClose }: { product: Product; onClose: () => void }) {
-  const [data, setData] = useState<ProductHistory | null>(null);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    setData(null);
-    setError("");
-    void api.get<ProductHistory>(`/products/${product.id}/history/`).then(setData).catch((err) => setError(errorMessage(err)));
-  }, [product.id]);
-  return <Modal title={`Product history · ${product.name}`} onClose={onClose} wide>
-    {error && <div className="inline-error">{error}</div>}
-    {!data && !error && <div className="loading-block"><span className="spinner" /> Loading product history...</div>}
-    {data && <>
-      <div className="history-summary">
-        <div><span>Units sold</span><strong>{data.summary.units_sold}</strong></div>
-        <div><span>Revenue</span><strong>{money(data.summary.revenue)}</strong></div>
-        <div><span>Sales</span><strong>{data.summary.sale_count}</strong></div>
-        <div><span>Stock on hand</span><strong>{data.summary.stock_on_hand}</strong></div>
-        <div><span>Last sold</span><strong>{dateTime(data.summary.last_sold_at)}</strong></div>
-      </div>
-      <div className="history-columns">
-        <section>
-          <h3>Recent sales</h3>
-          <div className="table-wrap"><table><thead><tr><th>SALE</th><th>DATE</th><th>QTY</th><th>TOTAL</th></tr></thead><tbody>{data.sales.slice(0, 12).map((row, index) => <tr key={`${row.sale_id}-${index}`}><td><code>{row.reference}</code><small className="table-subline">{row.status}</small></td><td>{dateTime(row.created_at)}</td><td>{row.quantity}</td><td>{money(row.line_total)}</td></tr>)}</tbody></table>{!data.sales.length && <p className="helper-note">No sales recorded for this product yet.</p>}</div>
-        </section>
-        <section>
-          <h3>Price changes</h3>
-          <div className="table-wrap"><table><thead><tr><th>DATE</th><th>SELL PRICE</th><th>COST</th><th>BY</th></tr></thead><tbody>{data.price_history.slice(0, 10).map((row) => <tr key={row.id}><td>{dateTime(row.changed_at)}</td><td>{money(row.old_selling_price)} → <strong>{money(row.new_selling_price)}</strong></td><td>{money(row.old_purchase_price)} → {money(row.new_purchase_price)}</td><td>{row.changed_by_name || "System"}</td></tr>)}</tbody></table>{!data.price_history.length && <p className="helper-note">No price changes recorded.</p>}</div>
-        </section>
-      </div>
-      <section className="history-section">
-        <h3>Stock movements</h3>
-        <div className="table-wrap"><table><thead><tr><th>DATE</th><th>ACTION</th><th>QTY</th><th>WORKER</th><th>NOTE</th></tr></thead><tbody>{data.stock_movements.slice(0, 12).map((row) => <tr key={row.id}><td>{dateTime(row.update_date)}</td><td><StatusBadge value={row.action_type} /></td><td>{row.quantity}</td><td>{row.user || "—"}</td><td>{row.note || "—"}</td></tr>)}</tbody></table></div>
-      </section>
-    </>}
-  </Modal>;
-}
-
-function CustomerHistoryModal({ customer, onClose }: { customer: CustomerProfile; onClose: () => void }) {
-  const [data, setData] = useState<CustomerHistory | null>(null);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    setData(null);
-    setError("");
-    void api.get<CustomerHistory>(`/customers/${customer.id}/history/`).then(setData).catch((err) => setError(errorMessage(err)));
-  }, [customer.id]);
-  return <Modal title={`Customer history · ${getDisplayName(customer)}`} onClose={onClose} wide>
-    {error && <div className="inline-error">{error}</div>}
-    {!data && !error && <div className="loading-block"><span className="spinner" /> Loading customer history...</div>}
-    {data && <>
-      <div className="history-summary">
-        <div><span>Total purchases</span><strong>{data.summary.active_count}</strong></div>
-        <div><span>Total value</span><strong>{money(data.summary.total_value)}</strong></div>
-        <div><span>Cash paid</span><strong>{money(data.summary.total_paid)}</strong></div>
-        <div><span>Outstanding</span><strong>{money(data.summary.outstanding)}</strong></div>
-        <div><span>Returned</span><strong>{data.summary.returned_count}</strong></div>
-      </div>
-      <p className="helper-note history-contact">{customer.phone} · {customer.email} · Last purchase {dateTime(data.summary.last_purchase_at)}</p>
-      <div className="history-columns">
-        <section>
-          <h3>Purchases</h3>
-          <div className="table-wrap"><table><thead><tr><th>SALE</th><th>DATE</th><th>TOTAL</th><th>DUE</th><th>STATUS</th></tr></thead><tbody>{data.sales.slice(0, 20).map((sale) => <tr key={sale.id}><td><code>{sale.reference}</code></td><td>{dateTime(sale.created_at)}</td><td>{money(sale.total)}</td><td>{money(sale.balance_due)}</td><td><StatusBadge value={sale.status} /></td></tr>)}</tbody></table>{!data.sales.length && <p className="helper-note">No purchases recorded.</p>}</div>
-        </section>
-        <section>
-          <h3>Top products</h3>
-          <div className="table-wrap"><table><thead><tr><th>PRODUCT</th><th>UNITS</th><th>SPEND</th></tr></thead><tbody>{data.top_products.map((row) => <tr key={row.product_id}><td><strong>{row.product_name}</strong><small className="table-subline">{row.product_reference}</small></td><td>{row.units}</td><td>{money(row.spend)}</td></tr>)}</tbody></table>{!data.top_products.length && <p className="helper-note">No product purchases yet.</p>}</div>
-        </section>
-      </div>
-      <section className="history-section">
-        <h3>Proforma invoices ({data.summary.proforma_count})</h3>
-        <div className="table-wrap"><table><thead><tr><th>REFERENCE</th><th>DATE</th><th>TOTAL</th><th>STATUS</th></tr></thead><tbody>{data.proformas.slice(0, 10).map((proforma) => <tr key={proforma.id}><td><code>{proforma.reference}</code></td><td>{dateTime(proforma.created_at)}</td><td>{money(proforma.total)}</td><td><StatusBadge value={proforma.status} /></td></tr>)}</tbody></table>{!data.proformas.length && <p className="helper-note">No proformas created for this customer.</p>}</div>
-      </section>
-    </>}
-  </Modal>;
-}
-
-export default App;
+export default App

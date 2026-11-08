@@ -1,18 +1,27 @@
 :root {
-  font-family: 'DM Sans', 'Segoe UI', system-ui, sans-serif;
-  color: #20302a;
-  background: #f7f8f6;
+  font-family: 'DM Sans', sans-serif;
+  color: #193747;
+  background: #f6f7f5;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  font-optical-sizing: auto;
+  font-weight: 400;
+  --ink: #193747;
+  --ink-deep: #102b3a;
+  --muted: #6d7d83;
+  --line: #dce3e1;
+  --cream: #f6f7f5;
+  --teal: #0f94a7;
+  --orange: #f2a241;
+  --purple: #7562b8;
+  --heading: 'Manrope', 'DM Sans', sans-serif;
 }
-
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
-body { min-width: 320px; margin: 0; }
-#root { min-height: 100vh; }
-button, a { font: inherit; }
-button { cursor: pointer; }
+html { min-width: 320px; scroll-behavior: smooth; }
+body { margin: 0; min-width: 320px; }
+button, input, select, textarea { font: inherit; }
 a { color: inherit; }
-img { max-width: 100%; }
+button { cursor: pointer; }
+::selection { background: #b8e6e8; color: #102b3a; }
