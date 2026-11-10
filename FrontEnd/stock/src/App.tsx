@@ -97,7 +97,9 @@ function App() {
   const outOfStockCount = products.filter((product) => product.quantity === 0).length;
 
   function chooseBlock(blockId: number | null) {
-    setSelectedBlock(blockId);
+    // Clicking the selected block again collapses it and clears the filter.
+    const next = blockId !== null && selectedBlock === blockId ? null : blockId;
+    setSelectedBlock(next);
     setSelectedSubblock(null);
   }
 
@@ -176,15 +178,22 @@ function App() {
   return (
     <div className="stock-app-shell">
       <aside className="sidebar">
-        <div className="brand-lockup">
+        <a className="brand-lockup" href="/" aria-label="Learn Me home">
           <img src={logo} alt="Learn Me" />
           <div><small>LEARNING</small><strong>STOCK</strong></div>
-        </div>
+        </a>
 
         <div className="sidebar-section-label">WORKSPACE</div>
         <button className="sidebar-link sidebar-link-active" type="button">
           <span className="nav-icon">▦</span> Stock overview
         </button>
+
+        <div className="sidebar-section-label">OTHER WORKSPACES</div>
+        <nav className="workspace-nav" aria-label="Other workspaces">
+          <a className="sidebar-link" href="/store/"><span className="nav-icon">◈</span> Store</a>
+          <a className="sidebar-link" href="/formations/"><span className="nav-icon">⌁</span> Formations</a>
+          <a className="sidebar-link" href="/management/"><span className="nav-icon">✓</span> Management</a>
+        </nav>
         <div className="sidebar-section-heading">
           <span>LOCATIONS</span>
           <span className="count-pill">{blocks.length}</span>
@@ -207,13 +216,15 @@ function App() {
                   className={`location-link ${isSelected ? "location-link-selected" : ""}`}
                   type="button"
                   onClick={() => chooseBlock(block.id)}
+                  aria-expanded={isSelected}
+                  aria-controls={`subblocks-${block.id}`}
                 >
                   <span className="location-icon">▣</span>
                   <span className="location-name">{block.name}</span>
                   <span className="location-chevron">{isSelected ? "⌄" : "›"}</span>
                 </button>
                 {isSelected && blockSubblocks.length > 0 && (
-                  <div className="subblock-nav">
+                  <div className="subblock-nav" id={`subblocks-${block.id}`}>
                     <button
                       type="button"
                       className={`subblock-link ${selectedSubblock === null ? "subblock-link-selected" : ""}`}
@@ -250,7 +261,7 @@ function App() {
 
       <main className="main-panel">
         <header className="topbar">
-          <div className="breadcrumbs"><span>Workspace</span><b>/</b><strong>Stock</strong></div>
+          <div className="breadcrumbs"><a href="/">Learn Me</a><b>/</b><span>Workspace</span><b>/</b><strong>Stock</strong></div>
           <div className="topbar-right">
             <span className="system-status"><i /> Inventory workspace</span>
             <div className="user-avatar" title="Signed-in user">ST</div>
@@ -291,6 +302,67 @@ function App() {
               <small>Blocks / subblocks</small>
             </div>
           </section>
+
+          {blocks.length > 0 && (
+            <section className="storage-panel" aria-label="Storage map">
+              <div className="storage-head">
+                <div>
+                  <span className="eyebrow">STORAGE MAP</span>
+                  <h2>Browse by location</h2>
+                  <p>Open a block to see its subblocks. Click the same block again to close it.</p>
+                </div>
+                <button type="button" className="storage-reset" onClick={() => chooseBlock(null)} disabled={selectedBlock === null}>
+                  Reset filter
+                </button>
+              </div>
+              <div className="storage-grid">
+                {blocks.map((block) => {
+                  const blockSubblocks = subblocks.filter((item) => item.block === block.id);
+                  const isSelected = selectedBlock === block.id;
+                  return (
+                    <article className={`storage-card ${isSelected ? "storage-card-active" : ""}`} key={block.id}>
+                      <button
+                        type="button"
+                        className="storage-card-head"
+                        onClick={() => chooseBlock(block.id)}
+                        aria-expanded={isSelected}
+                      >
+                        <span className="storage-card-icon">▣</span>
+                        <span className="storage-card-copy">
+                          <strong>{block.name}</strong>
+                          <small>{blockSubblocks.length} subblock{blockSubblocks.length === 1 ? "" : "s"}</small>
+                        </span>
+                        <span className="storage-card-toggle" aria-hidden="true">{isSelected ? "−" : "+"}</span>
+                      </button>
+                      {isSelected && (
+                        <div className="storage-subblocks">
+                          <button
+                            type="button"
+                            className={`storage-subblock ${selectedSubblock === null ? "storage-subblock-active" : ""}`}
+                            onClick={() => setSelectedSubblock(null)}
+                          >
+                            <span>All in {block.name}</span>
+                          </button>
+                          {blockSubblocks.length === 0 && <p className="storage-empty">No subblocks yet.</p>}
+                          {blockSubblocks.map((subblock) => (
+                            <button
+                              type="button"
+                              key={subblock.id}
+                              className={`storage-subblock ${selectedSubblock === subblock.id ? "storage-subblock-active" : ""}`}
+                              onClick={() => setSelectedSubblock(subblock.id)}
+                            >
+                              <span>{subblock.name}</span>
+                              <small>{subblock.product_count}</small>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
           <section className="catalog-panel">
             <div className="catalog-heading">

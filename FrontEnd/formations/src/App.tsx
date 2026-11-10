@@ -262,6 +262,7 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [mobileMenu, setMobileMenu] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
+  const [pendingSection, setPendingSection] = useState<string | null>(null);
   const [editor, setEditor] = useState<Editor>(null);
   const [authMode, setAuthMode] = useState<"login" | "register" | null>(null);
   const [applyFormation, setApplyFormation] = useState<Formation | null>(null);
@@ -399,10 +400,35 @@ function App() {
   const displayName = profile?.full_name || profile?.first_name || (role === "worker" ? "School staff" : "Learner");
 
   const go = (next: View) => {
+    setPendingSection(null);
     setView(next);
     setMobileMenu(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
+
+  // The section anchors only exist on the discover view. When a link is used
+  // from another view we switch to discover first, then scroll once it renders.
+  const goToSection = (id: string) => {
+    setMobileMenu(false);
+    if (view !== "discover") {
+      setPendingSection(id);
+      setView("discover");
+      return;
+    }
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  useEffect(() => {
+    if (!pendingSection || view !== "discover") return;
+    const frame = window.requestAnimationFrame(() => {
+      const target = document.getElementById(pendingSection);
+      if (target) {
+        target.scrollIntoView({ behavior: "smooth", block: "start" });
+        setPendingSection(null);
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [pendingSection, view]);
 
   const openFormation = (formation: Formation) => {
     setSelectedId(formation.id);
@@ -526,8 +552,8 @@ function App() {
             <button className={view === "programs" ? "active" : ""} onClick={() => go("programs")}>Programs</button>
             {role === "student" && <button className={view === "student" ? "active" : ""} onClick={() => go("student")}>My learning</button>}
             {role === "worker" && <button onClick={() => go("staff")}>Staff workspace</button>}
-            <a href="#why" onClick={() => setMobileMenu(false)}>Why Learn Me</a>
-            <a href="#contact" onClick={() => setMobileMenu(false)}>Contact</a>
+            <button type="button" onClick={() => goToSection("why")}>Why Learn Me</button>
+            <button type="button" onClick={() => goToSection("contact")}>Contact</button>
           </nav>
           <div className="header-actions">
             {role === "guest" ? <>
@@ -615,7 +641,7 @@ function App() {
         onRemove={(entry) => void toggleWishlist(formations.find((item) => item.id === entry.formation) || { id: entry.formation } as Formation)}
       />}
 
-      <Footer onExplore={() => go("discover")} onPrograms={() => go("programs")} />
+      <Footer onExplore={() => go("discover")} onPrograms={() => go("programs")} onSection={goToSection} />
     </>}
 
     {authMode && <AuthModal mode={authMode} busy={busy} onClose={() => setAuthMode(null)} onLogin={handleLogin} onRegister={handleRegister} onSwitch={() => setAuthMode(authMode === "login" ? "register" : "login")} />}
@@ -1132,8 +1158,8 @@ function WhyCard({ icon, number, title, text }: { icon: ReactNode; number: strin
 function EmptyState({ title, body, action }: { title: string; body: string; action: () => void }) {
   return <div className="empty-state"><span><Search size={22} /></span><h3>{title}</h3><p>{body}</p><button className="outline-btn" onClick={action}>Continue <ArrowRight size={15} /></button></div>;
 }
-function Footer({ onExplore, onPrograms }: { onExplore: () => void; onPrograms: () => void }) {
-  return <footer className="site-footer"><div className="footer-main"><div className="footer-brand"><img src={logo} alt="Learn Me" /><p>Curiosity into capability.<br />Practical learning for curious minds.</p><b>TAKE YOUR MIND UP.</b></div><div><h4>Explore</h4><button onClick={onExplore}>All formations</button><button onClick={onPrograms}>Learning programs</button><a href="#why">Why Learn Me</a></div><div><h4>Get in touch</h4><span><Mail size={15} /> hello@learnme-dz.com</span><span><Phone size={15} /> Contact the school</span></div><div className="footer-quote"><Sparkles size={22} /><h3>Keep asking.<br />Keep building.</h3><span>Take your mind up.</span></div></div><div className="footer-bottom"><span>© 2026 Learn Me. All rights reserved.</span><span>Made for curious minds <span className="orange-heart">✦</span></span></div></footer>;
+function Footer({ onExplore, onPrograms, onSection }: { onExplore: () => void; onPrograms: () => void; onSection: (id: string) => void }) {
+  return <footer className="site-footer"><div className="footer-main"><div className="footer-brand"><img src={logo} alt="Learn Me" /><p>Curiosity into capability.<br />Practical learning for curious minds.</p><b>TAKE YOUR MIND UP.</b></div><div><h4>Explore</h4><button onClick={onExplore}>All formations</button><button onClick={onPrograms}>Learning programs</button><button onClick={() => onSection("why")}>Why Learn Me</button></div><div><h4>Get in touch</h4><span><Mail size={15} /> hello@learnme-dz.com</span><button onClick={() => onSection("contact")}><Phone size={15} /> Contact the school</button></div><div className="footer-quote"><Sparkles size={22} /><h3>Keep asking.<br />Keep building.</h3><span>Take your mind up.</span></div></div><div className="footer-bottom"><span>© 2026 Learn Me. All rights reserved.</span><span>Made for curious minds <span className="orange-heart">✦</span></span></div></footer>;
 }
 function ModalFrame({ title, wide, onClose, children }: { title: string; wide?: boolean; onClose: () => void; children: ReactNode }) {
   return <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><div className={`modal-card ${wide ? "modal-wide" : ""}`}><button className="modal-close icon-btn" onClick={onClose}><X size={19} /></button><div className="modal-eyebrow">LEARN ME · TAKE YOUR MIND UP</div><h2>{title}</h2>{children}</div></div>;

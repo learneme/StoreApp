@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { MouseEvent } from 'react'
 import './App.css'
 
 const storeHref = import.meta.env.DEV ? 'http://127.0.0.1:5174/' : '/store/'
@@ -72,6 +73,14 @@ function App() {
 
   const closeMenu = () => setMenuOpen(false)
 
+  const goHome = (event: MouseEvent<HTMLAnchorElement>) => {
+    closeMenu()
+    if (window.location.pathname === '/') {
+      event.preventDefault()
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    }
+  }
+
   return (
     <div className="landing-shell" id="top">
       <div className="announcement-bar">
@@ -81,7 +90,7 @@ function App() {
       </div>
 
       <header className="landing-header">
-        <a className="landing-brand" href="/" aria-label="Learn Me home" onClick={closeMenu}>
+        <a className="landing-brand" href="/" aria-label="Learn Me home" onClick={goHome}>
           <img src="/static/index/learn-me-logo.png" alt="Learn Me logo" />
           <span><strong>Learn Me</strong><small>TAKE UP YOUR MIND</small></span>
         </a>
@@ -91,6 +100,7 @@ function App() {
         <nav className={`landing-nav ${menuOpen ? 'landing-nav-open' : ''}`} aria-label="Main navigation">
           <a href="#about" onClick={closeMenu}>About</a>
           <a href="#spaces" onClick={closeMenu}>Explore</a>
+          <a href={storeHref} onClick={closeMenu}>Store</a>
           <a href="#approach" onClick={closeMenu}>Our approach</a>
           <a href="#faq" onClick={closeMenu}>FAQ</a>
           <a className="nav-contact" href="#contact" onClick={closeMenu}>Contact us <span>↗</span></a>
@@ -188,7 +198,7 @@ function App() {
       </main>
 
       <footer className="landing-footer">
-        <div className="footer-main"><div className="footer-brand-col"><a className="landing-brand footer-brand" href="/"><img src="/static/index/learn-me-logo.png" alt="Learn Me logo" /><span><strong>Learn Me</strong><small>TAKE UP YOUR MIND</small></span></a><p>Practical learning, creative thinking, and electronics for curious minds.</p><span className="footer-location">ALGERIA · SCHOOL & ELECTRONICS</span></div>
+        <div className="footer-main"><div className="footer-brand-col"><a className="landing-brand footer-brand" href="/" onClick={goHome}><img src="/static/index/learn-me-logo.png" alt="Learn Me logo" /><span><strong>Learn Me</strong><small>TAKE UP YOUR MIND</small></span></a><p>Practical learning, creative thinking, and electronics for curious minds.</p><span className="footer-location">ALGERIA · SCHOOL & ELECTRONICS</span></div>
           <div className="footer-column"><strong>Explore</strong><a href={storeHref}>Electronics store</a><a href="/formations/">Formations</a><a href="/courses/">Courses</a><a href="/articles/">Articles & resources</a></div>
           <div className="footer-column"><strong>Workspaces</strong><a href="/stock/">Stock management</a><a href="/management/">Team workspace</a><a href="/admin/">Staff access</a></div>
           <div className="footer-column footer-contact"><strong>Get in touch</strong><a href="tel:+213540175075">0540 17 50 75</a><a href="mailto:Learn.me.schooldz@gmail.com">Learn.me.schooldz@gmail.com</a><a href="https://t.me/learnmeschool" target="_blank" rel="noreferrer">Telegram ↗</a><a href="https://www.tiktok.com/@learn_me_dz" target="_blank" rel="noreferrer">TikTok ↗</a><a href="https://www.instagram.com/learn_me_dz" target="_blank" rel="noreferrer">Instagram ↗</a></div>

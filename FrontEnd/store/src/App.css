@@ -485,3 +485,21 @@
   .form-two-col { grid-template-columns: 1fr; gap: 0; }
   .floating-help { right: 10px; bottom: 10px; }
 }
+
+/* Cross-workspace navigation */
+.store-workspace-links { display: flex; align-items: center; gap: 15px; }
+.store-workspace-links a { color: #718288; text-decoration: none; font-size: 10px; font-weight: 700; transition: color .2s; }
+.store-workspace-links a:hover { color: var(--teal); }
+.dashboard-shortcuts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 19px; }
+.dashboard-shortcuts a { display: flex; align-items: center; gap: 11px; padding: 12px 14px; border: 1px solid var(--line); background: #fff; text-decoration: none; transition: border-color .16s ease, box-shadow .16s ease, transform .16s ease; }
+.dashboard-shortcuts a:hover { border-color: #c9e1db; box-shadow: 0 8px 20px rgba(20, 67, 88, .06); transform: translateY(-1px); }
+.dashboard-shortcuts a > span { width: 32px; height: 32px; flex: 0 0 32px; display: grid; place-items: center; border-radius: 7px; background: #eaf5f2; color: var(--teal); font-size: 14px; }
+.dashboard-shortcuts a > div { flex: 1; min-width: 0; }
+.dashboard-shortcuts strong { display: block; color: var(--ink); font-size: 11px; }
+.dashboard-shortcuts small { display: block; margin-top: 2px; overflow: hidden; color: #93a2a1; font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
+.dashboard-shortcuts b { color: #a9b8b6; font-size: 11px; }
+.dashboard-shortcuts a:hover b { color: var(--teal); }
+@media (max-width: 900px) {
+  .store-workspace-links { gap: 10px; }
+  .dashboard-shortcuts { grid-template-columns: 1fr; }
+}

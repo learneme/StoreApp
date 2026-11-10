@@ -19,6 +19,13 @@ import "./App.css";
 
 type Section = "tasks" | "reminders";
 
+const workspaces = [
+  { title: "Stock management", text: "Products, quantities and storage", href: "/stock/", icon: "▦" },
+  { title: "Store operations", text: "Sales, deliveries and customers", href: "/store/", icon: "◈" },
+  { title: "Formations", text: "Catalogue, seasons and enrollments", href: "/formations/", icon: "⌁" },
+  { title: "Public site", text: "Landing page and resources", href: "/", icon: "✳" },
+];
+
 type IconName = "grid" | "check" | "bell" | "plus" | "clock" | "users" | "calendar" | "arrow" | "edit" | "trash" | "refresh" | "logout";
 
 function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
@@ -310,10 +317,10 @@ function App() {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <div className="brand-lockup">
+        <a className="brand-lockup" href="/" aria-label="Learn Me home">
           <img src={logo} alt="Learn Me" />
           <div><small>LEARNING</small><strong>MANAGEMENT</strong></div>
-        </div>
+        </a>
 
         <div className="sidebar-label">WORKSPACE</div>
         <nav className="main-nav" aria-label="Main navigation">
@@ -337,7 +344,7 @@ function App() {
 
       <main className="main-panel">
         <header className="topbar">
-          <div className="breadcrumb"><span>Store</span><b>/</b><strong>Management</strong></div>
+          <div className="breadcrumb"><a href="/">Learn Me</a><b>/</b><span>Workspace</span><b>/</b><strong>Management</strong></div>
           <div className="topbar-right"><span className="today-label"><Icon name="calendar" size={16} />{new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" }).format(new Date())}</span><div className="avatar avatar-small">{initials(displayName)}</div></div>
         </header>
 
@@ -353,6 +360,16 @@ function App() {
                 <Icon name="plus" size={17} />{section === "tasks" ? "Create task" : "New reminder"}
               </button>
             )}
+          </section>
+
+          <section className="workspace-shortcuts" aria-label="Workspace shortcuts">
+            {workspaces.map((item) => (
+              <a className="workspace-shortcut" href={item.href} key={item.href}>
+                <span className="workspace-shortcut-icon">{item.icon}</span>
+                <span className="workspace-shortcut-copy"><strong>{item.title}</strong><small>{item.text}</small></span>
+                <span className="workspace-shortcut-arrow">↗</span>
+              </a>
+            ))}
           </section>
 
           {error && <div className="alert alert-error"><span>{error}</span><button type="button" onClick={() => setError("")}>×</button></div>}

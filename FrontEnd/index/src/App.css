@@ -251,3 +251,6 @@
   .footer-bottom { padding: 16px 0; min-height: auto; flex-wrap: wrap; font-size: 7px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; } }
+
+/* Offset anchored sections so the sticky header never covers their titles. */
+#about, #spaces, #approach, #faq, #contact { scroll-margin-top: 96px; }

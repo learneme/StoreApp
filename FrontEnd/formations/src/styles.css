@@ -167,3 +167,6 @@
 .kit-summary span{display:block;color:#728390;font-size:11px}
 .season-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .season-actions .text-btn{font-size:11px}
+
+/* Keep anchored sections clear of the sticky site header. */
+#why, #contact, #catalogue { scroll-margin-top: 100px; }
