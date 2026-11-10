@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import ProductFormModal from "./components/ProductFormModal";
+import { LanguageSwitcher } from "./lib/i18n";
+import { currentLanguage } from "../../shared/localizer";
 import { imageUrl, stockApi } from "./lib/api";
 import type { ApiPage, Block, Product, SubBlock } from "./types/stock";
 import logo from "./assets/learn-me-logo.png";
@@ -8,10 +10,11 @@ import "./App.css";
 function formatPrice(value: string | number): string {
   const amount = Number(value);
   if (!Number.isFinite(amount)) return String(value);
-  return new Intl.NumberFormat("en-DZ", {
+  const arabic = currentLanguage() === "ar";
+  return new Intl.NumberFormat(arabic ? "ar-DZ" : "en-DZ", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  }).format(amount) + " DZD";
+  }).format(amount) + (arabic ? " د.ج" : " DZD");
 }
 
 function initials(value: string): string {
@@ -263,6 +266,7 @@ function App() {
         <header className="topbar">
           <div className="breadcrumbs"><a href="/">Learn Me</a><b>/</b><span>Workspace</span><b>/</b><strong>Stock</strong></div>
           <div className="topbar-right">
+            <LanguageSwitcher />
             <span className="system-status"><i /> Inventory workspace</span>
             <div className="user-avatar" title="Signed-in user">ST</div>
           </div>

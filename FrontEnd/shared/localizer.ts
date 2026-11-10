@@ -1,0 +1,219 @@
+import { translateString, type Lang } from "./translations";
+
+export type { Lang };
+
+/** Shared storage key so the chosen language follows the user between apps. */
+export const LANGUAGE_KEY = "learnme:language";
+
+const TEXT_ATTRIBUTES = [
+  "placeholder",
+  "title",
+  "aria-label",
+  "aria-description",
+  "alt",
+  "aria-placeholder",
+] as const;
+
+const SKIP_TAGS = new Set([
+  "SCRIPT",
+  "STYLE",
+  "NOSCRIPT",
+  "TEMPLATE",
+  "CODE",
+  "PRE",
+  "KBD",
+  "SAMP",
+]);
+
+const SKIP_SELECTOR = "[data-no-translate], [contenteditable='true'], [contenteditable='']";
+
+type AttributeState = Record<string, { source: string; translated: string }>;
+
+const textState = new WeakMap<Text, { source: string; translated: string }>();
+const attributeState = new WeakMap<Element, AttributeState>();
+
+let currentLang: Lang = "en";
+let observer: MutationObserver | null = null;
+let originalTitle: string | null = null;
+
+export function getStoredLanguage(): Lang {
+  try {
+    const stored = window.localStorage.getItem(LANGUAGE_KEY);
+    if (stored === "ar" || stored === "en") return stored;
+  } catch {
+    /* storage may be unavailable (private mode, embedded views) */
+  }
+  return "en";
+}
+
+export function setStoredLanguage(lang: Lang): void {
+  try {
+    window.localStorage.setItem(LANGUAGE_KEY, lang);
+  } catch {
+    /* ignore unavailable storage */
+  }
+}
+
+function isSkippedElement(element: Element | null): boolean {
+  if (!element) return false;
+  if (SKIP_TAGS.has(element.tagName)) return true;
+  return Boolean(element.closest?.(SKIP_SELECTOR));
+}
+
+function translateTextNode(node: Text): void {
+  if (isSkippedElement(node.parentElement)) return;
+  if (node.parentElement?.tagName === "TEXTAREA") return;
+  const value = node.nodeValue ?? "";
+  if (!value.trim()) return;
+
+  const previous = textState.get(node);
+  if (previous && previous.translated === value) return;
+
+  const translated = translateString(value);
+  if (translated === value) return;
+
+  textState.set(node, { source: value, translated });
+  node.nodeValue = translated;
+}
+
+function translateAttributes(element: Element): void {
+  if (isSkippedElement(element)) return;
+  let state = attributeState.get(element);
+  for (const name of TEXT_ATTRIBUTES) {
+    const value = element.getAttribute(name);
+    if (!value || !value.trim()) continue;
+
+    const previous = state?.[name];
+    if (previous && previous.translated === value) continue;
+
+    const translated = translateString(value);
+    if (translated === value) continue;
+
+    if (!state) {
+      state = {};
+      attributeState.set(element, state);
+    }
+    state[name] = { source: value, translated };
+    element.setAttribute(name, translated);
+  }
+}
+
+function translateTextWithin(root: Node): void {
+  if (root.nodeType === Node.TEXT_NODE) {
+    translateTextNode(root as Text);
+    return;
+  }
+  if (root.nodeType !== Node.ELEMENT_NODE && root.nodeType !== Node.DOCUMENT_NODE) return;
+
+  const element = root as Element;
+  if (element.nodeType === Node.ELEMENT_NODE) {
+    if (isSkippedElement(element)) return;
+    translateAttributes(element);
+    element.querySelectorAll("*").forEach(translateAttributes);
+  }
+
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      return isSkippedElement((node as Text).parentElement)
+        ? NodeFilter.FILTER_REJECT
+        : NodeFilter.FILTER_ACCEPT;
+    },
+  });
+  let node = walker.nextNode();
+  while (node) {
+    translateTextNode(node as Text);
+    node = walker.nextNode();
+  }
+}
+
+function translateTitle(): void {
+  if (originalTitle === null) originalTitle = document.title;
+  if (currentLang !== "ar") return;
+  const translated = translateString(originalTitle);
+  if (translated !== originalTitle && document.title !== translated) {
+    document.title = translated;
+  }
+}
+
+function handleMutations(mutations: MutationRecord[]): void {
+  if (currentLang !== "ar") return;
+
+  for (const mutation of mutations) {
+    if (mutation.type === "characterData") {
+      translateTextNode(mutation.target as Text);
+    } else if (mutation.type === "childList") {
+      mutation.addedNodes.forEach((node) => translateTextWithin(node));
+    } else if (mutation.type === "attributes" && mutation.attributeName) {
+      translateAttributes(mutation.target as Element);
+    }
+  }
+  translateTitle();
+}
+
+function ensureObserver(): void {
+  if (observer) return;
+  observer = new MutationObserver(handleMutations);
+  observer.observe(document.documentElement, {
+    subtree: true,
+    childList: true,
+    characterData: true,
+    attributes: true,
+    attributeFilter: [...TEXT_ATTRIBUTES],
+  });
+}
+
+function restoreEnglish(): void {
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  let node = walker.nextNode();
+  while (node) {
+    const state = textState.get(node as Text);
+    if (state && (node as Text).nodeValue !== state.source) {
+      (node as Text).nodeValue = state.source;
+    }
+    node = walker.nextNode();
+  }
+
+  document.body.querySelectorAll("*").forEach((element) => {
+    const state = attributeState.get(element);
+    if (!state) return;
+    for (const name of TEXT_ATTRIBUTES) {
+      const entry = state[name];
+      if (entry && element.getAttribute(name) === entry.translated) {
+        element.setAttribute(name, entry.source);
+      }
+    }
+  });
+
+  if (originalTitle !== null) document.title = originalTitle;
+}
+
+/** Apply a language to the document: direction, font class, and translated UI. */
+export function applyLanguage(lang: Lang): void {
+  currentLang = lang;
+  const root = document.documentElement;
+  root.lang = lang === "ar" ? "ar" : "en";
+  root.dir = lang === "ar" ? "rtl" : "ltr";
+  root.classList.toggle("lm-lang-ar", lang === "ar");
+  root.classList.toggle("lm-lang-en", lang === "en");
+
+  ensureObserver();
+
+  if (lang === "ar") {
+    translateTextWithin(document.body);
+    translateTitle();
+  } else {
+    restoreEnglish();
+  }
+
+  window.dispatchEvent(new CustomEvent("learnme:language", { detail: lang }));
+}
+
+/** Translate a single string in the current language (used by React components). */
+export function translate(value: string, lang: Lang = currentLang): string {
+  return lang === "ar" ? translateString(value) : value;
+}
+
+/** Current language, useful outside React. */
+export function currentLanguage(): Lang {
+  return currentLang;
+}

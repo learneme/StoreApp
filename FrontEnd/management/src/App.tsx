@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import TaskModal from "./components/TaskModal";
 import ReminderModal from "./components/ReminderModal";
+import { LanguageSwitcher, useI18n } from "./lib/i18n";
+import { currentLanguage } from "../../shared/localizer";
 import { managementApi } from "./lib/api";
 import type {
   CurrentUser,
@@ -47,18 +49,22 @@ function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
   return <svg {...common}>{paths[name]}</svg>;
 }
 
+function dateLocale(): string | undefined {
+  return currentLanguage() === "ar" ? "ar-DZ" : undefined;
+}
+
 function dateTime(value: string | null | undefined): string {
   if (!value) return "No deadline";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "Invalid date";
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(date);
+  return new Intl.DateTimeFormat(dateLocale(), { dateStyle: "medium", timeStyle: "short" }).format(date);
 }
 
 function shortDate(value: string | null | undefined): string {
   if (!value) return "No deadline";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "No deadline";
-  return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(date);
+  return new Intl.DateTimeFormat(dateLocale(), { month: "short", day: "numeric" }).format(date);
 }
 
 function isOverdue(value: string | null | undefined): boolean {
@@ -70,6 +76,7 @@ function initials(value: string): string {
 }
 
 function App() {
+  const { lang } = useI18n();
   const [profile, setProfile] = useState<CurrentUser | null>(null);
   const [groups, setGroups] = useState<Group[]>([]);
   const [workers, setWorkers] = useState<Worker[]>([]);
@@ -345,7 +352,7 @@ function App() {
       <main className="main-panel">
         <header className="topbar">
           <div className="breadcrumb"><a href="/">Learn Me</a><b>/</b><span>Workspace</span><b>/</b><strong>Management</strong></div>
-          <div className="topbar-right"><span className="today-label"><Icon name="calendar" size={16} />{new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" }).format(new Date())}</span><div className="avatar avatar-small">{initials(displayName)}</div></div>
+          <div className="topbar-right"><LanguageSwitcher /><span className="today-label"><Icon name="calendar" size={16} />{new Intl.DateTimeFormat(lang === "ar" ? "ar-DZ" : undefined, { weekday: "long", month: "long", day: "numeric" }).format(new Date())}</span><div className="avatar avatar-small">{initials(displayName)}</div></div>
         </header>
 
         <div className="page-content">

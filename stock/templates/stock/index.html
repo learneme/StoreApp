@@ -4,9 +4,26 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/png" href="/static/stock/learn-me-logo.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      try {
+        var lang = localStorage.getItem('learnme:language');
+        if (lang === 'ar') {
+          document.documentElement.lang = 'ar';
+          document.documentElement.dir = 'rtl';
+          document.documentElement.classList.add('lm-lang-ar');
+        } else {
+          document.documentElement.lang = 'en';
+          document.documentElement.dir = 'ltr';
+          document.documentElement.classList.add('lm-lang-en');
+        }
+      } catch (error) {}
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
     <title>stock</title>
-    <script type="module" crossorigin src="/static/stock/assets/index-Dn8vqeGu.js"></script>
-    <link rel="stylesheet" crossorigin href="/static/stock/assets/index-aEE03uHQ.css">
+    <script type="module" crossorigin src="/static/stock/assets/index-B0g-1KSL.js"></script>
+    <link rel="stylesheet" crossorigin href="/static/stock/assets/index-iC8_VpAd.css">
   </head>
   <body>
     <div id="root"></div>

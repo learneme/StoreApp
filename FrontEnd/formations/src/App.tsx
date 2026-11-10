@@ -9,6 +9,8 @@ import {
   ChartNoAxesCombined, Edit3, Bot, Code2, Laptop,
 } from "lucide-react";
 import logo from "./assets/learn-me-logo.png";
+import { LanguageSwitcher } from "./lib/i18n";
+import { currentLanguage } from "../../shared/localizer";
 import { api, errorMessage, mediaUrl } from "./lib/api";
 import type {
   Attendance, Category, ClassSession, Enrollment, EnrollmentStatus, Formation,
@@ -199,15 +201,16 @@ const money = (value: string | number | null | undefined) => {
   const amount = Number(value || 0);
   return `${new Intl.NumberFormat("fr-DZ").format(Number.isFinite(amount) ? amount : 0)} DA`;
 };
+const dateLocale = () => (currentLanguage() === "ar" ? "ar-DZ" : "en-GB");
 const dateLabel = (value: string | null | undefined) => {
   if (!value) return "—";
   const date = new Date(value.includes("T") ? value : `${value}T12:00:00`);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString(dateLocale(), { day: "numeric", month: "short", year: "numeric" });
 };
 const dateTimeLabel = (value: string | null | undefined) => {
   if (!value) return "—";
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString(dateLocale(), { dateStyle: "medium", timeStyle: "short" });
 };
 const slugify = (value: string) => value.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
 const categoryIcon = (index: number) => [Grid2X2, Cpu, Bot, Code2, Laptop][index % 5];
@@ -556,6 +559,7 @@ function App() {
             <button type="button" onClick={() => goToSection("contact")}>Contact</button>
           </nav>
           <div className="header-actions">
+            <LanguageSwitcher />
             {role === "guest" ? <>
               <button className="login-link" onClick={() => setAuthMode("login")}>Log in</button>
               <button className="btn btn-primary btn-small" onClick={() => setAuthMode("register")}>Join Learn Me <ArrowUpRight size={15} /></button>
@@ -795,7 +799,7 @@ function StaffShell(props: {
       <header className="staff-topbar">
         <button className="mobile-toggle icon-btn" onClick={() => setSidebarOpen(!sidebarOpen)}><Menu size={20} /></button>
         <div className="staff-breadcrumb">Learn Me <ChevronRight size={14} /><b>{titles[props.page]}</b></div>
-        <div className="staff-top-actions"><span className="demo-indicator live-indicator"><i></i> Staff workspace</span><button className="icon-btn notification-btn" onClick={() => props.onNotify("info", `${props.pendingCount} applications need follow-up.`)}><Bell size={18} />{props.pendingCount > 0 && <i />}</button><button className="outline-btn" onClick={primary}><Plus size={15} /> {primaryLabel}</button><span className="avatar">{props.name.slice(0, 1)}</span></div>
+        <div className="staff-top-actions"><LanguageSwitcher /><span className="demo-indicator live-indicator"><i></i> Staff workspace</span><button className="icon-btn notification-btn" onClick={() => props.onNotify("info", `${props.pendingCount} applications need follow-up.`)}><Bell size={18} />{props.pendingCount > 0 && <i />}</button><button className="outline-btn" onClick={primary}><Plus size={15} /> {primaryLabel}</button><span className="avatar">{props.name.slice(0, 1)}</span></div>
       </header>
       <main className="staff-content">
         {props.page === "overview" && <StaffOverview {...props} />}
@@ -848,7 +852,7 @@ function StaffOverview(props: { formations: Formation[]; seasons: Season[]; stud
   const cancelled = props.enrollments.filter(isCancelledEnrollment).length;
   const started = props.seasons.filter((season) => season.status === "STARTED").length;
   return <>
-    <div className="staff-page-heading"><div><div className="eyebrow">{new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).toUpperCase()}</div><h1>Training at a <span>glance.</span></h1><p>Applications, seasons and payments across the school.</p></div><div className="heading-actions"><button className="outline-btn" onClick={() => props.setPage("seasons")}><CalendarDays size={16} /> Manage seasons</button><button className="btn btn-primary" onClick={() => props.setPage("applications")}>Review applications <ArrowRight size={16} /></button></div></div>
+    <div className="staff-page-heading"><div><div className="eyebrow">{new Date().toLocaleDateString(dateLocale(), { weekday: "long", day: "numeric", month: "long", year: "numeric" }).toUpperCase()}</div><h1>Training at a <span>glance.</span></h1><p>Applications, seasons and payments across the school.</p></div><div className="heading-actions"><button className="outline-btn" onClick={() => props.setPage("seasons")}><CalendarDays size={16} /> Manage seasons</button><button className="btn btn-primary" onClick={() => props.setPage("applications")}>Review applications <ArrowRight size={16} /></button></div></div>
     <div className="metric-grid">
       <Metric icon={<ClipboardCheck />} label="Applications to review" value={props.pendingCount} note="Needs follow-up" tone="orange" />
       <Metric icon={<Users />} label="Registered students" value={props.students.length} note="Student accounts" tone="blue" />

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { MouseEvent } from 'react'
+import { LanguageSwitcher } from './lib/i18n'
 import './App.css'
 
 const storeHref = import.meta.env.DEV ? 'http://127.0.0.1:5174/' : '/store/'
@@ -94,6 +95,7 @@ function App() {
           <img src="/static/index/learn-me-logo.png" alt="Learn Me logo" />
           <span><strong>Learn Me</strong><small>TAKE UP YOUR MIND</small></span>
         </a>
+        <LanguageSwitcher />
         <button className="mobile-menu-button" type="button" aria-label="Toggle navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen((value) => !value)}>
           <span /> <span />
         </button>

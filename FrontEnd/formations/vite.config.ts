@@ -23,7 +23,7 @@ export default defineConfig({
       output: {
         // Keep the entry names stable so the Django template does not go stale
         // every time the bundle hash changes. Chunks stay hashed for caching.
-        entryFileNames: 'assets/app.js',
+        entryFileNames: 'assets/app-[hash].js',
         chunkFileNames: 'assets/[name]-[hash].js',
         assetFileNames: 'assets/[name][extname]',
       },
