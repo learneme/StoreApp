@@ -3,9 +3,12 @@ export type Role = 'guest' | 'customer' | 'staff'
 export interface Product {
   id: number
   name: string
+  name_ar?: string
+  [key: string]: unknown
   reference: string
   image?: string | null
   description?: string
+  description_ar?: string
   quantity: number
   price: string | number
   purchase_price?: string | number
@@ -13,7 +16,9 @@ export interface Product {
   units_sold?: number | null
   revenue?: string | number
   block_name?: string
+  block_name_ar?: string
   subblock_name?: string
+  subblock_name_ar?: string
   subblock?: number
 }
 
@@ -72,6 +77,7 @@ export interface SaleItem {
   id: number
   product: number
   product_name: string
+  [key: string]: unknown
   product_reference: string
   quantity: number
   selling_price: string | number
@@ -153,22 +159,29 @@ export interface ApiPage<T> {
 export interface FacetBlock {
   id: number
   name: string
+  name_ar?: string
   product_count: number
-  subblocks: Array<{ id: number; name: string; product_count: number }>
+  [key: string]: unknown
+  subblocks: Array<{ id: number; name: string; name_ar?: string; product_count: number; [key: string]: unknown }>
 }
 
 export interface Formation {
   id: number
   title: string
+  title_ar?: string
   slug: string
   is_published: boolean
-  required_products: Array<{ id: number; name: string; reference: string; price: string | number; quantity: number }>
+  [key: string]: unknown
+  required_products: Array<{ id: number; name: string; name_ar?: string; reference: string; price: string | number; quantity: number; [key: string]: unknown }>
 }
 
 export interface Season {
   id: number
   name: string
+  name_ar?: string
+  [key: string]: unknown
   target_title: string
+  target_title_ar?: string
   formation: number | null
   program: number | null
   starts_on: string
@@ -180,11 +193,15 @@ export interface Season {
 export interface SeasonKit {
   season: number
   season_name: string
+  season_name_ar?: string
+  [key: string]: unknown
   target_title: string
+  target_title_ar?: string
   confirmed_students: number
   components: Array<{
     product_id: number
     product_name: string
+    product_name_ar?: string
     product_reference: string
     product_price: string | number
     quantity_per_student: number
@@ -194,6 +211,7 @@ export interface SeasonKit {
     is_available: boolean
     is_optional: boolean
     note: string
+    note_ar?: string
   }>
 }
 

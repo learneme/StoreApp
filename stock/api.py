@@ -61,11 +61,16 @@ class ProductViewSet(viewsets.ModelViewSet):
 
     search_fields = [
         "name",
+        "name_ar",
         "reference",
         "description",
+        "description_ar",
         "note",
+        "note_ar",
         "subblock__name",
+        "subblock__name_ar",
         "subblock__block__name",
+        "subblock__block__name_ar",
     ]
 
     ordering_fields = [
@@ -118,8 +123,10 @@ class StockUpdateViewSet(
 
     search_fields = [
         "product__name",
+        "product__name_ar",
         "product__reference",
         "note",
+        "note_ar",
         "user__username",
     ]
 

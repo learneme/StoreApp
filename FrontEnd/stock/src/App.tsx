@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import ProductFormModal from "./components/ProductFormModal";
-import { LanguageSwitcher } from "./lib/i18n";
-import { currentLanguage } from "../../shared/localizer";
+import { LanguageSwitcher, useI18n } from "./lib/i18n";
+import { currentLanguage, localized } from "../../shared/localizer";
 import { imageUrl, stockApi } from "./lib/api";
 import type { ApiPage, Block, Product, SubBlock } from "./types/stock";
 import logo from "./assets/learn-me-logo.png";
@@ -22,6 +22,7 @@ function initials(value: string): string {
 }
 
 function App() {
+  const { lang } = useI18n();
   const [blocks, setBlocks] = useState<Block[]>([]);
   const [subblocks, setSubblocks] = useState<SubBlock[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -150,7 +151,7 @@ function App() {
 
   async function deleteProduct(product: Product) {
     const confirmed = window.confirm(
-      `Delete “${product.name}” (${product.reference})? Products with stock history may not be deletable.`
+      `Delete “${localized(product, "name", lang)}” (${product.reference})? Products with stock history may not be deletable.`
     );
     if (!confirmed) return;
 
@@ -223,7 +224,7 @@ function App() {
                   aria-controls={`subblocks-${block.id}`}
                 >
                   <span className="location-icon">▣</span>
-                  <span className="location-name">{block.name}</span>
+                  <span className="location-name">{localized(block, "name", lang)}</span>
                   <span className="location-chevron">{isSelected ? "⌄" : "›"}</span>
                 </button>
                 {isSelected && blockSubblocks.length > 0 && (
@@ -233,7 +234,7 @@ function App() {
                       className={`subblock-link ${selectedSubblock === null ? "subblock-link-selected" : ""}`}
                       onClick={() => setSelectedSubblock(null)}
                     >
-                      All in {block.name}
+                      All in {localized(block, "name", lang)}
                     </button>
                     {blockSubblocks.map((subblock) => (
                       <button
@@ -243,7 +244,7 @@ function App() {
                         onClick={() => setSelectedSubblock(subblock.id)}
                       >
                         <span className="subblock-dot" />
-                        <span>{subblock.name}</span>
+                        <span>{localized(subblock, "name", lang)}</span>
                         <small>{subblock.product_count}</small>
                       </button>
                     ))}
@@ -288,7 +289,7 @@ function App() {
             <div className="summary-card summary-card-primary">
               <div className="summary-topline"><span>PRODUCTS IN VIEW</span><span className="summary-icon">▤</span></div>
               <strong>{totalProducts.toLocaleString()}</strong>
-              <small>{selectedSubblockData ? selectedSubblockData.name : selectedBlockData ? selectedBlockData.name : "Across all stock locations"}</small>
+              <small>{selectedSubblockData ? localized(selectedSubblockData, "name", lang) : selectedBlockData ? localized(selectedBlockData, "name", lang) : "Across all stock locations"}</small>
             </div>
             <div className="summary-card">
               <div className="summary-topline"><span>LOW STOCK</span><span className="summary-icon summary-icon-amber">⌁</span></div>
@@ -333,7 +334,7 @@ function App() {
                       >
                         <span className="storage-card-icon">▣</span>
                         <span className="storage-card-copy">
-                          <strong>{block.name}</strong>
+                          <strong>{localized(block, "name", lang)}</strong>
                           <small>{blockSubblocks.length} subblock{blockSubblocks.length === 1 ? "" : "s"}</small>
                         </span>
                         <span className="storage-card-toggle" aria-hidden="true">{isSelected ? "−" : "+"}</span>
@@ -345,7 +346,7 @@ function App() {
                             className={`storage-subblock ${selectedSubblock === null ? "storage-subblock-active" : ""}`}
                             onClick={() => setSelectedSubblock(null)}
                           >
-                            <span>All in {block.name}</span>
+                            <span>All in {localized(block, "name", lang)}</span>
                           </button>
                           {blockSubblocks.length === 0 && <p className="storage-empty">No subblocks yet.</p>}
                           {blockSubblocks.map((subblock) => (
@@ -355,7 +356,7 @@ function App() {
                               className={`storage-subblock ${selectedSubblock === subblock.id ? "storage-subblock-active" : ""}`}
                               onClick={() => setSelectedSubblock(subblock.id)}
                             >
-                              <span>{subblock.name}</span>
+                              <span>{localized(subblock, "name", lang)}</span>
                               <small>{subblock.product_count}</small>
                             </button>
                           ))}
@@ -377,9 +378,9 @@ function App() {
                 </div>
                 <p>
                   {selectedSubblockData
-                    ? `${selectedBlockData?.name ?? selectedSubblockData.block_name} / ${selectedSubblockData.name}`
+                    ? `${selectedBlockData ? localized(selectedBlockData, "name", lang) : localized(selectedSubblockData, "block_name", lang)} / ${localized(selectedSubblockData, "name", lang)}`
                     : selectedBlockData
-                      ? `All products stored in ${selectedBlockData.name}`
+                      ? `All products stored in ${localized(selectedBlockData, "name", lang)}`
                       : "Browse and manage every product in your inventory"}
                 </p>
               </div>
@@ -402,8 +403,8 @@ function App() {
               <div className="filter-context">
                 <span className="filter-label">LOCATION</span>
                 <button type="button" className={`filter-chip ${selectedBlock === null ? "filter-chip-active" : ""}`} onClick={() => chooseBlock(null)}>All stock</button>
-                {selectedBlockData && <><span className="filter-divider">/</span><span className="filter-current">{selectedBlockData.name}</span></>}
-                {selectedSubblockData && <><span className="filter-divider">/</span><span className="filter-current">{selectedSubblockData.name}</span></>}
+                {selectedBlockData && <><span className="filter-divider">/</span><span className="filter-current">{localized(selectedBlockData, "name", lang)}</span></>}
+                {selectedSubblockData && <><span className="filter-divider">/</span><span className="filter-current">{localized(selectedSubblockData, "name", lang)}</span></>}
               </div>
               <span className="filter-hint">Search includes product names, references, descriptions and notes</span>
             </div>
@@ -441,13 +442,13 @@ function App() {
                       <tr key={product.id}>
                         <td>
                           <div className="product-identity">
-                            {src ? <img className="product-thumbnail" src={src} alt="" /> : <div className="product-thumbnail product-fallback">{initials(product.name)}</div>}
-                            <div className="product-name-cell"><strong>{product.name}</strong><span>{product.description || "No description added"}</span></div>
+                            {src ? <img className="product-thumbnail" src={src} alt="" /> : <div className="product-thumbnail product-fallback">{initials(localized(product, "name", lang))}</div>}
+                            <div className="product-name-cell"><strong>{localized(product, "name", lang)}</strong><span>{localized(product, "description", lang) || "No description added"}</span></div>
                           </div>
                         </td>
                         <td><span className="reference-code">{product.reference}</span></td>
                         <td>
-                          <div className="location-cell"><strong>{product.block_name || "—"}</strong><span>{product.subblock_name || "No subblock"}{product.coordinate ? ` · Shelf ${product.coordinate}` : ""}</span></div>
+                          <div className="location-cell"><strong>{localized(product, "block_name", lang) || "—"}</strong><span>{localized(product, "subblock_name", lang) || "No subblock"}{product.coordinate ? ` · Shelf ${product.coordinate}` : ""}</span></div>
                         </td>
                         <td>
                           <span className={`quantity-badge ${product.quantity === 0 ? "quantity-empty" : product.quantity <= 5 ? "quantity-low" : "quantity-good"}`}>
@@ -457,8 +458,8 @@ function App() {
                         <td><span className="price-value">{formatPrice(product.price)}</span></td>
                         <td>
                           <div className="row-actions">
-                            <button className="row-action" type="button" onClick={() => startEdit(product)} aria-label={`Edit ${product.name}`} title="Edit product">✎</button>
-                            <button className="row-action row-action-danger" type="button" onClick={() => void deleteProduct(product)} aria-label={`Delete ${product.name}`} title="Delete product">⌫</button>
+                            <button className="row-action" type="button" onClick={() => startEdit(product)} aria-label={`Edit ${localized(product, "name", lang)}`} title="Edit product">✎</button>
+                            <button className="row-action row-action-danger" type="button" onClick={() => void deleteProduct(product)} aria-label={`Delete ${localized(product, "name", lang)}`} title="Delete product">⌫</button>
                           </div>
                         </td>
                       </tr>
@@ -474,7 +475,35 @@ function App() {
             </div>
           </section>
 
-          <footer className="page-footer"><span>LEARN ME <b>·</b> STOCK</span><span>Take your mind up.</span></footer>
+          <footer className="site-footer">
+            <div className="footer-main">
+              <div className="footer-brand">
+                <a href="/stock/"><img src={logo} alt="Learn Me" /><span><strong>Learn Me</strong><small>STOCK MANAGEMENT</small></span></a>
+                <p>Product quantities, storage locations, and stock movements.</p>
+                <b>TAKE UP YOUR MIND</b>
+              </div>
+              <div>
+                <h4>Explore</h4>
+                <a href="/">Home</a>
+                <a href="/formations/">Formations</a>
+                <a href="/store/">Store</a>
+                <a href="/courses/">Courses</a>
+              </div>
+              <div>
+                <h4>Get in touch</h4>
+                <span><a href="mailto:Learn.me.schooldz@gmail.com">Learn.me.schooldz@gmail.com</a></span>
+                <a href="tel:+213540175075">📞 0540 17 50 75</a>
+              </div>
+              <div className="footer-quote">
+                <span className="footer-quote-icon" aria-hidden="true">✳</span>
+                <h3>Stay curious.<br />Keep building.</h3>
+                <span>Take your mind up.</span>
+              </div>
+            </div>
+            <div className="footer-bottom">
+              <span>© {new Date().getFullYear()} Learn Me. All rights reserved.</span>
+            </div>
+          </footer>
         </div>
       </main>
 

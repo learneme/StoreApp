@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import type { MouseEvent } from 'react'
 import { LanguageSwitcher } from './lib/i18n'
+import logo from './assets/learn-me-logo.png'
+import heroImage from './assets/hero-workshop.jpg'
 import './App.css'
 
 const storeHref = import.meta.env.DEV ? 'http://127.0.0.1:5174/' : '/store/'
@@ -48,11 +50,6 @@ const modules = [
   },
 ]
 
-const workspace = [
-  { icon: '▦', title: 'Stock management', text: 'Product quantities, storage locations, and stock movements.', href: '/stock/' },
-  { icon: '◷', title: 'Team workspace', text: 'Internal tasks, delivery follow-up, and daily operations.', href: '/management/' },
-]
-
 const faqs = [
   {
     question: 'Do I need previous experience to join a formation?',
@@ -84,67 +81,80 @@ function App() {
 
   return (
     <div className="landing-shell" id="top">
-      <div className="announcement-bar">
-        <span className="announcement-dot" />
-        Learn something today. Build something tomorrow.
-        <a href="/formations/">Explore upcoming formations <span aria-hidden="true">↗</span></a>
-      </div>
-
-      <header className="landing-header">
-        <a className="landing-brand" href="/" aria-label="Learn Me home" onClick={goHome}>
-          <img src="/static/index/learn-me-logo.png" alt="Learn Me logo" />
-          <span><strong>Learn Me</strong><small>TAKE UP YOUR MIND</small></span>
-        </a>
-        <LanguageSwitcher />
-        <button className="mobile-menu-button" type="button" aria-label="Toggle navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen((value) => !value)}>
-          <span /> <span />
-        </button>
-        <nav className={`landing-nav ${menuOpen ? 'landing-nav-open' : ''}`} aria-label="Main navigation">
-          <a href="#about" onClick={closeMenu}>About</a>
-          <a href="#spaces" onClick={closeMenu}>Explore</a>
-          <a href={storeHref} onClick={closeMenu}>Store</a>
-          <a href="#approach" onClick={closeMenu}>Our approach</a>
-          <a href="#faq" onClick={closeMenu}>FAQ</a>
-          <a className="nav-contact" href="#contact" onClick={closeMenu}>Contact us <span>↗</span></a>
-        </nav>
+      <header className="site-header landing-header">
+        <div className="header-inner">
+          <a className="brand landing-brand" href="/" aria-label="Learn Me home" onClick={goHome}>
+            <img src={logo} alt="Learn Me logo" />
+          </a>
+          <button className="mobile-toggle icon-btn" type="button" aria-label="Toggle navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen((value) => !value)}>
+            <span /> <span /> <span />
+          </button>
+          <nav className={`main-nav landing-nav ${menuOpen ? 'open' : ''}`} aria-label="Main navigation">
+            <a href="#about" onClick={closeMenu}>About</a>
+            <a href="#spaces" onClick={closeMenu}>Explore</a>
+            <a href={storeHref} onClick={closeMenu}>Store</a>
+            <a href="#approach" onClick={closeMenu}>Our approach</a>
+            <a href="#faq" onClick={closeMenu}>FAQ</a>
+            <a href="#contact" onClick={closeMenu}>Contact</a>
+          </nav>
+          <div className="header-actions">
+            <LanguageSwitcher />
+            <a className="btn btn-primary btn-small" href="/formations/" onClick={closeMenu}>Join Learn Me <span aria-hidden="true">↗</span></a>
+          </div>
+        </div>
       </header>
 
       <main>
         <section className="hero-section">
-          <div className="hero-copy">
-            <div className="eyebrow"><span className="eyebrow-line" /> LEARN ME · SCHOOL & ELECTRONICS</div>
-            <h1>Curiosity is the<br /><em>start of everything.</em></h1>
-            <p className="hero-lead">Learn new skills, explore technology, and turn your ideas into real projects. Learn Me brings education and electronics together in one place.</p>
-            <div className="hero-actions">
-              <a className="button button-primary" href="/formations/">Find your formation <span>↗</span></a>
-              <a className="button button-secondary" href={storeHref}>Explore electronics <span>→</span></a>
+          <div className="hero-grid">
+            <div className="hero-copy">
+              <div className="eyebrow"><span className="eyebrow-dot" /> LEARN ME · SCHOOL & ELECTRONICS</div>
+              <h1>Curiosity is the<br /><span>start</span> of<br />everything<span className="orange-dot">.</span></h1>
+              <p className="hero-description">Learn new skills, explore technology, and turn your ideas into real projects. Learn Me brings education and electronics together in one place.</p>
+              <div className="hero-actions">
+                <a className="btn btn-primary" href="/formations/">Find your formation <span aria-hidden="true">↗</span></a>
+                <a className="text-btn" href={storeHref}>Explore electronics <span aria-hidden="true">→</span></a>
+              </div>
+              <div className="hero-proof">
+                <div className="avatar-stack"><span>L</span><span>M</span><span>+</span></div>
+                <div><strong>Learn with purpose.</strong><small>Create with confidence.</small></div>
+              </div>
             </div>
-            <div className="hero-proof">
-              <div className="proof-avatars"><i>L</i><i>M</i><i>+</i></div>
-              <span><strong>Learn with purpose.</strong><br />Create with confidence.</span>
-            </div>
-          </div>
 
-          <div className="hero-visual" aria-label="A creative electronics and learning workspace illustration">
-            <div className="visual-glow" />
-            <div className="visual-orbit orbit-one" />
-            <div className="visual-orbit orbit-two" />
-            <div className="visual-chip">
-              <div className="chip-top"><span>LM</span><span className="chip-status"><i /> READY TO BUILD</span></div>
-              <div className="chip-core"><div className="core-ring"><span>✳</span></div></div>
-              <div className="chip-pins"><b /><b /><b /><b /><b /><b /><b /><b /></div>
-              <div className="chip-bottom"><span>LEARN</span><span>MAKE</span><span>REPEAT</span></div>
+            <div className="hero-art">
+              <div className="art-orbit orbit-one" />
+              <div className="art-orbit orbit-two" />
+              <div className="hero-photo">
+                <img src={heroImage} alt="Students working together on a practical electronics project" />
+              </div>
+              <div className="floating-card float-course">
+                <span className="float-icon cyan">⌁</span>
+                <div><b>Hands-on learning</b><small>Build, test, improve</small></div>
+                <span className="float-spark">✳</span>
+              </div>
+              <div className="floating-card float-hours">
+                <div className="hours-ring"><span>25<small>HRS</small></span></div>
+                <div><b>Real components</b><small>Ready for your ideas</small></div>
+              </div>
+              <div className="hero-sticker"><span>TAKE</span><b>YOUR<br />MIND UP</b></div>
+              <div className="art-dots dots-a" />
+              <div className="art-dots dots-b" />
             </div>
-            <div className="floating-card card-learning"><span className="floating-icon purple">⌁</span><div><b>Hands-on learning</b><small>Build, test, improve</small></div><span className="card-arrow">↗</span></div>
-            <div className="floating-card card-components"><span className="floating-icon orange">▦</span><div><b>Real components</b><small>Ready for your ideas</small></div></div>
-            <div className="visual-caption"><span>01 / 03</span><i /> THE MAKER MINDSET</div>
           </div>
-          <div className="hero-bottom-line"><span>EDUCATION</span><span>·</span><span>ELECTRONICS</span><span>·</span><span>CREATIVITY</span><span className="line-fill" /><span>ALGERIA</span></div>
+          <div className="hero-bottom">
+            <span>EDUCATION</span>
+            <span>·</span>
+            <span>ELECTRONICS</span>
+            <span>·</span>
+            <span>CREATIVITY</span>
+            <span className="line-fill" />
+            <span>ALGERIA</span>
+          </div>
         </section>
 
         <section className="intro-strip" id="about">
           <div className="intro-title"><span className="section-kicker">A PLACE TO GROW</span><h2>More than lessons.<br /><em>A place to experiment.</em></h2></div>
-          <div className="intro-text"><p>At Learn Me, we believe the best way to understand technology is to work with it. We connect structured learning with the tools, components, and support that help ideas become something real.</p><a className="text-link" href="/formations/">Get to know our formations <span>↗</span></a></div>
+          <div className="intro-text"><p>At Learn Me, we believe the best way to understand technology is to work with it. We connect structured learning with the tools, components, and support that help ideas become something real.</p><a className="text-link" href="/formations/">Get to know our formations <span aria-hidden="true">↗</span></a></div>
           <div className="intro-stamp"><span>LEARN</span><b>✳</b><span>CREATE</span></div>
         </section>
 
@@ -158,7 +168,7 @@ function App() {
               <a href={module.href} className={`module-card ${module.className}`} key={module.number}>
                 <div className="module-card-top"><span className="module-number">{module.number} / 04</span><span className="module-icon">{module.icon}</span></div>
                 <div className="module-card-copy"><h3>{module.title}</h3><p>{module.description}</p><small>{module.detail}</small></div>
-                <div className="module-card-action"><span>{module.action}</span><b>↗</b></div>
+                <div className="module-card-action"><span>{module.action}</span><b aria-hidden="true">↗</b></div>
               </a>
             ))}
           </div>
@@ -180,32 +190,50 @@ function App() {
               <div><b>02</b><span><strong>Experiment in practice</strong><small>Use real components and guided projects.</small></span></div>
               <div><b>03</b><span><strong>Build your own ideas</strong><small>Develop confidence through making and testing.</small></span></div>
             </div>
-            <a className="button button-dark" href="/courses/">Start learning <span>↗</span></a>
+            <a className="btn btn-primary" href="/courses/">Start learning <span aria-hidden="true">↗</span></a>
           </div>
         </section>
 
-        <section className="workspace-section">
-          <div className="workspace-heading"><span className="section-kicker">BEHIND THE SCENES</span><h2>Everything works<br /><em>better together.</em></h2></div>
-          <div className="workspace-copy"><p>Our team uses dedicated workspaces to keep products, stock, fulfilment, and day-to-day operations connected.</p><div className="workspace-links">{workspace.map((item) => <a key={item.title} href={item.href}><span className="workspace-link-icon">{item.icon}</span><span><strong>{item.title}</strong><small>{item.text}</small></span><b>↗</b></a>)}</div></div>
-        </section>
-
-        <section className="quote-section"><div className="quote-mark">“</div><p>The goal is not only to learn how something works. It is to become confident enough to make it work yourself.</p><span>THE LEARN ME MINDSET</span><div className="quote-decoration">✳</div></section>
+        <section className="quote-section"><div className="quote-mark">“</div><p>The goal is not only to learn how something works. It is to become confident enough to make it work yourself.</p><span>THE LEARN ME MINDSET</span><div className="quote-decoration" aria-hidden="true">✳</div></section>
 
         <section className="faq-section" id="faq">
-          <div className="faq-intro"><span className="section-kicker">GOOD TO KNOW</span><h2>Questions?<br /><em>Start here.</em></h2><p>Need a little more information before you begin? Here are a few useful details.</p><a className="text-link" href="mailto:Learn.me.schooldz@gmail.com">Ask us directly <span>↗</span></a></div>
+          <div className="faq-intro"><span className="section-kicker">GOOD TO KNOW</span><h2>Questions?<br /><em>Start here.</em></h2><p>Need a little more information before you begin? Here are a few useful details.</p><a className="text-link" href="mailto:Learn.me.schooldz@gmail.com">Ask us directly <span aria-hidden="true">↗</span></a></div>
           <div className="faq-list">{faqs.map((faq, index) => <div className={`faq-item ${openFaq === index ? 'faq-item-open' : ''}`} key={faq.question}><button type="button" onClick={() => setOpenFaq((current) => current === index ? null : index)} aria-expanded={openFaq === index}><span><small>0{index + 1}</small>{faq.question}</span><b>{openFaq === index ? '−' : '+'}</b></button>{openFaq === index && <p>{faq.answer}</p>}</div>)}</div>
         </section>
 
-        <section className="contact-banner" id="contact"><div><span className="section-kicker">LET’S MAKE SOMETHING HAPPEN</span><h2>Your next idea<br />starts <em>right here.</em></h2><p>Tell us what you want to learn, what you want to build, or what you are looking for.</p></div><div className="contact-banner-actions"><a className="button button-light" href="mailto:Learn.me.schooldz@gmail.com">Talk to our team <span>↗</span></a><span>We’re happy to help you find the right next step.</span></div><div className="contact-banner-orbit" /></section>
+        <section className="contact-banner" id="contact"><div><span className="section-kicker">LET’S MAKE SOMETHING HAPPEN</span><h2>Your next idea<br />starts <em>right here.</em></h2><p>Tell us what you want to learn, what you want to build, or what you are looking for.</p></div><div className="contact-banner-actions"><a className="btn btn-white" href="mailto:Learn.me.schooldz@gmail.com">Talk to our team <span aria-hidden="true">↗</span></a><span>We’re happy to help you find the right next step.</span></div><div className="contact-banner-orbit" /></section>
       </main>
 
-      <footer className="landing-footer">
-        <div className="footer-main"><div className="footer-brand-col"><a className="landing-brand footer-brand" href="/" onClick={goHome}><img src="/static/index/learn-me-logo.png" alt="Learn Me logo" /><span><strong>Learn Me</strong><small>TAKE UP YOUR MIND</small></span></a><p>Practical learning, creative thinking, and electronics for curious minds.</p><span className="footer-location">ALGERIA · SCHOOL & ELECTRONICS</span></div>
-          <div className="footer-column"><strong>Explore</strong><a href={storeHref}>Electronics store</a><a href="/formations/">Formations</a><a href="/courses/">Courses</a><a href="/articles/">Articles & resources</a></div>
-          <div className="footer-column"><strong>Workspaces</strong><a href="/stock/">Stock management</a><a href="/management/">Team workspace</a><a href="/admin/">Staff access</a></div>
-          <div className="footer-column footer-contact"><strong>Get in touch</strong><a href="tel:+213540175075">0540 17 50 75</a><a href="mailto:Learn.me.schooldz@gmail.com">Learn.me.schooldz@gmail.com</a><a href="https://t.me/learnmeschool" target="_blank" rel="noreferrer">Telegram ↗</a><a href="https://www.tiktok.com/@learn_me_dz" target="_blank" rel="noreferrer">TikTok ↗</a><a href="https://www.instagram.com/learn_me_dz" target="_blank" rel="noreferrer">Instagram ↗</a></div>
+      <footer className="site-footer">
+        <div className="footer-main">
+          <div className="footer-brand">
+            <a className="brand" href="/" onClick={goHome} aria-label="Learn Me home"><img src={logo} alt="Learn Me logo" /></a>
+            <p>Practical learning, creative thinking, and electronics for curious minds.</p>
+            <b>ALGERIA · SCHOOL & ELECTRONICS</b>
+          </div>
+          <div>
+            <h4>Explore</h4>
+            <a href={storeHref}>Electronics store</a>
+            <a href="/formations/">Formations</a>
+            <a href="/courses/">Courses</a>
+            <a href="/articles/">Articles & resources</a>
+          </div>
+          <div>
+            <h4>Get in touch</h4>
+            <span><a href="mailto:Learn.me.schooldz@gmail.com">Learn.me.schooldz@gmail.com</a></span>
+            <a href={`tel:+213540175075`}>📞 0540 17 50 75</a>
+          </div>
+          <div className="footer-quote">
+            <span className="footer-quote-icon" aria-hidden="true">✳</span>
+            <h3>Stay curious.<br />Keep building.</h3>
+            <span>Take your mind up.</span>
+          </div>
         </div>
-        <div className="footer-bottom"><span>© {new Date().getFullYear()} Learn Me. All rights reserved.</span><span>Stay curious. Keep building. <b>✳</b></span><a href="#top" onClick={(event) => { event.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>Back to top ↑</a></div>
+        <div className="footer-bottom">
+          <span>© {new Date().getFullYear()} Learn Me. All rights reserved.</span>
+          <span>Get in touch · <a href="tel:+213540175075">0540 17 50 75</a> · <a href="mailto:Learn.me.schooldz@gmail.com">Learn.me.schooldz@gmail.com</a></span>
+          <a href="#top" onClick={(event) => { event.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>Back to top ↑</a>
+        </div>
       </footer>
     </div>
   )

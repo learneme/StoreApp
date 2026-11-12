@@ -30,13 +30,13 @@ User = get_user_model()
 class CategorySerializer(serializers.ModelSerializer):
     class Meta:
         model = Category
-        fields = ["id", "name", "slug", "description"]
+        fields = ["id", "name", "name_ar", "slug", "description", "description_ar"]
 
 
 class TagSerializer(serializers.ModelSerializer):
     class Meta:
         model = Tag
-        fields = ["id", "name", "slug"]
+        fields = ["id", "name", "name_ar", "slug"]
 
 
 class FormationComponentSerializer(serializers.ModelSerializer):
@@ -44,6 +44,7 @@ class FormationComponentSerializer(serializers.ModelSerializer):
         source="product", queryset=Product.objects.all(), write_only=True
     )
     product_name = serializers.CharField(source="product.name", read_only=True)
+    product_name_ar = serializers.CharField(source="product.name_ar", read_only=True)
     product_reference = serializers.CharField(source="product.reference", read_only=True)
     product_image = serializers.ImageField(source="product.image", read_only=True)
     product_price = serializers.DecimalField(
@@ -54,11 +55,11 @@ class FormationComponentSerializer(serializers.ModelSerializer):
     class Meta:
         model = FormationComponent
         fields = [
-            "id", "product_id", "product", "product_name", "product_reference", "product_image",
-            "product_price", "available_quantity", "quantity", "is_optional", "note", "created_at",
+            "id", "product_id", "product", "product_name", "product_name_ar", "product_reference", "product_image",
+            "product_price", "available_quantity", "quantity", "is_optional", "note", "note_ar", "created_at",
         ]
         read_only_fields = [
-            "id", "product", "product_name", "product_reference", "product_image",
+            "id", "product", "product_name", "product_name_ar", "product_reference", "product_image",
             "product_price", "available_quantity", "created_at",
         ]
         extra_kwargs = {"product": {"read_only": True}}
@@ -120,6 +121,7 @@ def _replace_formation_components(formation, rows):
             quantity=quantity,
             is_optional=bool(row.get("is_optional", False)),
             note=str(row.get("note", ""))[:255],
+            note_ar=str(row.get("note_ar", ""))[:255],
         ))
     FormationComponent.objects.filter(formation=formation).delete()
     FormationComponent.objects.bulk_create(prepared)
@@ -144,7 +146,8 @@ class FormationSerializer(serializers.ModelSerializer):
     class Meta:
         model = Formation
         fields = [
-            "id", "title", "slug", "short_description", "description", "image", "video_url",
+            "id", "title", "title_ar", "slug", "short_description", "short_description_ar",
+            "description", "description_ar", "image", "video_url",
             "categories", "category_ids", "tags", "tag_ids", "programs", "required_products", "required_product_ids",
             "level", "duration_hours", "duration_weeks", "price", "entrance_fee", "is_published", "created_at", "updated_at",
         ]
@@ -158,11 +161,17 @@ class FormationSerializer(serializers.ModelSerializer):
         return attrs
 
     def get_programs(self, obj):
-        return [{"id": p.id, "title": p.title, "slug": p.slug} for p in obj.programs.all()]
+        return [
+            {"id": p.id, "title": p.title, "title_ar": p.title_ar, "slug": p.slug}
+            for p in obj.programs.all()
+        ]
 
     def get_required_products(self, obj):
         return [
-            {"id": p.id, "name": p.name, "reference": p.reference, "price": str(p.price), "quantity": p.quantity}
+            {
+                "id": p.id, "name": p.name, "name_ar": p.name_ar, "reference": p.reference,
+                "price": str(p.price), "quantity": p.quantity,
+            }
             for p in obj.required_products.select_related("subblock", "subblock__block").all()
         ]
 
@@ -196,13 +205,14 @@ class FormationSerializer(serializers.ModelSerializer):
 class ProgramFormationSummarySerializer(serializers.ModelSerializer):
     id = serializers.IntegerField(source="formation.id", read_only=True)
     title = serializers.CharField(source="formation.title", read_only=True)
+    title_ar = serializers.CharField(source="formation.title_ar", read_only=True)
     slug = serializers.CharField(source="formation.slug", read_only=True)
     duration_hours = serializers.IntegerField(source="formation.duration_hours", read_only=True)
     position = serializers.IntegerField(read_only=True)
 
     class Meta:
         model = ProgramFormation
-        fields = ["id", "title", "slug", "duration_hours", "position"]
+        fields = ["id", "title", "title_ar", "slug", "duration_hours", "position"]
 
 
 class ProgramSerializer(serializers.ModelSerializer):
@@ -214,8 +224,8 @@ class ProgramSerializer(serializers.ModelSerializer):
     class Meta:
         model = Program
         fields = [
-            "id", "title", "slug", "description", "image", "price", "entrance_fee", "is_published",
-            "formations", "formation_ids", "created_at", "updated_at",
+            "id", "title", "title_ar", "slug", "description", "description_ar", "image", "price",
+            "entrance_fee", "is_published", "formations", "formation_ids", "created_at", "updated_at",
         ]
         read_only_fields = ["id", "created_at", "updated_at", "formations"]
 
@@ -327,16 +337,18 @@ class StudentProfileUpdateSerializer(serializers.ModelSerializer):
 
 class WishlistEntrySerializer(serializers.ModelSerializer):
     formation_title = serializers.CharField(source="formation.title", read_only=True)
+    formation_title_ar = serializers.CharField(source="formation.title_ar", read_only=True)
     formation_slug = serializers.CharField(source="formation.slug", read_only=True)
 
     class Meta:
         model = WishlistEntry
-        fields = ["id", "formation", "formation_title", "formation_slug", "created_at"]
-        read_only_fields = ["id", "created_at", "formation_title", "formation_slug"]
+        fields = ["id", "formation", "formation_title", "formation_title_ar", "formation_slug", "created_at"]
+        read_only_fields = ["id", "created_at", "formation_title", "formation_title_ar", "formation_slug"]
 
 
 class SeasonSerializer(serializers.ModelSerializer):
     target_title = serializers.CharField(read_only=True)
+    target_title_ar = serializers.CharField(read_only=True)
     effective_price = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
     effective_entrance_fee = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
     confirmed_count = serializers.IntegerField(read_only=True)
@@ -347,14 +359,15 @@ class SeasonSerializer(serializers.ModelSerializer):
     class Meta:
         model = Season
         fields = [
-            "id", "name", "formation", "program", "target_title", "starts_on", "ends_on",
+            "id", "name", "name_ar", "formation", "program", "target_title", "target_title_ar", "starts_on", "ends_on",
             "capacity", "price_override", "effective_price", "effective_entrance_fee", "status", "confirmed_count",
             "remaining_places", "is_under_capacity", "force_started", "started_at", "started_by_name",
             "created_at", "updated_at",
         ]
         read_only_fields = [
             "id", "force_started", "started_at", "started_by_name", "created_at", "updated_at",
-            "confirmed_count", "remaining_places", "is_under_capacity", "effective_price", "effective_entrance_fee", "target_title",
+            "confirmed_count", "remaining_places", "is_under_capacity", "effective_price", "effective_entrance_fee",
+            "target_title", "target_title_ar",
         ]
 
     def validate(self, attrs):
@@ -375,10 +388,12 @@ class EnrollmentSerializer(serializers.ModelSerializer):
         source="student", queryset=StudentProfile.objects.select_related("user"), required=False
     )
     season_name = serializers.CharField(source="season.name", read_only=True)
+    season_name_ar = serializers.CharField(source="season.name_ar", read_only=True)
     season_status = serializers.CharField(source="season.status", read_only=True)
     formation_id = serializers.IntegerField(source="season.formation_id", read_only=True, allow_null=True)
     program_id = serializers.IntegerField(source="season.program_id", read_only=True, allow_null=True)
     target_title = serializers.CharField(source="season.target_title", read_only=True)
+    target_title_ar = serializers.CharField(source="season.target_title_ar", read_only=True)
     amount_paid = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
     balance_due = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
     is_fully_paid = serializers.BooleanField(read_only=True)
@@ -390,8 +405,8 @@ class EnrollmentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Enrollment
         fields = [
-            "id", "student_id", "student_name", "season", "season_name", "season_status",
-            "formation_id", "program_id", "target_title", "status",
+            "id", "student_id", "student_name", "season", "season_name", "season_name_ar", "season_status",
+            "formation_id", "program_id", "target_title", "target_title_ar", "status",
             "price_at_enrollment", "entrance_fee_at_enrollment", "entrance_fee_due", "payment_status",
             "amount_paid", "balance_due", "is_fully_paid", "applied_at",
             "updated_at", "internal_notes",
@@ -458,18 +473,21 @@ class PaymentSerializer(serializers.ModelSerializer):
             "id": obj.enrollment_id,
             "student": obj.enrollment.student.user.get_full_name() or obj.enrollment.student.user.username,
             "season": obj.enrollment.season.name,
+            "season_ar": obj.enrollment.season.name_ar,
             "target": obj.enrollment.season.target_title,
+            "target_ar": obj.enrollment.season.target_title_ar,
             "kind": obj.kind,
         }
 
 
 class ClassSessionSerializer(serializers.ModelSerializer):
     season_name = serializers.CharField(source="season.name", read_only=True)
+    season_name_ar = serializers.CharField(source="season.name_ar", read_only=True)
 
     class Meta:
         model = ClassSession
-        fields = ["id", "season", "season_name", "session_number", "date", "starts_at", "ends_at", "topic", "notes", "created_at"]
-        read_only_fields = ["id", "created_at", "season_name"]
+        fields = ["id", "season", "season_name", "season_name_ar", "session_number", "date", "starts_at", "ends_at", "topic", "notes", "created_at"]
+        read_only_fields = ["id", "created_at", "season_name", "season_name_ar"]
 
     def validate(self, attrs):
         instance = self.instance

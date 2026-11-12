@@ -812,11 +812,12 @@ class ProductViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Up
         """Filter facets for the catalogue: blocks, sub-blocks and the price range."""
         blocks = []
         for block in Block.objects.prefetch_related("subblocks").all():
-            block_data = {"id": block.pk, "name": block.name, "subblocks": []}
+            block_data = {"id": block.pk, "name": block.name, "name_ar": block.name_ar, "subblocks": []}
             for subblock in block.subblocks.annotate(product_count=Count("products")).order_by("name"):
                 block_data["subblocks"].append({
                     "id": subblock.pk,
                     "name": subblock.name,
+                    "name_ar": subblock.name_ar,
                     "product_count": subblock.product_count,
                 })
             block_data["product_count"] = sum(sub["product_count"] for sub in block_data["subblocks"])

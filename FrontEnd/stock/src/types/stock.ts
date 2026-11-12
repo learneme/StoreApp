@@ -1,30 +1,41 @@
 export interface Block {
   id: number;
   name: string;
+  name_ar?: string;
   subblock_count: number;
+  [key: string]: unknown;
 }
 
 export interface SubBlock {
   id: number;
   name: string;
+  name_ar?: string;
   block: number;
   block_name: string;
+  block_name_ar?: string;
   product_count: number;
+  [key: string]: unknown;
 }
 
 export interface Product {
   id: number;
   name: string;
+  name_ar?: string;
   reference: string;
   image: string | null;
   coordinate: number;
   description: string;
+  description_ar?: string;
   note: string;
+  note_ar?: string;
   quantity: number;
   price: string;
   subblock: number;
   subblock_name: string;
+  subblock_name_ar?: string;
   block_name: string;
+  block_name_ar?: string;
+  [key: string]: unknown;
 }
 
 export interface ApiPage<T> {
@@ -36,10 +47,13 @@ export interface ApiPage<T> {
 
 export interface ProductPayload {
   name: string;
+  name_ar?: string;
   reference: string;
   coordinate: number;
   description: string;
+  description_ar?: string;
   note: string;
+  note_ar?: string;
   price: string;
   subblock: number;
   image?: File;

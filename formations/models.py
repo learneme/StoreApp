@@ -10,8 +10,10 @@ from django.utils import timezone
 
 class Category(models.Model):
     name = models.CharField(max_length=100, unique=True)
+    name_ar = models.CharField(max_length=100, blank=True, verbose_name="Arabic name")
     slug = models.SlugField(max_length=120, unique=True)
     description = models.TextField(blank=True)
+    description_ar = models.TextField(blank=True, verbose_name="Arabic description")
 
     class Meta:
         ordering = ["name"]
@@ -23,6 +25,7 @@ class Category(models.Model):
 
 class Tag(models.Model):
     name = models.CharField(max_length=60, unique=True)
+    name_ar = models.CharField(max_length=60, blank=True, verbose_name="Arabic name")
     slug = models.SlugField(max_length=80, unique=True)
 
     class Meta:
@@ -34,8 +37,10 @@ class Tag(models.Model):
 
 class Program(models.Model):
     title = models.CharField(max_length=200)
+    title_ar = models.CharField(max_length=200, blank=True, verbose_name="Arabic title")
     slug = models.SlugField(max_length=220, unique=True)
     description = models.TextField(blank=True)
+    description_ar = models.TextField(blank=True, verbose_name="Arabic description")
     image = models.ImageField(upload_to="formation_programs/", blank=True, null=True)
     price = models.DecimalField(
         max_digits=10,
@@ -73,9 +78,12 @@ class Formation(models.Model):
         ALL_LEVELS = "ALL_LEVELS", "All levels"
 
     title = models.CharField(max_length=200)
+    title_ar = models.CharField(max_length=200, blank=True, verbose_name="Arabic title")
     slug = models.SlugField(max_length=220, unique=True)
     short_description = models.CharField(max_length=300, blank=True)
+    short_description_ar = models.CharField(max_length=300, blank=True, verbose_name="Arabic short description")
     description = models.TextField()
+    description_ar = models.TextField(blank=True, verbose_name="Arabic description")
     image = models.ImageField(upload_to="formations/", blank=True, null=True)
     # Store an embeddable or public video URL (YouTube, Vimeo, etc.), not a large video file.
     video_url = models.URLField(blank=True)
@@ -151,6 +159,7 @@ class FormationComponent(models.Model):
         help_text="Optional equipment the school can supply or the student can bring.",
     )
     note = models.CharField(max_length=255, blank=True)
+    note_ar = models.CharField(max_length=255, blank=True, verbose_name="Arabic note")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -221,6 +230,7 @@ class Season(models.Model):
         CANCELLED = "CANCELLED", "Cancelled"
 
     name = models.CharField(max_length=180)
+    name_ar = models.CharField(max_length=180, blank=True, verbose_name="Arabic name")
     formation = models.ForeignKey(
         Formation,
         on_delete=models.PROTECT,
@@ -288,6 +298,14 @@ class Season(models.Model):
     @property
     def target_title(self):
         return self.formation.title if self.formation_id else self.program.title if self.program_id else "—"
+
+    @property
+    def target_title_ar(self):
+        if self.formation_id:
+            return self.formation.title_ar or self.formation.title
+        if self.program_id:
+            return self.program.title_ar or self.program.title
+        return "—"
 
     @property
     def effective_price(self):

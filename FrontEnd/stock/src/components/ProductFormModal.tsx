@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import type { Block, Product, SubBlock } from "../types/stock";
 import { imageUrl } from "../lib/api";
+import { useI18n } from "../lib/i18n";
+import { localized } from "../../../shared/localizer";
 
 interface ProductFormModalProps {
   open: boolean;
@@ -21,15 +23,19 @@ export default function ProductFormModal({
   onClose,
   onSave,
 }: ProductFormModalProps) {
+  const { lang } = useI18n();
   const [initialQuantity, setInitialQuantity] = useState("0");
   const [name, setName] = useState("");
+  const [nameAr, setNameAr] = useState("");
   const [reference, setReference] = useState("");
   const [blockId, setBlockId] = useState("");
   const [subblockId, setSubblockId] = useState("");
   const [coordinate, setCoordinate] = useState("0");
   const [price, setPrice] = useState("0.00");
   const [description, setDescription] = useState("");
+  const [descriptionAr, setDescriptionAr] = useState("");
   const [note, setNote] = useState("");
+  const [noteAr, setNoteAr] = useState("");
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [formError, setFormError] = useState("");
@@ -48,13 +54,16 @@ export default function ProductFormModal({
     
     setInitialQuantity("0");
     setName(product?.name ?? "");
+    setNameAr(product?.name_ar ?? "");
     setReference(product?.reference ?? "");
     setBlockId(existingSubblock ? String(existingSubblock.block) : "");
     setSubblockId(product ? String(product.subblock) : "");
     setCoordinate(String(product?.coordinate ?? 0));
     setPrice(product?.price ?? "0.00");
     setDescription(product?.description ?? "");
+    setDescriptionAr(product?.description_ar ?? "");
     setNote(product?.note ?? "");
+    setNoteAr(product?.note_ar ?? "");
     setImageFile(null);
     setImagePreview(imageUrl(product?.image ?? null));
     setFormError("");
@@ -80,6 +89,7 @@ export default function ProductFormModal({
 
     const formData = new FormData();
     formData.append("name", name.trim());
+    formData.append("name_ar", nameAr.trim());
     formData.append("reference", reference.trim());
     formData.append("subblock", subblockId);
     formData.append("coordinate", coordinate || "0");
@@ -88,7 +98,9 @@ export default function ProductFormModal({
     }
     formData.append("price", price || "0.00");
     formData.append("description", description);
+    formData.append("description_ar", descriptionAr);
     formData.append("note", note);
+    formData.append("note_ar", noteAr);
     if (imageFile) formData.append("image", imageFile);
 
     try {
@@ -127,6 +139,10 @@ export default function ProductFormModal({
                     <span>Product name <b>*</b></span>
                     <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. 24V power supply" required maxLength={200} />
                   </label>
+                  <label className="field field-wide" dir="rtl">
+                    <span>Arabic name (optional)</span>
+                    <input value={nameAr} onChange={(e) => setNameAr(e.target.value)} placeholder="مثال: مزود طاقة 24 فولت" maxLength={200} />
+                  </label>
                   <label className="field">
                     <span>Reference / SKU <b>*</b></span>
                     <input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="e.g. PSU-024" required maxLength={100} />
@@ -142,14 +158,14 @@ export default function ProductFormModal({
                     <span>Block <b>*</b></span>
                     <select value={blockId} onChange={(e) => { setBlockId(e.target.value); setSubblockId(""); }} required>
                       <option value="">Select a block</option>
-                      {blocks.map((block) => <option key={block.id} value={block.id}>{block.name}</option>)}
+                      {blocks.map((block) => <option key={block.id} value={block.id}>{localized(block, "name", lang)}</option>)}
                     </select>
                   </label>
                   <label className="field">
                     <span>Subblock <b>*</b></span>
                     <select value={subblockId} onChange={(e) => setSubblockId(e.target.value)} disabled={!blockId} required>
                       <option value="">Select a subblock</option>
-                      {availableSubblocks.map((subblock) => <option key={subblock.id} value={subblock.id}>{subblock.name}</option>)}
+                      {availableSubblocks.map((subblock) => <option key={subblock.id} value={subblock.id}>{localized(subblock, "name", lang)}</option>)}
                     </select>
                   </label>
                   <label className="field">
@@ -181,9 +197,17 @@ export default function ProductFormModal({
                   <span>Description</span>
                   <textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Describe the product, specifications and usage..." />
                 </label>
+                <label className="field field-spaced" dir="rtl">
+                  <span>Arabic description (optional)</span>
+                  <textarea rows={3} value={descriptionAr} onChange={(e) => setDescriptionAr(e.target.value)} placeholder="صف المنتج ومواصفاته واستخداماته..." />
+                </label>
                 <label className="field field-spaced">
                   <span>Internal note</span>
                   <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional internal notes..." />
+                </label>
+                <label className="field field-spaced" dir="rtl">
+                  <span>Arabic internal note (optional)</span>
+                  <textarea rows={2} value={noteAr} onChange={(e) => setNoteAr(e.target.value)} placeholder="ملاحظات داخلية اختيارية..." />
                 </label>
               </div>
             </div>

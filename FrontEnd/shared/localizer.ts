@@ -213,6 +213,25 @@ export function translate(value: string, lang: Lang = currentLang): string {
   return lang === "ar" ? translateString(value) : value;
 }
 
+type LocalizedRecord = Record<string, unknown>;
+
+/**
+ * Pick the Arabic version of a worker-entered value when Arabic is active.
+ * Falls back to the English/base value when the Arabic field is empty.
+ */
+export function localized(
+  item: LocalizedRecord | null | undefined,
+  field: string,
+  lang: Lang = currentLang,
+): string {
+  if (!item) return "";
+  const base = item[field];
+  const fallback = typeof base === "string" ? base : base == null ? "" : String(base);
+  if (lang !== "ar") return fallback;
+  const arabic = item[`${field}_ar`];
+  return typeof arabic === "string" && arabic.trim() ? arabic : fallback;
+}
+
 /** Current language, useful outside React. */
 export function currentLanguage(): Lang {
   return currentLang;

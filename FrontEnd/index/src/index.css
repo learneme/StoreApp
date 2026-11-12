@@ -1,22 +1,27 @@
 :root {
   font-family: 'DM Sans', sans-serif;
-  color: #193747;
-  background: #f6f7f5;
+  color: #183447;
+  background: #fff;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   font-optical-sizing: auto;
   font-weight: 400;
-  --ink: #193747;
-  --ink-deep: #102b3a;
-  --muted: #6d7d83;
-  --line: #dce3e1;
-  --cream: #f6f7f5;
-  --teal: #0f94a7;
-  --orange: #f2a241;
+  --navy: #075477;
+  --blue: #087da4;
+  --cyan: #21b4d0;
+  --ink: #183447;
+  --ink-deep: #102f40;
+  --muted: #728390;
+  --line: #e6edf0;
+  --pale: #eff9fb;
+  --cream: #f6fbfc;
+  --teal: #087da4;
+  --orange: #f28b20;
   --purple: #7562b8;
   --heading: 'Manrope', 'DM Sans', sans-serif;
+  --shadow: 0 16px 45px rgba(20, 67, 88, .09);
 }
 * { box-sizing: border-box; }
 html { min-width: 320px; scroll-behavior: smooth; }

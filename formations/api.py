@@ -305,12 +305,14 @@ class SeasonViewSet(viewsets.ModelViewSet):
                 required[key] = {
                     "product_id": row.product_id,
                     "product_name": row.product.name,
+                    "product_name_ar": row.product.name_ar,
                     "product_reference": row.product.reference,
                     "product_image": row.product.image.url if row.product.image else None,
                     "product_price": str(row.product.price),
                     "quantity_per_student": 0,
                     "is_optional": row.is_optional,
                     "note": row.note,
+                    "note_ar": row.note_ar,
                     "available_quantity": row.product.quantity,
                 }
             required[key]["quantity_per_student"] += row.quantity
@@ -329,7 +331,9 @@ class SeasonViewSet(viewsets.ModelViewSet):
         return Response({
             "season": season.id,
             "season_name": season.name,
+            "season_name_ar": season.name_ar,
             "target_title": season.target_title,
+            "target_title_ar": season.target_title_ar,
             "confirmed_students": season.confirmed_count,
             "components": result,
         })

@@ -108,15 +108,18 @@ class CustomerAddressSerializer(serializers.ModelSerializer):
 
 class PublicProductSerializer(serializers.ModelSerializer):
     subblock_name = serializers.CharField(source="subblock.name", read_only=True)
+    subblock_name_ar = serializers.CharField(source="subblock.name_ar", read_only=True)
     block_name = serializers.CharField(source="subblock.block.name", read_only=True)
+    block_name_ar = serializers.CharField(source="subblock.block.name_ar", read_only=True)
     in_stock = serializers.SerializerMethodField()
     units_sold = serializers.SerializerMethodField()
 
     class Meta:
         model = Product
         fields = [
-            "id", "name", "reference", "image", "description", "quantity", "in_stock",
-            "price", "subblock", "subblock_name", "block_name", "units_sold",
+            "id", "name", "name_ar", "reference", "image", "description", "description_ar",
+            "quantity", "in_stock", "price", "subblock", "subblock_name", "subblock_name_ar",
+            "block_name", "block_name_ar", "units_sold",
         ]
         read_only_fields = fields
 
@@ -129,14 +132,17 @@ class PublicProductSerializer(serializers.ModelSerializer):
 
 class StaffProductSerializer(serializers.ModelSerializer):
     subblock_name = serializers.CharField(source="subblock.name", read_only=True)
+    subblock_name_ar = serializers.CharField(source="subblock.name_ar", read_only=True)
     block_name = serializers.CharField(source="subblock.block.name", read_only=True)
+    block_name_ar = serializers.CharField(source="subblock.block.name_ar", read_only=True)
     price_change_reason = serializers.CharField(write_only=True, required=False, allow_blank=True)
 
     class Meta:
         model = Product
         fields = [
-            "id", "name", "reference", "image", "description", "quantity", "price",
-            "purchase_price", "subblock", "subblock_name", "block_name", "price_change_reason",
+            "id", "name", "name_ar", "reference", "image", "description", "description_ar",
+            "quantity", "price", "purchase_price", "subblock", "subblock_name", "subblock_name_ar",
+            "block_name", "block_name_ar", "price_change_reason",
         ]
         read_only_fields = ["id", "quantity"]
 

@@ -18,6 +18,7 @@ class BlockSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "name",
+            "name_ar",
             "subblock_count",
         ]
 
@@ -35,6 +36,10 @@ class SubBlockSerializer(serializers.ModelSerializer):
         source="block.name",
         read_only=True
     )
+    block_name_ar = serializers.CharField(
+        source="block.name_ar",
+        read_only=True
+    )
 
     product_count = serializers.SerializerMethodField()
 
@@ -43,8 +48,10 @@ class SubBlockSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "name",
+            "name_ar",
             "block",
             "block_name",
+            "block_name_ar",
             "product_count",
         ]
 
@@ -62,9 +69,17 @@ class ProductSerializer(serializers.ModelSerializer):
         source="subblock.name",
         read_only=True
     )
+    subblock_name_ar = serializers.CharField(
+        source="subblock.name_ar",
+        read_only=True
+    )
 
     block_name = serializers.CharField(
         source="subblock.block.name",
+        read_only=True
+    )
+    block_name_ar = serializers.CharField(
+        source="subblock.block.name_ar",
         read_only=True
     )
     initial_quantity = serializers.IntegerField(
@@ -77,9 +92,9 @@ class ProductSerializer(serializers.ModelSerializer):
         model = Product
 
         fields = [
-    "id", "name", "reference", "image", "coordinate", "description",
-    "note", "quantity", "purchase_price", "price", "subblock",
-    "subblock_name", "block_name",
+    "id", "name", "name_ar", "reference", "image", "coordinate", "description",
+    "description_ar", "note", "note_ar", "quantity", "purchase_price", "price", "subblock",
+    "subblock_name", "subblock_name_ar", "block_name", "block_name_ar",
 ]
         read_only_fields = ["id", "quantity"]
     def validate_initial_quantity(self, value):
@@ -156,6 +171,7 @@ class StockUpdateSerializer(serializers.ModelSerializer):
         return {
             "id": obj.product.id,
             "name": obj.product.name,
+            "name_ar": obj.product.name_ar,
             "reference": obj.product.reference,
         }
 

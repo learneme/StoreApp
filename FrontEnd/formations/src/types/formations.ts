@@ -3,28 +3,38 @@ export type UserRole = "guest" | "student" | "worker";
 export interface Category {
   id: number;
   name: string;
+  name_ar?: string;
   slug: string;
   description?: string;
+  description_ar?: string;
+  [key: string]: unknown;
 }
 
 export interface Tag {
   id: number;
   name: string;
+  name_ar?: string;
   slug: string;
+  [key: string]: unknown;
 }
 
 export interface ProgramSummary {
   id: number;
   title: string;
+  title_ar?: string;
   slug: string;
+  [key: string]: unknown;
 }
 
 export interface Formation {
   id: number;
   title: string;
+  title_ar?: string;
   slug: string;
   short_description: string;
+  short_description_ar?: string;
   description: string;
+  description_ar?: string;
   image: string | null;
   video_url: string;
   categories: Category[];
@@ -39,25 +49,30 @@ export interface Formation {
   components: FormationComponent[];
   created_at: string;
   updated_at: string;
+  [key: string]: unknown;
 }
 
 export interface StoreProduct {
   id: number;
   name: string;
+  name_ar?: string;
   reference: string;
   image: string | null;
   description?: string;
+  description_ar?: string;
   quantity: number;
   price: string;
   block_name?: string;
   subblock_name?: string;
   in_stock?: boolean;
+  [key: string]: unknown;
 }
 
 export interface FormationComponent {
   id: number;
   product: number;
   product_name: string;
+  product_name_ar?: string;
   product_reference: string;
   product_image: string | null;
   product_price: string;
@@ -65,6 +80,8 @@ export interface FormationComponent {
   quantity: number;
   is_optional: boolean;
   note: string;
+  note_ar?: string;
+  [key: string]: unknown;
 }
 
 export interface SeasonComponentRow {
@@ -80,6 +97,7 @@ export interface SeasonComponentRow {
   confirmed_students: number;
   required_total: number;
   is_available: boolean;
+  [key: string]: unknown;
 }
 
 export interface SeasonComponents {
@@ -88,13 +106,16 @@ export interface SeasonComponents {
   target_title: string;
   confirmed_students: number;
   components: SeasonComponentRow[];
+  [key: string]: unknown;
 }
 
 export interface Program {
   id: number;
   title: string;
+  title_ar?: string;
   slug: string;
   description: string;
+  description_ar?: string;
   image: string | null;
   price: string;
   entrance_fee: string;
@@ -102,20 +123,25 @@ export interface Program {
   formations: Array<{
     id: number;
     title: string;
+    title_ar?: string;
     slug: string;
     duration_hours: number;
     position: number;
+    [key: string]: unknown;
   }>;
   created_at: string;
   updated_at: string;
+  [key: string]: unknown;
 }
 
 export interface Season {
   id: number;
   name: string;
+  name_ar?: string;
   formation: number | null;
   program: number | null;
   target_title: string;
+  target_title_ar?: string;
   starts_on: string;
   ends_on: string;
   capacity: number;
@@ -131,6 +157,7 @@ export interface Season {
   started_by_name: string | null;
   created_at: string;
   updated_at: string;
+  [key: string]: unknown;
 }
 
 export interface StudentProfile {
@@ -148,8 +175,10 @@ export interface WishlistEntry {
   id: number;
   formation: number;
   formation_title: string;
+  formation_title_ar?: string;
   formation_slug: string;
   created_at: string;
+  [key: string]: unknown;
 }
 
 export type EnrollmentStatus =
@@ -171,10 +200,12 @@ export interface Enrollment {
   student_name: string;
   season: number;
   season_name: string;
+  season_name_ar?: string;
   season_status?: Season["status"];
   formation_id?: number | null;
   program_id?: number | null;
   target_title: string;
+  target_title_ar?: string;
   status: EnrollmentStatus;
   price_at_enrollment: string;
   entrance_fee_at_enrollment: string;
@@ -186,6 +217,7 @@ export interface Enrollment {
   applied_at: string;
   updated_at: string;
   internal_notes?: string;
+  [key: string]: unknown;
 }
 
 export interface Payment {
@@ -210,6 +242,7 @@ export interface ClassSession {
   id: number;
   season: number;
   season_name: string;
+  season_name_ar?: string;
   session_number: number;
   date: string;
   starts_at: string | null;

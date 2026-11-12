@@ -10,8 +10,8 @@ from .models import Block, SubBlock, Product, Stock_Update
 @admin.register(Block)
 class BlockAdmin(admin.ModelAdmin):
 
-    list_display = ('name', 'subblock_count')
-    search_fields = ('name',)
+    list_display = ('name', 'name_ar', 'subblock_count')
+    search_fields = ('name', 'name_ar')
     ordering = ('name',)
 
     def subblock_count(self, obj):
@@ -27,8 +27,8 @@ class BlockAdmin(admin.ModelAdmin):
 @admin.register(SubBlock)
 class SubBlockAdmin(admin.ModelAdmin):
 
-    list_display = ('name', 'block', 'product_count')
-    search_fields = ('name', 'block__name')
+    list_display = ('name', 'name_ar', 'block', 'product_count')
+    search_fields = ('name', 'name_ar', 'block__name', 'block__name_ar')
     list_filter = ('block',)
 
     autocomplete_fields = ('block',)
@@ -49,7 +49,7 @@ class SubBlockAdmin(admin.ModelAdmin):
 class ProductAdmin(admin.ModelAdmin):
 
     list_display = (
-    "name", "reference", "quantity", "purchase_price", "price",
+    "name", "name_ar", "reference", "quantity", "purchase_price", "price",
     "subblock", "coordinate", "image_preview",
 )
     list_editable = ("purchase_price", "price")
@@ -57,10 +57,15 @@ class ProductAdmin(admin.ModelAdmin):
 
     search_fields = (
         'name',
+        'name_ar',
         'reference',
         'description',
+        'description_ar',
+        'note_ar',
         'subblock__name',
+        'subblock__name_ar',
         'subblock__block__name',
+        'subblock__block__name_ar',
     )
 
     list_filter = (
@@ -136,6 +141,7 @@ class StockUpdateAdmin(admin.ModelAdmin):
 
     search_fields = (
         "product__name",
+        "product__name_ar",
         "product__reference",
         "user__username",
     )

@@ -20,16 +20,16 @@ from .models import (
 
 @admin.register(Category)
 class CategoryAdmin(admin.ModelAdmin):
-    list_display = ("name", "slug")
-    search_fields = ("name", "description")
+    list_display = ("name", "name_ar", "slug")
+    search_fields = ("name", "name_ar", "description", "description_ar")
     prepopulated_fields = {"slug": ("name",)}
     ordering = ("name",)
 
 
 @admin.register(Tag)
 class TagAdmin(admin.ModelAdmin):
-    list_display = ("name", "slug")
-    search_fields = ("name",)
+    list_display = ("name", "name_ar", "slug")
+    search_fields = ("name", "name_ar")
     prepopulated_fields = {"slug": ("name",)}
     ordering = ("name",)
 
@@ -43,9 +43,9 @@ class ProgramFormationInline(admin.TabularInline):
 
 @admin.register(Program)
 class ProgramAdmin(admin.ModelAdmin):
-    list_display = ("title", "price", "entrance_fee", "is_published", "updated_at")
+    list_display = ("title", "title_ar", "price", "entrance_fee", "is_published", "updated_at")
     list_filter = ("is_published",)
-    search_fields = ("title", "description")
+    search_fields = ("title", "title_ar", "description", "description_ar")
     prepopulated_fields = {"slug": ("title",)}
     inlines = (ProgramFormationInline,)
     readonly_fields = ("created_at", "updated_at")
@@ -55,15 +55,18 @@ class FormationComponentInline(admin.TabularInline):
     model = FormationComponent
     extra = 1
     autocomplete_fields = ("product",)
-    fields = ("product", "quantity", "is_optional", "note")
+    fields = ("product", "quantity", "is_optional", "note", "note_ar")
     ordering = ("id",)
 
 
 @admin.register(Formation)
 class FormationAdmin(admin.ModelAdmin):
-    list_display = ("title", "level", "duration_hours", "duration_weeks", "price", "entrance_fee", "is_published")
+    list_display = ("title", "title_ar", "level", "duration_hours", "duration_weeks", "price", "entrance_fee", "is_published")
     list_filter = ("level", "is_published", "categories", "tags")
-    search_fields = ("title", "short_description", "description")
+    search_fields = (
+        "title", "title_ar", "short_description", "short_description_ar",
+        "description", "description_ar",
+    )
     prepopulated_fields = {"slug": ("title",)}
     filter_horizontal = ("categories", "tags")
     readonly_fields = ("created_at", "updated_at")
@@ -104,11 +107,14 @@ class EnrollmentInline(admin.TabularInline):
 @admin.register(Season)
 class SeasonAdmin(admin.ModelAdmin):
     list_display = (
-        "name", "target", "starts_on", "ends_on", "capacity", "confirmed_count",
+        "name", "name_ar", "target", "starts_on", "ends_on", "capacity", "confirmed_count",
         "status", "force_started",
     )
     list_filter = ("status", "starts_on", "formation", "program")
-    search_fields = ("name", "formation__title", "program__title")
+    search_fields = (
+        "name", "name_ar", "formation__title", "formation__title_ar",
+        "program__title", "program__title_ar",
+    )
     autocomplete_fields = ("formation", "program")
     readonly_fields = ("force_started", "started_at", "started_by", "created_by", "created_at", "updated_at")
     inlines = (EnrollmentInline,)

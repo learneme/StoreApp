@@ -7,6 +7,7 @@ from django.conf import settings
 
 class Block(models.Model):
     name = models.CharField(max_length=50, unique=True)
+    name_ar = models.CharField(max_length=50, blank=True, verbose_name="Arabic name")
 
     class Meta:
         ordering = ["name"]
@@ -17,6 +18,7 @@ class Block(models.Model):
 
 class SubBlock(models.Model):
     name = models.CharField(max_length=50)
+    name_ar = models.CharField(max_length=50, blank=True, verbose_name="Arabic name")
     block = models.ForeignKey(
         Block,
         on_delete=models.CASCADE,
@@ -33,11 +35,14 @@ class SubBlock(models.Model):
 
 class Product(models.Model):
     name = models.CharField(max_length=200)
+    name_ar = models.CharField(max_length=200, blank=True, verbose_name="Arabic name")
     image = models.ImageField(upload_to="products/", blank=True, null=True)
     reference = models.CharField(max_length=100, unique=True)
     coordinate = models.PositiveIntegerField(default=0)
     description = models.TextField(blank=True)
+    description_ar = models.TextField(blank=True, verbose_name="Arabic description")
     note = models.TextField(blank=True)
+    note_ar = models.TextField(blank=True, verbose_name="Arabic internal note")
 
     quantity = models.PositiveIntegerField(default=0)
 
