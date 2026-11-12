@@ -18,6 +18,16 @@ import type {
   StudentProfile, Tag, UserRole, WishlistEntry,
 } from "./types/formations";
 
+const homeHref = import.meta.env.DEV ? 'http://127.0.0.1:5172/' : '/formations/';
+
+const contacts = {
+  phone: '0540 17 50 75',
+  email: 'Learn.me.schooldz@gmail.com',
+  telegram: 'https://t.me/learnmeschool',
+  tiktok: 'https://www.tiktok.com/@learn_me_dz',
+  instagram: 'https://www.instagram.com/learn_me_dz',
+}
+
 type View = "discover" | "programs" | "detail" | "student" | "staff";
 type StaffPage = "overview" | "applications" | "seasons" | "students" | "attendance" | "catalogue" | "programs";
 type Toast = { kind: "success" | "error" | "info"; text: string };
@@ -1174,22 +1184,24 @@ function Footer() {
     <footer className="site-footer">
       <div className="footer-main">
         <div className="footer-brand">
-          <img src={logo} alt="Learn Me" />
-          <span><strong>Learn Me</strong><small>FORMATIONS & LEARNING</small></span>
+          <a className="brand" href={homeHref}><img src={logo} alt="Learn Me" /><span><strong>Learn Me</strong><small>FORMATIONS & LEARNING</small></span></a>
           <p>Curiosity into capability.<br />Practical learning for curious minds.</p>
-          <b>TAKE YOUR MIND UP.</b>
+          <b>TAKE UP YOUR MIND</b>
         </div>
         <div>
           <h4>Explore</h4>
-          <a href="/">Home</a>
+          <a href={homeHref}>Home</a>
           <a href="/store/">Store</a>
           <a href="/courses/">Courses</a>
-          <a href="/articles/">Articles</a>
+          <a href="/articles/">Resources</a>
         </div>
         <div>
           <h4>Get in touch</h4>
-          <span><a href="mailto:Learn.me.schooldz@gmail.com">Learn.me.schooldz@gmail.com</a></span>
-          <a href="tel:+213540175075">0540 17 50 75</a>
+          <span><a href={`mailto:${contacts.email}`}>{contacts.email}</a></span>
+          <a href={`tel:+213540175075`}>📞 {contacts.phone}</a>
+          <a href={contacts.telegram} target="_blank" rel="noreferrer">Telegram ↗</a>
+          <a href={contacts.tiktok} target="_blank" rel="noreferrer">TikTok ↗</a>
+          <a href={contacts.instagram} target="_blank" rel="noreferrer">Instagram ↗</a>
         </div>
         <div className="footer-quote">
           <span className="footer-quote-icon" aria-hidden="true">✳</span>
@@ -1198,9 +1210,8 @@ function Footer() {
         </div>
       </div>
       <div className="footer-bottom">
-        <span>© 2026 Learn Me. All rights reserved.</span>
-        <span>Get in touch · <a href="tel:+213540175075">0540 17 50 75</a> · <a href="mailto:Learn.me.schooldz@gmail.com">Learn.me.schooldz@gmail.com</a></span>
-        <a href="#top">Back to top ↑</a>
+        <span>© {new Date().getFullYear()} Learn Me. All rights reserved.</span>
+        <a href={homeHref}>Back to main site ↗</a>
       </div>
     </footer>
   );
