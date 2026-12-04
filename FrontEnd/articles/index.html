@@ -2,9 +2,43 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/png" href="/learn-me-logo.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>articles</title>
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#075477" />
+    <meta
+      name="description"
+      content="Practical articles, guides, and project notes on electronics, microcontrollers, sensors, and making — from the Learn Me team."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Learn Me" />
+    <meta property="og:title" content="Learn Me | Articles & Resources" />
+    <meta
+      property="og:description"
+      content="Practical articles, guides, and project notes for curious minds and makers."
+    />
+    <meta property="og:image" content="/static/articles/learn-me-logo.png" />
+    <script>
+      try {
+        var lang = localStorage.getItem('learnme:language');
+        if (lang === 'ar') {
+          document.documentElement.lang = 'ar';
+          document.documentElement.dir = 'rtl';
+          document.documentElement.classList.add('lm-lang-ar');
+        } else {
+          document.documentElement.lang = 'en';
+          document.documentElement.dir = 'ltr';
+          document.documentElement.classList.add('lm-lang-en');
+        }
+      } catch (error) {}
+    </script>
+    <title>Learn Me | Articles &amp; Resources</title>
+    <link rel="icon" type="image/png" href="/static/articles/learn-me-logo.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&family=Noto+Kufi+Arabic:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
   </head>
   <body>
     <div id="root"></div>

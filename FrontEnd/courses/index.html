@@ -2,9 +2,43 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/png" href="/learn-me-logo.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>courses</title>
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#075477" />
+    <meta
+      name="description"
+      content="Structured, hands-on courses in electronics, Arduino, connected devices, and robotics from Learn Me."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Learn Me" />
+    <meta property="og:title" content="Learn Me | Courses" />
+    <meta
+      property="og:description"
+      content="Learn step by step. Build without limits with structured, hands-on course paths."
+    />
+    <meta property="og:image" content="/static/courses/learn-me-logo.png" />
+    <script>
+      try {
+        var lang = localStorage.getItem('learnme:language');
+        if (lang === 'ar') {
+          document.documentElement.lang = 'ar';
+          document.documentElement.dir = 'rtl';
+          document.documentElement.classList.add('lm-lang-ar');
+        } else {
+          document.documentElement.lang = 'en';
+          document.documentElement.dir = 'ltr';
+          document.documentElement.classList.add('lm-lang-en');
+        }
+      } catch (error) {}
+    </script>
+    <title>Learn Me | Courses</title>
+    <link rel="icon" type="image/png" href="/static/courses/learn-me-logo.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&family=Noto+Kufi+Arabic:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
   </head>
   <body>
     <div id="root"></div>

@@ -2,15 +2,16 @@
 URL configuration for StoreApp project.
 """
 from django.contrib import admin
-from django.urls import path, include
+from django.urls import path, include, re_path
 from django.conf import settings
-from django.conf.urls.static import static
-from django.contrib.auth.decorators import login_required
+from django.views.static import serve as media_serve
 from django.shortcuts import render, redirect
 from rest_framework_simplejwt.views import (
     TokenObtainPairView,
     TokenRefreshView,
 )
+
+from .health import healthz
 
 
 def hub_view(request):
@@ -50,6 +51,7 @@ def hub_view(request):
 
 
 urlpatterns = [
+    path("healthz/", healthz, name="healthz"),
     # Custom admin hub (staff & superusers)
     path("admin/", hub_view, name="admin-hub"),
     # Django admin relocated to /admin/django/
@@ -65,4 +67,12 @@ urlpatterns = [
     path("", include("index.urls")),
 ]
 
-urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+if settings.SERVE_MEDIA:
+    urlpatterns += [
+        re_path(
+            r"^media/(?P<path>.*)$",
+            media_serve,
+            {"document_root": settings.MEDIA_ROOT},
+            name="media",
+        ),
+    ]

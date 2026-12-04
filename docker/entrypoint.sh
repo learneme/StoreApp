@@ -20,17 +20,80 @@ if [ -z "${DJANGO_SUPERUSER_PASSWORD:-}" ]; then
     exit 1
 fi
 
-# Create required directories
-mkdir -p /app/data /app/media
+if [ -z "${DATABASE_URL:-}" ] && [ -z "${POSTGRES_HOST:-}" ]; then
+    echo "ERROR: PostgreSQL is not configured." >&2
+    echo "Set DATABASE_URL or POSTGRES_HOST/POSTGRES_DB/POSTGRES_USER/POSTGRES_PASSWORD." >&2
+    exit 1
+fi
 
-# Database migrations
+# Create required directories.
+mkdir -p /app/media
+
+# Wait until PostgreSQL accepts connections. Compose starts the database with a
+# healthcheck, but hosting platforms often start both services at once.
+echo "Waiting for PostgreSQL..."
+python - <<'PY'
+import os
+import sys
+import time
+
+try:
+    import psycopg
+except ImportError:
+    print("psycopg is not installed; cannot wait for PostgreSQL.", file=sys.stderr)
+    sys.exit(1)
+
+url = os.environ.get("DATABASE_URL")
+if url:
+    dsn = url
+else:
+    dsn = (
+        f"host={os.environ.get('POSTGRES_HOST', 'db')} "
+        f"port={os.environ.get('POSTGRES_PORT', '5432')} "
+        f"dbname={os.environ.get('POSTGRES_DB', 'storeapp')} "
+        f"user={os.environ.get('POSTGRES_USER', 'storeapp')} "
+        f"password={os.environ.get('POSTGRES_PASSWORD', '')}"
+    )
+
+attempts = int(os.environ.get("DB_WAIT_ATTEMPTS", "40"))
+delay = float(os.environ.get("DB_WAIT_SECONDS", "1.5"))
+last_error = None
+for attempt in range(1, attempts + 1):
+    try:
+        with psycopg.connect(dsn, connect_timeout=5) as connection:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT 1")
+        print("PostgreSQL is ready.")
+        break
+    except Exception as error:  # noqa: BLE001 - show the real driver error once
+        last_error = error
+        if attempt == attempts:
+            print(f"PostgreSQL did not become ready: {last_error}", file=sys.stderr)
+            sys.exit(1)
+        time.sleep(delay)
+PY
+
+# Database migrations.
 python manage.py migrate --noinput
 
-# Create initial administrator (no-op if the account already exists)
+# Create initial administrator (no-op if the account already exists).
 echo "Ensuring administrator '${DJANGO_SUPERUSER_USERNAME:-admin}' exists..."
 python manage.py create_initial_admin
 
-# Start application
-exec gunicorn --workers 1 --threads 4 \
+# Allow one-off management commands, e.g. `docker compose run --rm web
+# python manage.py createsuperuser`, instead of always starting Gunicorn.
+if [ "$#" -gt 0 ]; then
+    exec "$@"
+fi
+
+# Start application. Workers and threads are tunable per host.
+exec gunicorn \
+    --workers "${GUNICORN_WORKERS:-3}" \
+    --threads "${GUNICORN_THREADS:-2}" \
+    --timeout "${GUNICORN_TIMEOUT:-60}" \
+    --graceful-timeout "${GUNICORN_GRACEFUL_TIMEOUT:-30}" \
+    --access-logfile - \
+    --error-logfile - \
+    --forwarded-allow-ips "${FORWARDED_ALLOW_IPS:-*}" \
     --bind "0.0.0.0:${PORT:-8000}" \
     StoreApp.wsgi:application

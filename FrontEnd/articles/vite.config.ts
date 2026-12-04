@@ -7,6 +7,22 @@ export default defineConfig({
 
   base: '/static/articles/',
 
+  server: {
+    host: '127.0.0.1',
+    port: 5176,
+    proxy: {
+      '/store': 'http://127.0.0.1:8000',
+      '/stock': 'http://127.0.0.1:8000',
+      '/formations': 'http://127.0.0.1:8000',
+      '/courses': 'http://127.0.0.1:8000',
+      '/articles': 'http://127.0.0.1:8000',
+      '/management': 'http://127.0.0.1:8000',
+      '/admin': 'http://127.0.0.1:8000',
+      '/api': 'http://127.0.0.1:8000',
+      '/media': 'http://127.0.0.1:8000',
+    },
+  },
+
   build: {
     outDir: '../../articles/static/articles',
     emptyOutDir: true,

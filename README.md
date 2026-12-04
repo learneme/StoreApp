@@ -78,7 +78,7 @@ Uploaded images are served from `/media/`.
 
 ## Run it
 
-Docker runs the site. Nginx is not used.
+Docker runs the site and PostgreSQL. Nginx is not used.
 
 ```bash
 sudo apt install docker.io docker-compose-v2
@@ -86,7 +86,7 @@ sudo usermod -aG docker "$USER"
 cp .env.example .env
 ```
 
-Put a real `DJANGO_SECRET_KEY` and `DJANGO_SUPERUSER_PASSWORD` in `.env`. Then open a new terminal and start the site:
+Put a real `DJANGO_SECRET_KEY`, `DJANGO_SUPERUSER_PASSWORD`, and `POSTGRES_PASSWORD` in `.env`. Then open a new terminal and start the site:
 
 ```bash
 docker compose up --build
@@ -94,33 +94,79 @@ docker compose up --build
 
 Open `http://localhost:8000/formations/`.
 
-The container uses the existing `db.sqlite3` file and the `media` folder, so the current records and uploads stay on this PC. `https://learnme.prod.page` can use the same image; that host must set `DJANGO_USE_HTTPS=true` in its own environment.
+PostgreSQL data lives in the `pgdata` Docker volume and uploads live in `./media` on the host, so recreating the container keeps them. `https://learnme.prod.page` can use the same image; that host must set `DJANGO_USE_HTTPS=true` in its own environment.
+
+The application exposes `GET /healthz/`, which returns `200` only when Django can reach PostgreSQL. Compose uses it to decide when the web container is healthy.
+
+### Database
+
+The app uses PostgreSQL. Configure it with either:
+
+- `DATABASE_URL=postgresql://user:password@host:5432/database?sslmode=require`, or
+- the individual `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST`, and `POSTGRES_PORT` variables.
+
+`DJANGO_DB_CONN_MAX_AGE` controls connection reuse (default `60` seconds). Set `POSTGRES_SSLMODE=require` for managed databases that need TLS.
+
+#### Move old SQLite data into PostgreSQL
+
+The old `db.sqlite3` file is no longer used at runtime. To carry the existing records over, export them before switching and load them after PostgreSQL is running:
+
+```bash
+# 1. From the old SQLite deployment, export everything except Django's
+#    auto-generated permissions and content types.
+python manage.py dumpdata \
+  --exclude auth.permission \
+  --exclude contenttypes \
+  --indent 2 > backup.json
+
+# 2. Start PostgreSQL and migrate the new database.
+docker compose up -d db
+docker compose run --rm web python manage.py migrate
+
+# 3. Load the export, then start the site.
+docker compose run --rm -v "$PWD:/backup" web python manage.py loaddata /backup/backup.json
+docker compose up -d
+```
+
+Keep `backup.json` and `db.sqlite3` until the new database has been verified.
 
 ### Plain Docker (no Compose)
 
-Build once, then run with the same `.env` file. `--env-file` is what passes `DJANGO_SECRET_KEY` and `DJANGO_SUPERUSER_*` into the container; without it the administrator cannot be created and the container stops.
+Build once, then run with the same `.env` file. `--env-file` passes `DJANGO_SECRET_KEY`, `POSTGRES_*`, and `DJANGO_SUPERUSER_*` into the container; without it the administrator cannot be created and the container stops.
+
+PostgreSQL must be reachable from the container. Either point `POSTGRES_HOST` at a database you already run, or start a container for it:
 
 ```bash
+docker network create storeapp-net
+
+docker run -d --name storeapp-db \
+  --restart unless-stopped \
+  --network storeapp-net \
+  -e POSTGRES_DB=storeapp \
+  -e POSTGRES_USER=storeapp \
+  -e POSTGRES_PASSWORD=change-me \
+  -v storeapp-pgdata:/var/lib/postgresql/data \
+  postgres:16-alpine
+
 docker build -t storeapp .
 
-touch db.sqlite3
 docker run -d --name storeapp \
   --restart unless-stopped \
+  --network storeapp-net \
   -p 8000:8000 \
   --env-file .env \
-  -e DJANGO_SQLITE_PATH=/app/data/db.sqlite3 \
-  -v "$PWD/db.sqlite3:/app/data/db.sqlite3" \
+  -e POSTGRES_HOST=storeapp-db \
   -v "$PWD/media:/app/media" \
   storeapp
 ```
 
-Then check the log — it should say `Administrator created successfully.` or `Administrator already exists.`:
+Then check the log — it should say `PostgreSQL is ready.`, `Administrator created successfully.` (or `Administrator already exists.`):
 
 ```bash
 docker logs storeapp
 ```
 
-The database and uploads live in `./db.sqlite3` and `./media` on the host, so recreating the container keeps them. The container runs as uid 1000, so those paths must be writable by that user (`sudo chown -R 1000:1000 db.sqlite3 media` if needed).
+Uploads live in `./media` on the host, so recreating the container keeps them. The container runs as uid 1000, so that path must be writable by that user (`sudo chown -R 1000:1000 media` if needed).
 
 ### Frontend changes
 
