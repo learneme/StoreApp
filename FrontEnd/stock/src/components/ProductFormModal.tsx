@@ -127,6 +127,7 @@ export default function ProductFormModal({
         </div>
 
         <form onSubmit={handleSubmit} className="product-form">
+          <p className="bilingual-note"><span>EN / AR</span> Fill in English and Arabic so this item appears correctly in both languages.</p>
           <div className="form-layout">
             <div className="form-main-column">
               <div className="form-section">
