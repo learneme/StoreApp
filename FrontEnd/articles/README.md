@@ -1,32 +1,64 @@
-# React + TypeScript + Vite
+# Learn Me Journal
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+React + TypeScript + Vite frontend for the Django `articles` app.
 
-Currently, two official plugins are available:
+## Run
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Apply migrations with `python manage.py migrate` using the project's configured
+environment, then start Django on port 8000.
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```sh
+npm ci
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Open `http://127.0.0.1:5176/static/articles/`. API, media, and staff-login requests
+are proxied to Django. `npm run build` type-checks the frontend, writes assets to
+`articles/static/articles/`, and installs the template in
+`articles/templates/articles/index.html`. Run `collectstatic` when deploying.
+
+## Routes and authoring
+
+- `/articles/`: public journal with search, category/tag/language filters and pagination.
+- `/articles/<slug>/`: article, language switch, contents, sharing and related reading.
+- `/articles/?view=manage`: editorial dashboard.
+- `/articles/?view=new`: rich-text writing studio.
+- `/articles/<slug>/?edit=1`: edit an existing article.
+
+Staff (`is_staff`) and superusers can create, edit, delete and organise articles.
+Use **Staff sign in**, the main admin hub, or an existing shared JWT login.
+The same access is enforced by the API and Django admin.
+
+The studio provides headings, emphasis, lists, quotes, code blocks, links, inline
+image URLs, cover uploads (up to 8 MB), word count and language-specific preview.
+Categories and tags can be created inline. A draft requires a title; publishing
+requires title and content in every declared language. Future publication dates
+schedule an article automatically without a background worker. Drafts and future
+articles are excluded from all public discovery, counts and related results.
+
+Cover descriptions, summaries, and body content have separate English/Arabic
+fields. Arabic content is rendered RTL. The language filter includes bilingual
+articles when searching for English or Arabic.
+
+Related stories are selected from shared categories or tags; Django admin also
+supports manually selected related articles. Admin has bulk publishing/featuring
+actions and links to the rich-text studio.
+
+## API
+
+`/articles/api/` exposes `articles/`, `categories/`, `tags/`, and `me/`.
+Articles also expose `featured/` and `meta/`. Lists use DRF page pagination.
+Filters: `q`, `category`, `tag`, `language`, `featured`, `ordering`, and staff-only
+`status` (`all`, `draft`, `live`, `published`, `scheduled`).
+
+Create/update accepts JSON or multipart with a JSON `data` field and an `image`
+file. An empty `category_ids` or `tag_ids` array clears selections; `image: null`
+removes the cover. Content is sanitised server-side and before browser rendering.
+
+## Checks
+
+```sh
+python manage.py test articles
+npm run lint
+npm run build
+```
