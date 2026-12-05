@@ -1,21 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import ProductFormModal from "./components/ProductFormModal";
-import { LanguageSwitcher, useI18n } from "./lib/i18n";
+import { useI18n } from "./lib/i18n";
+import { SiteHeader, SiteFooter } from "../../shared/SiteChrome";
+import { getAccount } from "../../shared/account";
 import { currentLanguage, localized } from "../../shared/localizer";
 import { imageUrl, stockApi } from "./lib/api";
 import type { ApiPage, Block, Product, SubBlock } from "./types/stock";
-import logo from "./assets/learn-me-logo.png";
 import "./App.css";
-
-const homeHref = import.meta.env.DEV ? 'http://127.0.0.1:5175/' : '/stock/';
-
-const contacts = {
-  phone: '0540 17 50 75',
-  email: 'Learn.me.schooldz@gmail.com',
-  telegram: 'https://t.me/learnmeschool',
-  tiktok: 'https://www.tiktok.com/@learn_me_dz',
-  instagram: 'https://www.instagram.com/learn_me_dz',
-}
 
 function formatPrice(value: string | number): string {
   const amount = Number(value);
@@ -27,11 +18,7 @@ function formatPrice(value: string | number): string {
   }).format(amount) + (arabic ? " د.ج" : " DZD");
 }
 
-function initials(value: string): string {
-  return value.trim().split(/\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toUpperCase();
-}
-
-function App() {
+function StockWorkspace() {
   const { lang } = useI18n();
   const [blocks, setBlocks] = useState<Block[]>([]);
   const [subblocks, setSubblocks] = useState<SubBlock[]>([]);
@@ -192,11 +179,6 @@ function App() {
   return (
     <div className="stock-app-shell">
       <aside className="sidebar">
-        <a className="brand-lockup" href="/" aria-label="Learn Me home">
-          <img src={logo} alt="Learn Me" />
-          <div><small>LEARNING</small><strong>STOCK</strong></div>
-        </a>
-
         <div className="sidebar-section-label">WORKSPACE</div>
         <button className="sidebar-link sidebar-link-active" type="button">
           <span className="nav-icon">▦</span> Stock overview
@@ -204,8 +186,8 @@ function App() {
 
         <div className="sidebar-section-label">OTHER WORKSPACES</div>
         <nav className="workspace-nav" aria-label="Other workspaces">
-          <a className="sidebar-link" href="/store/"><span className="nav-icon">◈</span> Store</a>
-          <a className="sidebar-link" href="/formations/"><span className="nav-icon">⌁</span> Formations</a>
+          <a className="sidebar-link" href="/store/?workspace=1">Store</a>
+          <a className="sidebar-link" href="/formations/?workspace=1">Formations</a>
           <a className="sidebar-link" href="/management/"><span className="nav-icon">✓</span> Management</a>
         </nav>
         <div className="sidebar-section-heading">
@@ -276,11 +258,6 @@ function App() {
       <main className="main-panel">
         <header className="topbar">
           <div className="breadcrumbs"><a href="/">Learn Me</a><b>/</b><span>Workspace</span><b>/</b><strong>Stock</strong></div>
-          <div className="topbar-right">
-            <LanguageSwitcher />
-            <span className="system-status"><i /> Inventory workspace</span>
-            <div className="user-avatar" title="Signed-in user">ST</div>
-          </div>
         </header>
 
         <div className="page-content">
@@ -404,7 +381,6 @@ function App() {
                     aria-label="Search products"
                   />
                   {search && <button type="button" className="clear-search" onClick={() => setSearch("")} aria-label="Clear search">×</button>}
-                  {!search && <kbd>⌘ K</kbd>}
                 </label>
               </div>
             </div>
@@ -440,7 +416,6 @@ function App() {
                   ) : products.length === 0 ? (
                     <tr><td colSpan={6}>
                       <div className="empty-state">
-                        <div className="empty-illustration">▤</div>
                         <h3>{search ? "No matching products" : "No products here yet"}</h3>
                         <p>{search ? "Try another product name, reference or search term." : "Add your first product or choose another stock location."}</p>
                         {!search && <button type="button" className="button button-primary button-small" onClick={startCreate}>＋ Add product</button>}
@@ -452,7 +427,7 @@ function App() {
                       <tr key={product.id}>
                         <td>
                           <div className="product-identity">
-                            {src ? <img className="product-thumbnail" src={src} alt="" /> : <div className="product-thumbnail product-fallback">{initials(localized(product, "name", lang))}</div>}
+                            {src && <img className="product-thumbnail" src={src} alt="" />}
                             <div className="product-name-cell"><strong>{localized(product, "name", lang)}</strong><span>{localized(product, "description", lang) || "No description added"}</span></div>
                           </div>
                         </td>
@@ -485,39 +460,6 @@ function App() {
             </div>
           </section>
 
-          <footer className="site-footer">
-            <div className="footer-main">
-              <div className="footer-brand">
-                <a className="brand" href={homeHref}><img src={logo} alt="Learn Me" /><span><strong>Learn Me</strong><small>STOCK MANAGEMENT</small></span></a>
-                <p>Product quantities, storage locations, and stock movements.</p>
-                <b>TAKE UP YOUR MIND</b>
-              </div>
-              <div>
-                <h4>Explore</h4>
-                <a href={homeHref}>Home</a>
-                <a href="/formations/">Formations</a>
-                <a href="/courses/">Courses</a>
-                <a href="/articles/">Resources</a>
-              </div>
-              <div>
-                <h4>Get in touch</h4>
-                <span><a href={`mailto:${contacts.email}`}>{contacts.email}</a></span>
-                <a href={`tel:+213540175075`}>📞 {contacts.phone}</a>
-                <a href={contacts.telegram} target="_blank" rel="noreferrer">Telegram ↗</a>
-                <a href={contacts.tiktok} target="_blank" rel="noreferrer">TikTok ↗</a>
-                <a href={contacts.instagram} target="_blank" rel="noreferrer">Instagram ↗</a>
-              </div>
-              <div className="footer-quote">
-                <span className="footer-quote-icon" aria-hidden="true">✳</span>
-                <h3>Stay curious.<br />Keep building.</h3>
-                <span>Take your mind up.</span>
-              </div>
-            </div>
-            <div className="footer-bottom">
-              <span>© {new Date().getFullYear()} Learn Me. All rights reserved.</span>
-              <a href={homeHref}>Back to main site ↗</a>
-            </div>
-          </footer>
         </div>
       </main>
 
@@ -534,4 +476,22 @@ function App() {
   );
 }
 
-export default App;
+export default function App() {
+  const { lang, setLanguage } = useI18n();
+  const [access, setAccess] = useState<"loading" | "staff" | "denied">("loading");
+  useEffect(() => {
+    let active = true;
+    void getAccount().then(account => { if (active) setAccess(account.is_staff ? "staff" : "denied"); })
+      .catch(() => { if (active) setAccess("denied"); });
+    return () => { active = false; };
+  }, []);
+  return <div className="lm-workspace-shell" id="top">
+    <SiteHeader current="stock" lang={lang} onLanguage={setLanguage} staff={access === "staff"} />
+    <div id="main-content">{access === "staff" ? <StockWorkspace /> : <section className="lm-page-intro" data-no-translate>
+      <h1>{lang === "ar" ? "المخزون" : "Stock"}</h1>
+      <p>{access === "loading" ? (lang === "ar" ? "جار التحميل…" : "Loading your workspace…") : (lang === "ar" ? "هذه المساحة مخصصة للموظفين." : "This workspace is available to staff members.")}</p>
+      {access === "denied" && <a className="button button-primary" href="/formations/?signin=1">{lang === "ar" ? "تسجيل الدخول" : "Sign in"}</a>}
+    </section>}</div>
+    <SiteFooter lang={lang} />
+  </div>;
+}

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import Modal from './components/Modal'
-import { LanguageSwitcher, useI18n } from './lib/i18n'
+import { useI18n } from './lib/i18n'
+import { SiteHeader, SiteFooter } from '../../shared/SiteChrome'
+import { getAccount, signOut } from '../../shared/account'
 import { currentLanguage, localized } from '../../shared/localizer'
-import { accessToken, api, apiList, apiPage, downloadFile, imageUrl, login, logout, paths } from './lib/api'
+import { api, apiList, apiPage, downloadFile, imageUrl, login, paths } from './lib/api'
 import type {
   Cart, Customer, CustomerHistory, FacetBlock, Formation,
   Product, ProductHistory, Proforma, Role, Sale, Season, SeasonKit,
@@ -15,7 +17,7 @@ type CustomerView = 'shop' | 'cart' | 'wishlist' | 'orders' | 'account'
 type AuthMode = 'login' | 'register'
 type SaleLine = { product: Product; quantity: number; finalPrice: string; discountReason: string }
 
-const homeHref = import.meta.env.DEV ? 'http://127.0.0.1:5173/' : '/'
+const homeHref = '/'
 
 const contacts = {
   phone: '0540 17 50 75',
@@ -80,7 +82,7 @@ function ProductVisual({ product }: { product: Product }) {
   const source = imageUrl(product.image)
   return source
     ? <img className="product-visual-image" src={source} alt={localized(product, 'name', currentLanguage())} loading="lazy" />
-    : <div className="product-visual-placeholder"><span>✳</span><small>{product.reference}</small></div>
+    : null
 }
 
 function Alert({ text, onClose }: { text: string; onClose?: () => void }) {
@@ -89,11 +91,12 @@ function Alert({ text, onClose }: { text: string; onClose?: () => void }) {
 }
 
 function EmptyState({ title, detail, action }: { title: string; detail: string; action?: ReactNode }) {
-  return <div className="empty-state"><span>◇</span><h3>{title}</h3><p>{detail}</p>{action}</div>
+  return <div className="empty-state"><h3>{title}</h3><p>{detail}</p>{action}</div>
 }
 
 function App() {
-  const { lang } = useI18n()
+  const { lang, setLanguage } = useI18n()
+  const [workspace, setWorkspace] = useState(() => new URLSearchParams(window.location.search).has('workspace'))
   const [role, setRole] = useState<Role>('guest')
   const [customerProfile, setCustomerProfile] = useState<Customer | null>(null)
   const [activeStaffView, setActiveStaffView] = useState<StaffView>('overview')
@@ -210,29 +213,26 @@ function App() {
   }, [refreshCustomers, refreshProducts, refreshSales])
 
   const detectRole = useCallback(async () => {
-    if (!accessToken()) {
+    const account = await getAccount().catch(() => null)
+    if (!account?.authenticated) {
       setRole('guest')
       setCustomerProfile(null)
       setCart(null)
       setWishlist([])
       return
     }
-    try {
-      await apiPage<Customer>(paths.store('/customers/?page_size=1'))
+    if (account.is_staff) {
       setRole('staff')
       setCustomerProfile(null)
       setActiveStaffView('overview')
       return
-    } catch {
-      // A normal customer is not permitted to list the staff customer directory.
     }
     try {
       const profile = await api<Customer>(paths.store('/me/'))
       setRole('customer')
       setCustomerProfile(profile)
-      setActiveCustomerView('shop')
+      setActiveCustomerView(new URLSearchParams(window.location.search).has('account') ? 'orders' : 'shop')
     } catch {
-      logout()
       setRole('guest')
       setCustomerProfile(null)
     }
@@ -350,13 +350,7 @@ function App() {
   }
 
   async function handleLogout() {
-    logout()
-    setRole('guest')
-    setCustomerProfile(null)
-    setCart(null)
-    setWishlist([])
-    setActiveCustomerView('shop')
-    setNotice('You have been signed out.')
+    try { await signOut() } catch (caught) { setError(getError(caught)) }
   }
 
   async function resetShopFilters() {
@@ -656,7 +650,7 @@ function App() {
   function ShopProductCard({ product, mode = 'shop' }: { product: Product; mode?: 'shop' | 'pos' }) {
     const saved = wishlist.some((item) => item.product.id === product.id)
     return (
-      <article className={`product-card ${mode === 'pos' ? 'product-card-pos' : ''}`}>
+      <article key={product.id} className={`product-card ${!product.image ? 'product-text-card' : ''} ${mode === 'pos' ? 'product-card-pos' : ''}`}>
         <div className="product-card-visual"><ProductVisual product={product} />{product.quantity <= 0 && <span className="stock-ribbon">Out of stock</span>}{mode === 'shop' && role === 'customer' && <button className={`wishlist-toggle ${saved ? 'wishlist-saved' : ''}`} type="button" aria-label={saved ? 'Remove from wishlist' : 'Save to wishlist'} onClick={() => void toggleWishlist(product)}>{saved ? '♥' : '♡'}</button>}</div>
         <div className="product-card-body"><div className="product-reference">{product.reference}</div><h3>{localized(product, 'name', lang)}</h3><div className="product-meta"><span>{localized(product, 'subblock_name', lang) || localized(product, 'block_name', lang) || 'Electronics'}</span><span className={product.quantity > 0 ? 'stock-available' : 'stock-empty'}>{product.quantity > 0 ? 'In stock' : 'Unavailable'}</span></div><div className="product-card-bottom"><strong>{money(product.price)}</strong>{mode === 'pos' ? <button className="small-add-button" type="button" disabled={product.quantity < 1} onClick={() => addPosLine(product)}>Add <span>＋</span></button> : <button className="small-add-button" type="button" disabled={product.quantity < 1} onClick={() => void addToCart(product)}>Add to cart <span>＋</span></button>}</div></div>
       </article>
@@ -666,7 +660,7 @@ function App() {
   function ShopGrid() {
     return (
       <>
-        <section className="shop-intro"><div><span className="page-kicker">LEARN ME · ELECTRONICS STORE</span><h1>Tools for ideas.<br /><em>Parts for possibilities.</em></h1><p>Explore electronic components, boards, sensors, and equipment for learning and building.</p></div><div className="shop-intro-badge"><span>CURATED</span><b>✳</b><span>FOR MAKERS</span></div></section>
+        <section className="shop-intro lm-page-intro" data-no-translate><div><small>{lang === 'ar' ? 'Learn Me / المتجر' : 'Learn Me / Store'}</small><h1>{lang === 'ar' ? 'إلكترونيات ومعدات المشاريع' : 'Electronics & project supplies'}</h1><p>{lang === 'ar' ? 'مكونات ولوحات وحساسات ومعدات للتعلّم والعمل على مشاريعك.' : 'Components, boards, sensors, and equipment for learning and building.'}</p></div></section>
         <div className="shop-layout"><aside className="filter-panel"><div className="filter-heading"><h3>Filter products</h3><button type="button" onClick={() => void resetShopFilters()}>Reset</button></div><label className="check-row"><input type="checkbox" checked={inStockOnly} onChange={(event) => setInStockOnly(event.target.checked)} /> Available products only</label><label className="field-label">Storage category<select value={shopBlock} onChange={(event) => { setShopBlock(event.target.value); setShopSubblock('') }}><option value="">All categories</option>{facets.map((block) => <option key={block.id} value={block.id}>{localized(block, 'name', lang)}</option>)}</select></label><label className="field-label">Subcategory<select value={shopSubblock} onChange={(event) => setShopSubblock(event.target.value)} disabled={!selectedBlockData}><option value="">All subcategories</option>{selectedBlockData?.subblocks.map((sub) => <option key={sub.id} value={sub.id}>{localized(sub, 'name', lang)}</option>)}</select></label><div className="field-label">Price range<div className="price-range-fields"><input type="number" min="0" value={shopMin} onChange={(event) => setShopMin(event.target.value)} placeholder="Min" /><input type="number" min="0" value={shopMax} onChange={(event) => setShopMax(event.target.value)} placeholder="Max" /></div></div><button className="button button-dark filter-apply" type="button" onClick={() => void refreshProducts()}>Apply filters <span>→</span></button><div className="filter-note"><span>i</span><p>Payment is arranged directly with our team. No online payment is collected here.</p></div></aside>
           <section className="catalogue-panel"><div className="catalogue-toolbar"><label className="search-box"><span>⌕</span><input value={shopQuery} onChange={(event) => setShopQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void refreshProducts() }} placeholder="Search by product or reference..." /><button type="button" onClick={() => void refreshProducts()}>Search</button></label><select className="sort-select" value={shopSort} onChange={(event) => { setShopSort(event.target.value); void refreshProducts(undefined, event.target.value) }}><option value="name">Name: A to Z</option><option value="-price">Price: high to low</option><option value="price">Price: low to high</option><option value="-units_sold">Most popular</option></select></div><div className="catalogue-caption"><span>{products.length} products displayed</span><span>Electronics · Accessories · Learning kits</span></div>{loading ? <div className="loading-state">Loading the catalogue…</div> : products.length ? <div className="product-grid">{products.map((product) => ShopProductCard({ product }))}</div> : <EmptyState title="No products found" detail="Try another search term or adjust your filters." />}</section>
         </div>
@@ -758,43 +752,22 @@ function App() {
   }
 
   return (
-    <div className="store-app-shell" data-lang={lang}>
-      <header className="store-header"><a className="store-brand" href={homeHref}><img src="/static/store/learn-me-logo.png" alt="Learn Me" /><span><strong>Learn Me</strong><small>ELECTRONICS STORE</small></span></a>{role === 'staff' ? <div className="store-header-context"><span className="workspace-status"><i /> STAFF WORKSPACE</span><span className="header-divider" /><nav className="store-workspace-links" aria-label="Other workspaces"><a href="/stock/">Stock</a><a href="/formations/">Formations</a><a href="/management/">Management</a><a href={homeHref}>Main site</a></nav></div> : <nav className="store-public-nav"><a href={homeHref}>Home</a><a href="/formations/">Formations</a><a href="/courses/">Courses</a><a href="/articles/">Resources</a></nav>}<div className="store-header-actions"><LanguageSwitcher />{role === 'customer' && <button className="header-icon-button" type="button" onClick={() => { setActiveCustomerView('wishlist'); setNotice('') }} aria-label="Wishlist">♡<span>{wishlist.length}</span></button>}{role !== 'staff' && <button className="header-cart-button" type="button" onClick={() => role === 'customer' ? setActiveCustomerView('cart') : (setAuthMode('login'), setAuthOpen(true))}>Cart <b>{cart?.item_count ?? 0}</b></button>}{role === 'staff' ? <><span className="user-chip"><i>LM</i> Store team</span><button className="header-signout" type="button" onClick={() => void handleLogout()}>Sign out</button></> : role === 'customer' ? <button className="header-account" type="button" onClick={() => setActiveCustomerView('account')}>{initials(customerProfile ? normalName(customerProfile) : 'LM')}</button> : <button className="header-signin" type="button" onClick={() => { setAuthMode('login'); setAuthOpen(true) }}>Sign in</button>}</div></header>
-      {role === 'staff' ? <div className="staff-layout"><aside className="staff-sidebar"><div className="sidebar-label">YOUR WORKSPACE</div>{['WORKSPACE', 'SALES', 'RELATIONSHIPS', 'CATALOGUE'].map((group) => <div className="sidebar-group" key={group}><div className="sidebar-group-label">{group}</div>{staffNavigation.filter((item) => item.group === group).map((item) => <button className={activeStaffView === item.id ? 'staff-nav-active' : ''} type="button" key={item.id} onClick={() => goToStaffView(item.id)}><span>{item.icon}</span>{item.label}{item.id === 'deliveries' && deliveries.length > 0 ? <b>{deliveries.length}</b> : null}</button>)}</div>)}<div className="sidebar-footer"><span>LEARN ME STORE</span><p>Sales, fulfilment, and customer care in one place.</p><a href="/stock/">Open stock workspace ↗</a><a href="/formations/">Open formations ↗</a><a href="/management/">Team workspace ↗</a></div></aside><main className="staff-main"><div className="staff-main-top"><div className="breadcrumbs"><a href={homeHref}>Learn Me</a><span>/</span><strong>{staffNavigation.find((item) => item.id === activeStaffView)?.label}</strong></div><div className="staff-top-actions"><span className="system-status"><i /> Connected workspace</span><button type="button" onClick={() => void refreshStaffWorkspace()} disabled={refreshing}>{refreshing ? 'Refreshing…' : '↻ Refresh'}</button></div></div><Alert text={error} onClose={() => setError('')} />{notice && <Alert text={notice} onClose={() => setNotice('')} />}{activeStaffView === 'overview' && StaffOverview()}{activeStaffView === 'products' && StaffProducts()}{activeStaffView === 'pos' && StaffPOS()}{activeStaffView === 'sales' && StaffSales()}{activeStaffView === 'deliveries' && StaffDeliveries()}{activeStaffView === 'customers' && StaffCustomers()}{activeStaffView === 'proformas' && StaffProformas()}{activeStaffView === 'kits' && StaffKits()}</main></div> : <main className="public-store-main">{role === 'customer' && <div className="customer-welcome-strip"><span>Welcome{customerProfile?.first_name ? `, ${customerProfile.first_name}` : ''}.</span><span>Your next project starts with the right components. <a href="/formations/">Find a formation ↗</a></span></div>}{role === 'customer' ? <><Alert text={error} onClose={() => setError('')} />{notice && <Alert text={notice} onClose={() => setNotice('')} />}{CustomerArea()}</> : <><Alert text={error} onClose={() => setError('')} />{notice && <Alert text={notice} onClose={() => setNotice('')} />}{CustomerShop()}</>}</main>}
-      <footer className="site-footer">
-        <div className="footer-main">
-          <div className="footer-brand">
-            <a className="brand" href={homeHref}><img src="/static/store/learn-me-logo.png" alt="Learn Me" /><span><strong>Learn Me</strong><small>ELECTRONICS STORE</small></span></a>
-            <p>Electronics for learners, makers, and curious minds.</p>
-            <b>TAKE UP YOUR MIND</b>
-          </div>
-          <div>
-            <h4>Explore</h4>
-            <a href={homeHref}>Home</a>
-            <a href="/formations/">Formations</a>
-            <a href="/courses/">Courses</a>
-            <a href="/articles/">Resources</a>
-          </div>
-          <div>
-            <h4>Get in touch</h4>
-            <span><a href={`mailto:${contacts.email}`}>{contacts.email}</a></span>
-            <a href={`tel:+213540175075`}>📞 {contacts.phone}</a>
-            <a href={contacts.telegram} target="_blank" rel="noreferrer">Telegram ↗</a>
-            <a href={contacts.tiktok} target="_blank" rel="noreferrer">TikTok ↗</a>
-            <a href={contacts.instagram} target="_blank" rel="noreferrer">Instagram ↗</a>
-          </div>
-          <div className="footer-quote">
-            <span className="footer-quote-icon" aria-hidden="true">✳</span>
-            <h3>Stay curious.<br />Keep building.</h3>
-            <span>Take your mind up.</span>
-          </div>
-        </div>
-        <div className="footer-bottom">
-          <span>© {new Date().getFullYear()} Learn Me. All rights reserved.</span>
-          <span>Payment is arranged offline with the Learn Me team.</span>
-          <a href={homeHref}>Back to main site ↗</a>
-        </div>
-      </footer>
+    <div className="store-app-shell" data-lang={lang} id="top">
+      <SiteHeader current="store" lang={lang} onLanguage={setLanguage} staff={role === 'staff'} onLogin={() => { setAuthMode('login'); setAuthOpen(true) }} actions={role === 'customer' && <button className="lm-header-action" type="button" onClick={() => setActiveCustomerView('cart')}>{lang === 'ar' ? 'السلة' : 'Cart'} ({cart?.item_count ?? 0})</button>} />
+      {role === 'staff' && <nav className="lm-subnav" aria-label="Store navigation"><button className={!workspace ? 'active' : ''} onClick={() => setWorkspace(false)}>Catalogue</button><button className={workspace ? 'active' : ''} onClick={() => setWorkspace(true)}>Manage store</button></nav>}
+      <div id="main-content">
+      {role === 'staff' && workspace ? <div className="staff-layout">
+        <aside className="staff-sidebar"><div className="sidebar-label">STORE WORKSPACE</div>
+          {['WORKSPACE', 'SALES', 'RELATIONSHIPS', 'CATALOGUE'].map((group) => <div className="sidebar-group" key={group}><div className="sidebar-group-label">{group}</div>{staffNavigation.filter((item) => item.group === group).map((item) => <button className={activeStaffView === item.id ? 'staff-nav-active' : ''} type="button" key={item.id} onClick={() => goToStaffView(item.id)}>{item.label}{item.id === 'deliveries' && deliveries.length > 0 ? <b>{deliveries.length}</b> : null}</button>)}</div>)}
+          <div className="sidebar-footer"><a href="/admin/">All workspaces →</a></div>
+        </aside>
+        <main className="staff-main"><div className="staff-main-top"><div className="breadcrumbs"><a href={homeHref}>Learn Me</a><span>/</span><strong>{staffNavigation.find((item) => item.id === activeStaffView)?.label}</strong></div><div className="staff-top-actions"><button type="button" onClick={() => void refreshStaffWorkspace()} disabled={refreshing}>{refreshing ? 'Refreshing…' : '↻ Refresh'}</button></div></div>
+          <Alert text={error} onClose={() => setError('')} />{notice && <Alert text={notice} onClose={() => setNotice('')} />}
+          {activeStaffView === 'overview' && StaffOverview()}{activeStaffView === 'products' && StaffProducts()}{activeStaffView === 'pos' && StaffPOS()}{activeStaffView === 'sales' && StaffSales()}{activeStaffView === 'deliveries' && StaffDeliveries()}{activeStaffView === 'customers' && StaffCustomers()}{activeStaffView === 'proformas' && StaffProformas()}{activeStaffView === 'kits' && StaffKits()}
+        </main>
+      </div> : <main className="public-store-main"><Alert text={error} onClose={() => setError('')} />{notice && <Alert text={notice} onClose={() => setNotice('')} />}{role === 'customer' ? CustomerArea() : CustomerShop()}</main>}
+      </div>
+      <SiteFooter lang={lang} />
       {authOpen && AuthDialog()}
       {productEditor && <Modal title="Update product pricing" subtitle={`${localized(productEditor, 'name', lang)} · ${productEditor.reference}`} onClose={() => setProductEditor(null)}><form className="stack-form" onSubmit={(event) => void saveProductPrice(event)}><label className="field-label">Purchase price (DA)<input type="number" min="0" step="0.01" name="purchase_price" defaultValue={productEditor.purchase_price ?? 0} required /></label><label className="field-label">Selling price (DA)<input type="number" min="0" step="0.01" name="price" defaultValue={productEditor.price} required /></label><label className="field-label">Reason for price change<input name="price_change_reason" placeholder="Supplier update, promotion, correction..." /></label><button className="button button-primary full-button" type="submit">Save price changes <span>✓</span></button></form></Modal>}
       {productHistory && <Modal title="Product history" subtitle={`${localized(productHistory.product, 'name', lang)} · ${productHistory.product.reference}`} onClose={() => setProductHistory(null)} wide><div className="history-metrics"><div><small>Units sold</small><strong>{productHistory.summary.units_sold}</strong></div><div><small>Revenue</small><strong>{money(productHistory.summary.revenue)}</strong></div><div><small>Stock on hand</small><strong>{productHistory.summary.stock_on_hand}</strong></div></div><h3 className="modal-section-title">Recent sales</h3>{productHistory.sales.length ? productHistory.sales.slice(0, 8).map((item) => <div className="history-row" key={`${item.sale_id}-${item.quantity}`}><span><strong>{item.reference}</strong><small>{item.customer_name} · {dateLabel(item.created_at)}</small></span><span>{item.quantity} units · {money(item.line_total)}</span></div>) : <p className="muted-copy">No sales recorded for this product.</p>}<h3 className="modal-section-title">Price history</h3>{productHistory.price_history.length ? productHistory.price_history.slice(0, 6).map((item) => <div className="history-row" key={`${item.changed_at}-${item.reason}`}><span><strong>{money(item.old_selling_price)} → {money(item.new_selling_price)}</strong><small>{item.reason || 'No reason supplied'} · {item.changed_by_name}</small></span><span>{dateLabel(item.changed_at)}</span></div>) : <p className="muted-copy">No price changes recorded.</p>}<h3 className="modal-section-title">Stock movements</h3>{productHistory.stock_movements.slice(0, 6).map((item) => <div className="history-row" key={item.id}><span><strong>{item.action_type} · {item.quantity} units</strong><small>{item.note || 'No note'} · {item.user}</small></span><span>{dateLabel(item.update_date)}</span></div>)}</Modal>}

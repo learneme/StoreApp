@@ -1,4 +1,5 @@
 import type { ApiPage } from '../types'
+import { connectSession } from '../../../shared/account'
 
 const TOKEN_URL = import.meta.env.VITE_TOKEN_URL || '/api/token/'
 const REFRESH_URL = import.meta.env.VITE_REFRESH_TOKEN_URL || '/api/token/refresh/'
@@ -124,6 +125,7 @@ export async function login(username: string, password: string): Promise<void> {
   const data = await parseResponse<{ access: string; refresh: string }>(response)
   localStorage.setItem('access', data.access)
   localStorage.setItem('refresh', data.refresh)
+  await connectSession()
 }
 
 export function logout(): void {

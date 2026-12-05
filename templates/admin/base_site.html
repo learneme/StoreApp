@@ -1,0 +1,32 @@
+{% extends "admin/base.html" %}
+{% load static %}
+{% block title %}{{ title }} | Learn Me{% endblock %}
+{% block branding %}
+<a href="/" style="display:flex;align-items:center;gap:16px;text-decoration:none;color:inherit">
+  <img src="{% static 'index/learn-me-logo.png' %}" alt="Learn Me" width="72" height="56" style="object-fit:contain">
+  <span>Learn Me · Administration</span>
+</a>
+{% endblock %}
+{% block extrastyle %}
+{{ block.super }}
+<style>
+  :root, html[data-theme="light"] { --primary:#15546a; --secondary:#103e50; --accent:#fff; --header-bg:#fff; --header-color:#243841; --header-link-color:#15546a; --link-fg:#15546a; --link-selected-fg:#103e50; --body-bg:#fff; --darkened-bg:#f6f7f8; --border-color:#dfe5e7; }
+  #header { border-bottom:1px solid #dfe5e7; min-height:76px; box-sizing:border-box; }
+  #branding h1 { color:#243841; }
+  body { font-family:Arial,sans-serif; }
+  .module, .submit-row { border-radius:6px; }
+  div.breadcrumbs { background:#f2f6f7; color:#243841; }
+  div.breadcrumbs a { color:#15546a; }
+  .login #container { border-radius:8px; box-shadow:none; }
+</style>
+{% endblock %}
+{% block footer %}
+{{ block.super }}
+<script>
+  document.querySelectorAll('form[action$="/logout/"]').forEach(function (form) {
+    form.addEventListener('submit', function () {
+      ['access', 'access_token', 'refresh'].forEach(function (key) { localStorage.removeItem(key); });
+    });
+  });
+</script>
+{% endblock %}

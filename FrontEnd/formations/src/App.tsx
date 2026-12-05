@@ -4,12 +4,13 @@ import { createPortal } from "react-dom";
 import {
   ArrowRight, ArrowUpRight, Award, Bell, BookOpen, CalendarDays, Check, CheckCircle2,
   ChevronDown, ChevronRight, CircleHelp, Clock3, Cpu, Download, Filter, GraduationCap, Grid2X2,
-  Layers3, LayoutDashboard, LogOut, Mail, Menu, Phone, Play, Plus, Search,
-  Sparkles, Users, X, Zap, ClipboardCheck, BookMarked, CalendarCheck,
+  Layers3, LayoutDashboard, Mail, Menu, Phone, Play, Plus, Search,
+  Users, X, ClipboardCheck, BookMarked, CalendarCheck,
   ChartNoAxesCombined, Edit3, Bot, Code2, Laptop,
 } from "lucide-react";
-import logo from "./assets/learn-me-logo.png";
-import { LanguageSwitcher, useI18n } from "./lib/i18n";
+import { useI18n } from "./lib/i18n";
+import { SiteHeader, SiteFooter } from "../../shared/SiteChrome";
+import { getAccount } from "../../shared/account";
 import { currentLanguage, localized } from "../../shared/localizer";
 import { api, errorMessage, mediaUrl } from "./lib/api";
 import type {
@@ -17,16 +18,6 @@ import type {
   Payment, Program, Season, SeasonComponents, StoreProduct,
   StudentProfile, Tag, UserRole, WishlistEntry,
 } from "./types/formations";
-
-const homeHref = import.meta.env.DEV ? 'http://127.0.0.1:5172/' : '/formations/';
-
-const contacts = {
-  phone: '0540 17 50 75',
-  email: 'Learn.me.schooldz@gmail.com',
-  telegram: 'https://t.me/learnmeschool',
-  tiktok: 'https://www.tiktok.com/@learn_me_dz',
-  instagram: 'https://www.instagram.com/learn_me_dz',
-}
 
 type View = "discover" | "programs" | "detail" | "student" | "staff";
 type StaffPage = "overview" | "applications" | "seasons" | "students" | "attendance" | "catalogue" | "programs";
@@ -265,7 +256,7 @@ function canRecordPayment(item: Enrollment) {
 }
 
 function App() {
-  const { lang } = useI18n();
+  const { lang, setLanguage } = useI18n();
   const [view, setView] = useState<View>("discover");
   const [staffPage, setStaffPage] = useState<StaffPage>("overview");
   const [role, setRole] = useState<UserRole>("guest");
@@ -274,11 +265,9 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [mobileMenu, setMobileMenu] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
-  const [pendingSection, setPendingSection] = useState<string | null>(null);
   const [editor, setEditor] = useState<Editor>(null);
-  const [authMode, setAuthMode] = useState<"login" | "register" | null>(null);
+  const [authMode, setAuthMode] = useState<"login" | "register" | null>(() => new URLSearchParams(window.location.search).has("signin") ? "login" : null);
   const [applyFormation, setApplyFormation] = useState<Formation | null>(null);
 
   const [formations, setFormations] = useState<Formation[]>([]);
@@ -330,15 +319,13 @@ function App() {
   }, []);
 
   const detectRole = useCallback(async (): Promise<{ role: UserRole; profile: StudentProfile | null }> => {
+    const account = await getAccount().catch(() => null);
+    if (account?.is_staff) return { role: "worker", profile: null };
+    if (!account?.authenticated) return { role: "guest", profile: null };
     try {
       return { role: "student", profile: await api.get<StudentProfile>("/students/me/") };
     } catch { /* workers and guests do not have a student profile */ }
-    try {
-      await api.list<StudentProfile>("/students/");
-      return { role: "worker", profile: null };
-    } catch {
-      return { role: "guest", profile: null };
-    }
+    return { role: "guest", profile: null };
   }, []);
 
   const loadStudentData = useCallback(async () => {
@@ -385,8 +372,10 @@ function App() {
     const account = await detectRole();
     setRole(account.role);
     setProfile(account.profile);
-    if (land && account.role === "student") setView("student");
-    if (land && account.role === "worker") setView("staff");
+    const query = new URLSearchParams(window.location.search);
+    if (land && account.role === "student" && (query.has("account") || query.has("signin"))) setView("student");
+    if (land && account.role === "worker" && (query.has("workspace") || query.has("signin"))) setView("staff");
+    if (account.role !== "guest") setAuthMode(null);
   }, [detectRole]);
 
   useEffect(() => {
@@ -406,7 +395,7 @@ function App() {
       const matchesCategory = !categoryFilter || formation.categories.some((item) => String(item.id) === categoryFilter);
       const matchesTag = !tagFilter || formation.tags.some((item) => String(item.id) === tagFilter);
       const matchesLevel = !levelFilter || formation.level === levelFilter;
-      return matchesTerm && matchesCategory && matchesTag && matchesLevel;
+      return formation.is_published && matchesTerm && matchesCategory && matchesTag && matchesLevel;
     }).sort((a, b) => sort === "price-low" ? Number(a.price) - Number(b.price) : sort === "price-high" ? Number(b.price) - Number(a.price) : sort === "hours" ? a.duration_hours - b.duration_hours : a.title.localeCompare(b.title));
   }, [formations, search, categoryFilter, tagFilter, levelFilter, sort]);
 
@@ -414,35 +403,9 @@ function App() {
   const displayName = profile?.full_name || profile?.first_name || (role === "worker" ? "School staff" : "Learner");
 
   const go = (next: View) => {
-    setPendingSection(null);
     setView(next);
-    setMobileMenu(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
-
-  // The section anchors only exist on the discover view. When a link is used
-  // from another view we switch to discover first, then scroll once it renders.
-  const goToSection = (id: string) => {
-    setMobileMenu(false);
-    if (view !== "discover") {
-      setPendingSection(id);
-      setView("discover");
-      return;
-    }
-    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
-
-  useEffect(() => {
-    if (!pendingSection || view !== "discover") return;
-    const frame = window.requestAnimationFrame(() => {
-      const target = document.getElementById(pendingSection);
-      if (target) {
-        target.scrollIntoView({ behavior: "smooth", block: "start" });
-        setPendingSection(null);
-      }
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [pendingSection, view]);
 
   const openFormation = (formation: Formation) => {
     setSelectedId(formation.id);
@@ -494,17 +457,6 @@ function App() {
     }
   };
 
-  const handleLogout = () => {
-    api.logout();
-    setRole("guest");
-    setProfile(null);
-    setWishlist([]);
-    setMyEnrollments([]);
-    setMyPayments([]);
-    go("discover");
-    notify("info", "You have signed out.");
-  };
-
   const toggleWishlist = async (formation: Formation) => {
     const existing = wishlist.find((item) => item.formation === formation.id);
     if (role !== "student") {
@@ -545,7 +497,9 @@ function App() {
   const totalEnrolled = seasons.reduce((sum, season) => sum + season.confirmed_count, 0);
   const categoryChoices = [{ id: "", name: "All topics" }, ...categories.map((item) => ({ id: String(item.id), name: item.name }))];
 
-  return <div className="app-shell" data-lang={lang}>
+  return <div className="app-shell formations-product" data-lang={lang} id="top">
+    <SiteHeader current="formations" lang={lang} onLanguage={setLanguage} staff={role === "worker"} onLogin={() => setAuthMode("login")} />
+    <div id="main-content">
     {view === "staff" && role === "worker" ? <StaffShell
       page={staffPage} setPage={setStaffPage} onExit={() => go("discover")} name={displayName}
       formations={formations} programs={programs} categories={categories} tags={tags} seasons={seasons}
@@ -557,55 +511,21 @@ function App() {
       busy={busy} onEdit={setEditor} runMutation={runMutation} onRefresh={() => void runMutation(async () => undefined, "Data refreshed.")}
       onNotify={notify}
     /> : <>
-      <header className="site-header">
-        <div className="header-inner">
-          <button className="brand" onClick={() => go("discover")} aria-label="Learn Me home"><img src={logo} alt="Learn Me" /></button>
-          <button className="mobile-toggle icon-btn" onClick={() => setMobileMenu(!mobileMenu)}><Menu size={21} /></button>
-          <nav className={`main-nav ${mobileMenu ? "open" : ""}`}>
-            <button className={view === "discover" ? "active" : ""} onClick={() => go("discover")}>Explore</button>
-            <button className={view === "programs" ? "active" : ""} onClick={() => go("programs")}>Programs</button>
-            {role === "student" && <button className={view === "student" ? "active" : ""} onClick={() => go("student")}>My learning</button>}
-            {role === "worker" && <button onClick={() => go("staff")}>Staff workspace</button>}
-            <button type="button" onClick={() => goToSection("why")}>Why Learn Me</button>
-            <button type="button" onClick={() => goToSection("contact")}>Contact</button>
-          </nav>
-          <div className="header-actions">
-            <LanguageSwitcher />
-            {role === "guest" ? <>
-              <button className="login-link" onClick={() => setAuthMode("login")}>Log in</button>
-              <button className="btn btn-primary btn-small" onClick={() => setAuthMode("register")}>Join Learn Me <ArrowUpRight size={15} /></button>
-            </> : <div className="user-menu">
-              <button className="avatar-btn" onClick={() => go(role === "worker" ? "staff" : "student")}><span className="avatar">{displayName.slice(0, 1)}</span><span className="user-name">{displayName.split(" ")[0]}</span><ChevronDown size={14} /></button>
-              <button className="icon-btn" title="Sign out" onClick={handleLogout}><LogOut size={17} /></button>
-            </div>}
-          </div>
-        </div>
-      </header>
+      <nav className="lm-subnav" aria-label="Formations navigation">
+        <button className={view === "discover" ? "active" : ""} onClick={() => go("discover")}>Catalogue</button>
+        <button className={view === "programs" ? "active" : ""} onClick={() => go("programs")}>Programs</button>
+        {role === "student" && <button className={view === "student" ? "active" : ""} onClick={() => go("student")}>My learning</button>}
+        {role === "worker" && <button className="lm-subnav-end" onClick={() => go("staff")}>Manage formations</button>}
+      </nav>
 
       {view === "discover" && <main>
-        <section className="hero-section">
-          <div className="hero-grid">
-            <div className="hero-copy">
-              <div className="eyebrow"><span className="eyebrow-dot"></span> LEARN DIFFERENTLY. BUILD WHAT'S NEXT.</div>
-              <h1>Curiosity is the<br /><span>beginning</span> of<br />everything<span className="orange-dot">.</span></h1>
-              <p className="hero-description">Real skills. Real projects. A whole new way to see what you're capable of. Find your next formation and take your mind up.</p>
-              <div className="hero-actions"><button className="btn btn-primary" onClick={() => document.getElementById("catalogue")?.scrollIntoView({ behavior: "smooth" })}>Explore formations <ArrowRight size={17} /></button><button className="text-btn" onClick={() => go("programs")}>Discover our programs <ArrowUpRight size={16} /></button></div>
-              <div className="hero-proof"><div className="avatar-stack"><span>Y</span><span>A</span><span>L</span><span>+</span></div><div><strong>{formations.length || "—"} formations</strong><small>{programs.length} learning programs</small></div><div className="proof-stars">★★★★★</div></div>
-            </div>
-            <div className="hero-art">
-              <div className="art-orbit orbit-one"></div><div className="art-orbit orbit-two"></div>
-              <div className="hero-photo"><img src="https://images.unsplash.com/photo-1581092160562-40aa08e78837?auto=format&fit=crop&w=1100&q=90" alt="Students working on a practical electronics project" /></div>
-              <div className="floating-card float-course"><span className="float-icon cyan"><Cpu size={19} /></span><div><b>Think. Build. Repeat.</b><small>Hands-on learning</small></div><Sparkles size={16} className="float-spark" /></div>
-              <div className="floating-card float-hours"><div className="hours-ring"><span>25<small>HRS</small></span></div><div><b>Learn at your pace</b><small>Structured, practical sessions</small></div></div>
-              <div className="hero-sticker"><span>TAKE</span><b>YOUR<br />MIND UP</b><ArrowUpRight size={20} /></div>
-              <div className="art-dots dots-a"></div><div className="art-dots dots-b"></div>
-            </div>
-          </div>
-          <div className="hero-bottom"><span><Zap size={15} /> Practical-first formations</span><span><Users size={15} /> Small learning groups</span><span><Award size={15} /> Skills that move you forward</span></div>
+        <section className="lm-page-intro" data-no-translate>
+          <small>{lang === "ar" ? "Learn Me / الدورات" : "Learn Me / Formations"}</small>
+          <h1>{lang === "ar" ? "تعلّم بالممارسة" : "Practical learning, at your level"}</h1>
+          <p>{lang === "ar" ? "تصفح دورات الإلكترونيات والتكنولوجيا، قارن المواضيع والرسوم، واختر موعدك القادم." : "Browse electronics and technology formations, compare topics and fees, and find your next session."}</p>
         </section>
 
         <section className="catalogue-section section-wrap" id="catalogue">
-          <div className="section-heading"><div><div className="eyebrow">FIND YOUR NEXT CHALLENGE</div><h2>Explore <span>formations.</span></h2><p>Choose a skill. Follow your curiosity. Make something real.</p></div><button className="outline-btn" onClick={() => go("programs")}>View learning programs <ArrowUpRight size={16} /></button></div>
           <div className="catalogue-toolbar">
             <div className="search-box"><Search size={18} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search formations, skills or topics..." />{search && <button onClick={() => setSearch("")}><X size={15} /></button>}</div>
             <button className={`filter-toggle ${showFilters ? "selected" : ""}`} onClick={() => setShowFilters(!showFilters)}><Filter size={17} /> Filters <span>{(categoryFilter ? 1 : 0) + (levelFilter ? 1 : 0) + (tagFilter ? 1 : 0)}</span></button>
@@ -619,18 +539,17 @@ function App() {
           </div>}
           <div className="category-row">{categoryChoices.map((item, index) => { const Icon = categoryIcon(index); return <button key={item.id || "all"} className={`category-pill ${categoryFilter === item.id ? "active" : ""}`} onClick={() => setCategoryFilter(item.id)}><Icon size={15} /> {item.name}</button>; })}</div>
           {error && <div className="inline-error">{error}</div>}
-          <div className="results-meta"><span><b>{loading ? "…" : visibleFormations.length}</b> formations to explore</span><span>Built around real-world practice <Sparkles size={14} /></span></div>
-          {visibleFormations.length ? <div className="formation-grid">{visibleFormations.map((formation) => <FormationCard key={formation.id} formation={formation} saved={wishlist.some((item) => item.formation === formation.id)} onOpen={() => openFormation(formation)} onSave={() => void toggleWishlist(formation)} />)}</div> : !loading && <EmptyState title="No formations found" body="Try a different search or clear your filters." action={() => { setSearch(""); setCategoryFilter(""); setLevelFilter(""); setTagFilter(""); }} />}
+          <div className="results-meta"><span><b>{loading ? "…" : visibleFormations.length}</b> formations</span></div>
+          {visibleFormations.length ? <div className="formation-grid">{visibleFormations.map((formation) => <FormationCard key={formation.id} formation={formation} canSave={role === "student"} saved={wishlist.some((item) => item.formation === formation.id)} onOpen={() => openFormation(formation)} onSave={() => void toggleWishlist(formation)} />)}</div> : !loading && <EmptyState title="No formations found" body="Try a different search or clear your filters." action={() => { setSearch(""); setCategoryFilter(""); setLevelFilter(""); setTagFilter(""); }} />}
         </section>
-        <section className="program-promo"><div className="promo-inner"><div><div className="eyebrow light">GO FURTHER, STEP BY STEP</div><h2>One skill opens a door.<br /><span>A program opens a path.</span></h2><p>Follow a structured learning journey, from the fundamentals to more advanced projects.</p><button className="btn btn-white" onClick={() => go("programs")}>Explore our programs <ArrowRight size={16} /></button></div><div className="promo-path"><div className="path-line"></div>{["Discover", "Experiment", "Build", "Master"].map((step, index) => <div className="path-step" key={step}><span>{`0${index + 1}`}</span><b>{step}</b></div>)}</div><div className="promo-orb"></div></div></section>
+        <section className="formation-program-note section-wrap"><div><h2>Looking for a longer learning path?</h2><p>Programs bring related formations together in a structured sequence.</p></div><button className="outline-btn" onClick={() => go("programs")}>View programs <ArrowRight size={16} /></button></section>
         <section className="why-section section-wrap" id="why"><div className="section-heading"><div><div className="eyebrow">THE LEARN ME WAY</div><h2>Knowledge is good.<br /><span>Knowing how is better.</span></h2></div><p className="heading-side">We believe the best way to learn is to get your hands busy, ask better questions, and turn ideas into things that work.</p></div><div className="why-grid"><WhyCard icon={<Cpu />} number="01" title="Learn by doing" text="Work with real tools, components and technology—not just slides." /><WhyCard icon={<Users />} number="02" title="Learn together" text="Grow with supportive instructors and a community of curious minds." /><WhyCard icon={<Award />} number="03" title="Build confidence" text="Finish with practical projects that show what you can do." /></div></section>
-        <section className="cta-section" id="contact"><div className="cta-inner"><div className="cta-mark"><Sparkles size={28} /></div><div><div className="eyebrow light">YOUR NEXT CHAPTER STARTS HERE</div><h2>Have an idea?<br />Let's make it real.</h2><p>Find the formation that gets you moving.</p></div><button className="btn btn-white" onClick={() => document.getElementById("catalogue")?.scrollIntoView({ behavior: "smooth" })}>Find your formation <ArrowUpRight size={17} /></button></div></section>
       </main>}
 
       {view === "programs" && <main className="inner-page section-wrap">
         <div className="breadcrumb"><button onClick={() => go("discover")}>Home</button><ChevronRight size={14} /> Programs</div>
         <div className="page-intro"><div className="eyebrow">LEARNING JOURNEYS</div><h1>Go beyond a single <span>formation.</span></h1><p>Programs connect formations into a clear path, so every new skill builds on the last.</p></div>
-        {programs.length ? <div className="program-grid">{programs.map((program) => <ProgramCard key={program.id} program={program} formations={formations} onOpen={openFormation} />)}</div> : <EmptyState title="No published programs yet" body="Learning programs will appear here when the school publishes them." action={() => go("discover")} />}
+            {programs.some(program => program.is_published) ? <div className="program-grid">{programs.filter(program => program.is_published).map((program) => <ProgramCard key={program.id} program={program} formations={formations} onOpen={openFormation} />)}</div> : <EmptyState title="No published programs yet" body="Learning programs will appear here when the school publishes them." action={() => go("discover")} />}
       </main>}
 
       {view === "detail" && selected && <FormationDetail
@@ -643,6 +562,7 @@ function App() {
         onBack={() => go("discover")}
         onApply={() => setApplyFormation(selected)}
         onSave={() => void toggleWishlist(selected)}
+        canSave={role === "student"}
       />}
 
       {view === "student" && role === "student" && <StudentPortal
@@ -656,8 +576,9 @@ function App() {
         onRemove={(entry) => void toggleWishlist(formations.find((item) => item.id === entry.formation) || { id: entry.formation } as Formation)}
       />}
 
-      <Footer />
     </>}
+    </div>
+    <SiteFooter lang={lang} />
 
     {authMode && <AuthModal mode={authMode} busy={busy} onClose={() => setAuthMode(null)} onLogin={handleLogin} onRegister={handleRegister} onSwitch={() => setAuthMode(authMode === "login" ? "register" : "login")} />}
     {applyFormation && <ApplyModal formation={applyFormation} seasons={seasons.filter((season) => season.formation === applyFormation.id && season.status === "OPEN")} busy={busy} needsAccount={role !== "student"} onClose={() => setApplyFormation(null)} onApply={applyToSeason} onLogin={() => { setApplyFormation(null); setAuthMode("login"); }} />}
@@ -672,17 +593,17 @@ function App() {
   </div>;
 }
 
-function FormationCard({ formation, saved, onOpen, onSave }: { formation: Formation; saved: boolean; onOpen: () => void; onSave: () => void }) {
+function FormationCard({ formation, saved, onOpen, onSave, canSave = false }: { formation: Formation; saved: boolean; onOpen: () => void; onSave: () => void; canSave?: boolean }) {
   const category = localized(formation.categories[0], "name") || "Formation";
-  return <article className="formation-card">
-    <div className="card-image" onClick={onOpen}>
-      {formation.image ? <img src={mediaUrl(formation.image)} alt={localized(formation, "title")} /> : <div className="image-fallback"><BookOpen size={28} /></div>}
+  return <article className={`formation-card ${!formation.image ? "formation-text-card" : ""}`}>
+    <div className={`card-image ${!formation.image ? "no-photo" : ""}`}>
+      {formation.image && <button type="button" className="formation-image-link" onClick={onOpen} aria-label={`View ${localized(formation, "title")}`}><img src={mediaUrl(formation.image)} alt={localized(formation, "title")} loading="lazy" /></button>}
       <span className="image-category">{category}</span>
-      <button className={`save-btn ${saved ? "saved" : ""}`} aria-label="Save formation" onClick={(event) => { event.stopPropagation(); onSave(); }}><BookMarked size={17} /></button>
+      {canSave && <button className={`save-btn ${saved ? "saved" : ""}`} aria-label="Save formation" onClick={onSave}><BookMarked size={17} /></button>}
     </div>
     <div className="card-content">
       <div className="card-meta"><span className={`level-dot ${formation.level.toLowerCase()}`}></span>{levelLabel(formation.level)}<span className="meta-sep">·</span><Clock3 size={13} />{formation.duration_hours} hours</div>
-      <h3 onClick={onOpen}>{localized(formation, "title")}</h3>
+      <h3><button type="button" className="formation-title-link" onClick={onOpen}>{localized(formation, "title")}</button></h3>
       <p>{localized(formation, "short_description") || localized(formation, "description")}</p>
       <div className="tag-row">{formation.tags.slice(0, 3).map((tag) => <span key={tag.id}>#{localized(tag, "name")}</span>)}</div>
       <div className="card-footer"><div><small>FORMATION PRICE</small><strong>{money(formation.price)}</strong>{Number(formation.entrance_fee) > 0 && <small>Entrance {money(formation.entrance_fee)}</small>}</div><button className="card-arrow" onClick={onOpen} aria-label={`View ${localized(formation, "title")}`}><ArrowUpRight size={19} /></button></div>
@@ -691,8 +612,8 @@ function FormationCard({ formation, saved, onOpen, onSave }: { formation: Format
 }
 
 function ProgramCard({ program, formations, onOpen }: { program: Program; formations: Formation[]; onOpen: (formation: Formation) => void }) {
-  return <article className="program-card">
-    <div className="program-image">{program.image ? <img src={mediaUrl(program.image)} alt={localized(program, "title")} /> : <div className="image-fallback"><Layers3 size={28} /></div>}<span><Layers3 size={14} /> LEARNING PROGRAM</span></div>
+  return <article className={`program-card ${!program.image ? "program-text-card" : ""}`}>
+    {program.image && <div className="program-image"><img src={mediaUrl(program.image)} alt={localized(program, "title")} loading="lazy" /></div>}
     <div className="program-body">
       <div className="program-level">{program.formations.length} formations</div>
       <h2>{localized(program, "title")}</h2>
@@ -704,9 +625,9 @@ function ProgramCard({ program, formations, onOpen }: { program: Program; format
   </article>;
 }
 
-function FormationDetail({ formation, seasons, programs, activeTab, setActiveTab, onBack, onApply, onSave, saved }: {
+function FormationDetail({ formation, seasons, programs, activeTab, setActiveTab, onBack, onApply, onSave, saved, canSave }: {
   formation: Formation; seasons: Season[]; programs: Program[]; activeTab: string; setActiveTab: (value: string) => void;
-  onBack: () => void; onApply: () => void; onSave: () => void; saved: boolean;
+  onBack: () => void; onApply: () => void; onSave: () => void; saved: boolean; canSave: boolean;
 }) {
   const program = programs.find((item) => item.formations.some((link) => link.id === formation.id));
   const embed = videoEmbedUrl(formation.video_url);
@@ -718,10 +639,10 @@ function FormationDetail({ formation, seasons, programs, activeTab, setActiveTab
         <h1>{localized(formation, "title")}</h1>
         <p>{localized(formation, "description")}</p>
         <div className="detail-stats"><span><Clock3 />{formation.duration_hours} total hours</span><span><CalendarDays />{formation.duration_weeks || "Flexible"} weeks</span><span><GraduationCap />Practical projects</span></div>
-        <div className="detail-cta"><button className="btn btn-primary" onClick={onApply}>Apply for this formation <ArrowRight size={17} /></button><button className={`outline-btn ${saved ? "saved-outline" : ""}`} onClick={onSave}><BookMarked size={16} />{saved ? "Saved" : "Save for later"}</button></div>
+        <div className="detail-cta"><button className="btn btn-primary" onClick={onApply}>Apply for this formation <ArrowRight size={17} /></button>{canSave && <button className={`outline-btn ${saved ? "saved-outline" : ""}`} onClick={onSave}><BookMarked size={16} />{saved ? "Saved" : "Save for later"}</button>}</div>
       </div>
-      <div className="detail-visual">
-        {formation.image ? <img src={mediaUrl(formation.image)} alt={localized(formation, "title")} /> : <div className="image-fallback"><BookOpen size={36} /></div>}
+      <div className={`detail-visual ${!formation.image ? "detail-no-photo" : ""}`}>
+        {formation.image && <img src={mediaUrl(formation.image)} alt={localized(formation, "title")} />}
         <div className="detail-price"><small>FORMATION FEE</small><strong>{money(formation.price)}</strong><span>{Number(formation.entrance_fee) > 0 ? `Entrance fee ${money(formation.entrance_fee)} · the rest can be paid later` : "Reviewed by the school team"}</span></div>
         {embed ? <a className="video-play" href={formation.video_url} target="_blank" rel="noreferrer"><Play size={20} fill="currentColor" /> Watch introduction</a> : formation.video_url ? <a className="video-play" href={formation.video_url} target="_blank" rel="noreferrer"><Play size={20} /> Watch introduction</a> : null}
       </div>
@@ -800,17 +721,17 @@ function StaffShell(props: {
   const primaryLabel = props.page === "catalogue" ? "Add formation" : props.page === "programs" ? "Add program" : props.page === "students" ? "Add student" : props.page === "attendance" ? "Add session" : props.page === "applications" ? "Add application" : "Create season";
   return <div className="staff-layout">
     <aside className={`staff-sidebar ${sidebarOpen ? "show" : ""}`}>
-      <button className="staff-brand" onClick={props.onExit}><img src={logo} alt="Learn Me" /><span>LEARNING<br /><b>MANAGEMENT</b></span></button>
-      <div className="staff-workspace"><span className="workspace-icon"><GraduationCap size={18} /></span><div><b>Learn Me Academy</b><small>Staff workspace</small></div></div>
+      <button className="staff-brand" onClick={props.onExit}>← Back to catalogue</button>
+      <div className="staff-workspace"><div><b>Formations</b><small>Staff workspace</small></div></div>
       <div className="sidebar-label">WORKSPACE</div>
       <nav>{nav.map(([key, label, Icon]) => <button key={key} className={props.page === key ? "active" : ""} onClick={() => { props.setPage(key); setSidebarOpen(false); }}><Icon size={18} />{label}{key === "applications" && props.pendingCount > 0 && <span className="nav-count">{props.pendingCount}</span>}</button>)}</nav>
-      <div className="sidebar-bottom"><div className="sidebar-help"><CircleHelp size={18} /><b>Keep things moving.</b><span>Catalogue, students, payments and attendance live in this workspace.</span></div><button className="staff-profile" onClick={props.onExit}><span className="avatar">{props.name.slice(0, 1)}</span><span><b>{props.name}</b><small>Staff account</small></span><LogOut size={16} /></button></div>
+      <div className="sidebar-bottom"><a className="text-btn" href="/admin/">All workspaces →</a></div>
     </aside>
     <div className="staff-main">
       <header className="staff-topbar">
-        <button className="mobile-toggle icon-btn" onClick={() => setSidebarOpen(!sidebarOpen)}><Menu size={20} /></button>
+        <button className="mobile-toggle icon-btn" aria-label="Toggle workspace navigation" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(!sidebarOpen)}><Menu size={20} /></button>
         <div className="staff-breadcrumb">Learn Me <ChevronRight size={14} /><b>{titles[props.page]}</b></div>
-        <div className="staff-top-actions"><LanguageSwitcher /><span className="demo-indicator live-indicator"><i></i> Staff workspace</span><button className="icon-btn notification-btn" onClick={() => props.onNotify("info", `${props.pendingCount} applications need follow-up.`)}><Bell size={18} />{props.pendingCount > 0 && <i />}</button><button className="outline-btn" onClick={primary}><Plus size={15} /> {primaryLabel}</button><span className="avatar">{props.name.slice(0, 1)}</span></div>
+        <div className="staff-top-actions"><button className="icon-btn notification-btn" aria-label="Applications needing follow-up" onClick={() => props.onNotify("info", `${props.pendingCount} applications need follow-up.`)}><Bell size={18} />{props.pendingCount > 0 && <i />}</button><button className="outline-btn" onClick={primary}><Plus size={15} /> {primaryLabel}</button></div>
       </header>
       <main className="staff-content">
         {props.page === "overview" && <StaffOverview {...props} />}
@@ -1178,43 +1099,6 @@ function WhyCard({ icon, number, title, text }: { icon: ReactNode; number: strin
 }
 function EmptyState({ title, body, action }: { title: string; body: string; action: () => void }) {
   return <div className="empty-state"><span><Search size={22} /></span><h3>{title}</h3><p>{body}</p><button className="outline-btn" onClick={action}>Continue <ArrowRight size={15} /></button></div>;
-}
-function Footer() {
-  return (
-    <footer className="site-footer">
-      <div className="footer-main">
-        <div className="footer-brand">
-          <a className="brand" href={homeHref}><img src={logo} alt="Learn Me" /><span><strong>Learn Me</strong><small>FORMATIONS & LEARNING</small></span></a>
-          <p>Curiosity into capability.<br />Practical learning for curious minds.</p>
-          <b>TAKE UP YOUR MIND</b>
-        </div>
-        <div>
-          <h4>Explore</h4>
-          <a href={homeHref}>Home</a>
-          <a href="/store/">Store</a>
-          <a href="/courses/">Courses</a>
-          <a href="/articles/">Resources</a>
-        </div>
-        <div>
-          <h4>Get in touch</h4>
-          <span><a href={`mailto:${contacts.email}`}>{contacts.email}</a></span>
-          <a href={`tel:+213540175075`}>📞 {contacts.phone}</a>
-          <a href={contacts.telegram} target="_blank" rel="noreferrer">Telegram ↗</a>
-          <a href={contacts.tiktok} target="_blank" rel="noreferrer">TikTok ↗</a>
-          <a href={contacts.instagram} target="_blank" rel="noreferrer">Instagram ↗</a>
-        </div>
-        <div className="footer-quote">
-          <span className="footer-quote-icon" aria-hidden="true">✳</span>
-          <h3>Stay curious.<br />Keep building.</h3>
-          <span>Take your mind up.</span>
-        </div>
-      </div>
-      <div className="footer-bottom">
-        <span>© {new Date().getFullYear()} Learn Me. All rights reserved.</span>
-        <a href={homeHref}>Back to main site ↗</a>
-      </div>
-    </footer>
-  );
 }
 function ModalFrame({ title, wide, onClose, children }: { title: string; wide?: boolean; onClose: () => void; children: ReactNode }) {
   return <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><div className={`modal-card ${wide ? "modal-wide" : ""}`}><button className="modal-close icon-btn" onClick={onClose}><X size={19} /></button><div className="modal-eyebrow">LEARN ME · TAKE YOUR MIND UP</div><h2>{title}</h2>{children}</div></div>;

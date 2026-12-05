@@ -5,6 +5,7 @@ import './styles.css';
 import { I18nProvider } from './lib/i18n';
 import { applyLanguage, getStoredLanguage } from '../../shared/localizer';
 import '../../shared/language.css';
+import '../../shared/product.css';
 
 applyLanguage(getStoredLanguage());
 

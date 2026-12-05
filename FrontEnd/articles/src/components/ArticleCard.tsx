@@ -1,4 +1,4 @@
-import { ArrowUpRight, BookOpen, Clock3 } from 'lucide-react'
+import { ArrowUpRight, Clock3 } from 'lucide-react'
 import type { Article } from '../types'
 import { articleHref } from '../lib/api'
 import { useI18n } from '../lib/i18n'
@@ -6,17 +6,17 @@ import { articleLanguage, articleText, dateLabel } from '../lib/article'
 export function Cover({ article, language }: { article: Article; language: string }) {
   return article.image
     ? <img className="article-cover" src={article.image} alt={articleText(article, 'image_alt', language)} loading="lazy" />
-    : <div className="cover-placeholder" aria-hidden="true"><BookOpen size={52} /><span>LEARN ME / JOURNAL</span></div>
+    : null
 }
 export default function ArticleCard({ article, featured = false }: { article: Article; featured?: boolean }) {
   const { lang } = useI18n()
   const language = articleLanguage(article, lang)
-  return <article className={`blog-card ${featured ? 'featured-card' : ''}`} data-no-translate>
-    <a className="card-image-link" href={articleHref(article.slug)} aria-label={articleText(article, 'title', language)} tabIndex={-1}>
+  return <article className={`blog-card ${featured ? 'featured-card' : ''} ${!article.image ? 'text-only-card' : ''}`} data-no-translate>
+    {article.image && <a className="card-image-link" href={articleHref(article.slug)} aria-label={articleText(article, 'title', language)} tabIndex={-1}>
       <Cover article={article} language={language} />
-      {featured && <span className="feature-label">{lang === 'ar' ? 'اختيار المحرر' : 'EDITOR’S PICK'}</span>}
-    </a>
+    </a>}
     <div className="card-copy" dir={language === 'ar' ? 'rtl' : 'ltr'} lang={language}>
+      {featured && <span className="feature-label">{lang === 'ar' ? 'مقال مميز' : 'Featured article'}</span>}
       <div className="card-kicker">
         <span>{article.categories[0] ? (language === 'ar' ? article.categories[0].name_ar || article.categories[0].name : article.categories[0].name) : 'Learn Me'}</span>
         <span className="language-badge">{article.language === 'both' ? 'EN / ع' : article.language === 'ar' ? 'عربي' : 'EN'}</span>

@@ -1,5 +1,5 @@
 from rest_framework import viewsets, filters, mixins
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import BasePermission
 
 from .models import Block, SubBlock, Product, Stock_Update
 
@@ -9,6 +9,11 @@ from .serializers import (
     ProductSerializer,
     StockUpdateSerializer,
 )
+
+class IsStockStaff(BasePermission):
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(user and user.is_authenticated and (user.is_staff or user.is_superuser))
 
 
 # -------------------------
@@ -21,7 +26,7 @@ class BlockViewSet(viewsets.ModelViewSet):
 
     serializer_class = BlockSerializer
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsStockStaff]
 
 
 # -------------------------
@@ -36,7 +41,7 @@ class SubBlockViewSet(viewsets.ModelViewSet):
 
     serializer_class = SubBlockSerializer
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsStockStaff]
     pagination_class = None
 
 # -------------------------
@@ -52,7 +57,7 @@ class ProductViewSet(viewsets.ModelViewSet):
 
     serializer_class = ProductSerializer
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsStockStaff]
 
     filter_backends = [
         filters.SearchFilter,
@@ -114,7 +119,7 @@ class StockUpdateViewSet(
 
     serializer_class = StockUpdateSerializer
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsStockStaff]
 
     filter_backends = [
         filters.SearchFilter,
@@ -126,7 +131,6 @@ class StockUpdateViewSet(
         "product__name_ar",
         "product__reference",
         "note",
-        "note_ar",
         "user__username",
     ]
 

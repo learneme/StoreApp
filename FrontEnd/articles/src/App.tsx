@@ -1,8 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, BookOpen, Check, Clock3, Edit3, LayoutDashboard, Menu, Plus, Search, Share2, SlidersHorizontal, Star, Trash2, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BookOpen, Check, Clock3, Edit3, Plus, Search, Share2, SlidersHorizontal, Star, Trash2, X } from 'lucide-react'
 import DOMPurify from 'dompurify'
-import logo from './assets/learn-me-logo.png'
-import { LanguageSwitcher, useI18n } from './lib/i18n'
+import { useI18n } from './lib/i18n'
+import { SiteHeader, SiteFooter } from '../../shared/SiteChrome'
 import { allPages, api, articleHref, editHref, errorMessage, home } from './lib/api'
 import type { Article, Page, Stats, Taxonomy, User } from './types'
 import ArticleCard, { Cover } from './components/ArticleCard'
@@ -79,14 +79,13 @@ function Library({ categories, tags }: { categories: Taxonomy[]; tags: Taxonomy[
   return <main data-no-translate>
     <section className="blog-hero">
       <div className="lm-wrap">
-        <div className="hero-topline"><span className="section-kicker">{tr('LEARN ME / THE JOURNAL', 'LEARN ME / المدونة')}</span><span>{tr('Stay curious. Keep building.', 'ابق فضولياً. واصل الابتكار.')}</span></div>
-        <div className="blog-hero-copy"><h1>{tr('Good ideas.', 'أفكار ملهمة.')}<br /><span>{tr('Made to be shared.', 'تستحق المشاركة.')}</span></h1>
-          <p>{tr('Practical guides, fresh perspectives, and notes from the workbench. A little inspiration for your next big idea.', 'أدلة عملية، وأفكار جديدة، وملاحظات من ورشة العمل. جرعة إلهام لفكرتك الكبيرة القادمة.')}</p></div>
+        <div className="blog-hero-copy"><div><span className="section-kicker">{tr('Learn Me / Articles', 'Learn Me / المقالات')}</span><h1>{tr('Guides & project notes', 'أدلة وملاحظات المشاريع')}</h1></div>
+          <p>{tr('Practical explanations and ideas to try, in English and Arabic.', 'شروحات عملية وأفكار للتجربة بالإنجليزية والعربية.')}</p></div>
         {featured && <ArticleCard article={featured} featured />}
       </div>
     </section>
     <section className="lm-wrap library-section" id="library">
-      <div className="library-heading"><div><span className="section-kicker">{tr('EXPLORE THE LIBRARY', 'استكشف المكتبة')}</span><h2>{tr('Find your next read.', 'اكتشف قراءتك القادمة.')}</h2></div>
+      <div className="library-heading"><div><h2>{tr('All articles', 'كل المقالات')}</h2></div>
         <div className="search-box"><Search size={19} /><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder={tr('Search ideas, topics, articles…', 'ابحث عن أفكار، مواضيع، مقالات…')} aria-label={tr('Search articles', 'البحث عن مقالات')} /></div></div>
       <div className="category-bar">
         <div className="category-pills">
@@ -247,7 +246,7 @@ function Manage() {
         const language = articleLanguage(article, lang)
         const scheduled = article.is_published && article.published_at && Date.parse(article.published_at) > now
         return <article className="manage-row" key={article.id}>
-          <a href={articleHref(article.slug)} className="manage-cover"><Cover article={article} language={language} /></a>
+          {article.image && <a href={articleHref(article.slug)} className="manage-cover"><Cover article={article} language={language} /></a>}
           <div className="manage-copy"><a href={articleHref(article.slug)} dir="auto">{articleText(article, 'title', language) || article.title || article.title_ar}</a>
             <div><span className={`status-badge ${article.is_published ? 'live' : ''}`}>{scheduled ? tr('Scheduled', 'مجدول') : article.is_published ? tr('Published', 'منشور') : tr('Draft', 'مسودة')}</span>
               <span>{article.language === 'both' ? 'EN / ع' : article.language.toUpperCase()}</span><span>{dateLabel(article.updated_at, lang)}</span></div></div>
@@ -270,9 +269,8 @@ function Manage() {
 }
 
 export default function App() {
-  const { lang } = useI18n()
+  const { lang, setLanguage } = useI18n()
   const tr = (en: string, ar: string) => lang === 'ar' ? ar : en
-  const [menuOpen, setMenuOpen] = useState(false)
   const [user, setUser] = useState<User | null>(null)
   const [authReady, setAuthReady] = useState(false)
   const [categories, setCategories] = useState<Taxonomy[]>([])
@@ -282,7 +280,6 @@ export default function App() {
   const [article, setArticle] = useState<Article | null>(null)
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
-  const [year] = useState(() => new Date().getFullYear())
   const view = params.get('view') || 'library'
   const editing = view === 'new' || params.get('edit') === '1'
   const canEdit = Boolean(user?.is_staff || user?.is_superuser)
@@ -319,17 +316,8 @@ export default function App() {
   else if (article) body = <Reader article={article} canEdit={canEdit} />
   else body = <>{taxonomyError && <div className="lm-wrap"><ErrorNotice message={taxonomyError} retry={() => setRevision(value => value + 1)} /></div>}<Library categories={categories} tags={tags} /></>
   return <div className="lm-page blog-page" id="top">
-    <header className="site-header"><div className="header-inner">
-      <a className="brand" href="/" aria-label="Learn Me home"><img src={logo} alt="Learn Me" /></a>
-      <button className="mobile-menu" aria-label="Toggle navigation" aria-expanded={menuOpen} aria-controls="primary-nav" onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <X /> : <Menu />}</button>
-      <nav id="primary-nav" className={`main-nav ${menuOpen ? 'open' : ''}`} aria-label="Main navigation">
-        <a href="/">Home</a><a href="/formations/">Formations</a><a href="/courses/">Courses</a><a href="/store/">Store</a><a href={home} aria-current="page">Articles</a>
-      </nav>
-      <div className="header-actions"><LanguageSwitcher />{canEdit
-        ? <a className="btn btn-primary btn-small studio-link" href={`${home}?view=manage`}><LayoutDashboard size={16} /><span data-no-translate>{tr('Studio', 'الاستوديو')}</span></a>
-        : <a className="text-btn staff-login" href={`/admin/django/login/?next=${encodeURIComponent('/articles/?view=manage')}`} data-no-translate>{tr('Staff sign in', 'دخول الموظفين')}</a>}</div>
-    </div></header>
-    {body}
-    <footer className="site-footer" data-no-translate><div className="lm-wrap blog-footer"><div><a className="brand" href="/"><img src={logo} alt="Learn Me" /></a><p>{tr('For learners, makers, and curious minds.', 'للمتعلمين والمبتكرين والعقول الفضولية.')}</p></div><div><h3>{tr('Stay curious. Keep building.', 'ابق فضولياً. واصل الابتكار.')}</h3><a href="mailto:Learn.me.schooldz@gmail.com">Learn.me.schooldz@gmail.com</a></div><a href="#top">{tr('Back to top', 'العودة للأعلى')} ↑</a></div><div className="footer-bottom"><span>© {year} Learn Me</span><a href="/formations/">{tr('Learn something new', 'تعلّم شيئاً جديداً')} ↗</a></div></footer>
+    <SiteHeader current="articles" lang={lang} onLanguage={setLanguage} staff={canEdit} />
+    <div id="main-content" className="blog-content">{body}</div>
+    <SiteFooter lang={lang} />
   </div>
 }

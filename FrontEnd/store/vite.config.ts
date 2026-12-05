@@ -4,6 +4,7 @@ import { defineConfig } from 'vite'
 const django = 'http://127.0.0.1:8000'
 
 export default defineConfig({
+  resolve: { dedupe: ['react', 'react-dom'] },
   plugins: [react()],
   base: '/static/store/',
   server: {

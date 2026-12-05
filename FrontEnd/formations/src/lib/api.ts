@@ -155,6 +155,7 @@ export const api = {
     if (!response.access) throw new Error("The token endpoint did not return an access token. Check VITE_TOKEN_URL.");
     localStorage.setItem("access", response.access);
     if (response.refresh) localStorage.setItem("refresh", response.refresh);
+    await connectSession();
   },
   logout(): void {
     localStorage.removeItem("access");
@@ -172,3 +173,4 @@ export function mediaUrl(value: string | null | undefined): string {
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Something went wrong. Please try again.";
 }
+import { connectSession } from "../../../shared/account";

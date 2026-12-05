@@ -7,9 +7,9 @@
 <style>
   @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap');
   :root {
-    --navy: #075477; --cyan: #21b4d0; --orange: #f28b20;
-    --ink: #183447; --muted: #728390; --line: #e6edf0;
-    --canvas: #f5f8fa; --paper: #ffffff;
+    --navy: #15546a; --cyan: #25839a; --orange: #b47735;
+    --ink: #243841; --muted: #61727a; --line: #dfe5e7;
+    --canvas: #f6f7f8; --paper: #ffffff;
     --green: #27865e; --green-soft: #e8f8ef;
     --amber: #b87b26; --amber-soft: #fff4e4;
     --blue: #087da4; --blue-soft: #e7f7fa;
@@ -85,25 +85,34 @@
   .hub-footer{max-width:1200px;margin:0 auto;padding:20px 40px;border-top:1px solid var(--line);display:flex;justify-content:space-between;color:var(--muted);font-size:9px}
   @media(max-width:900px){.hub-grid,.hub-stats{grid-template-columns:repeat(2,1fr)}.hub-super-grid{grid-template-columns:1fr}}
   @media(max-width:600px){.hub-grid,.hub-stats{grid-template-columns:1fr}.hub-header,.hub-hero,.hub-stats,.hub-section,.hub-footer{padding-left:20px;padding-right:20px}.hub-hero{padding-top:32px}}
+  .hub-header { height: 76px; box-shadow: none; gap: 24px; }
+  .hub-brand img { width: 72px; height: 56px; object-fit: contain; }
+  .hub-public-nav { display: flex; gap: 28px; margin-inline-end: auto; }
+  .hub-public-nav a { color: var(--muted); text-decoration: none; font-size: 14px; }
+  .hub-public-nav a:hover { color: var(--navy); }
+  .hub-hero h1 { font: 600 36px/1.2 'DM Sans', sans-serif; }
+  .hub-card, .hub-stat, .hub-super-card { border-radius: 8px; }
+  .hub-card:hover, .hub-super-card:hover, .hub-card-url:hover { transform: none; box-shadow: none; }
+  .hub-card h2, .hub-super-card h3, .hub-stat strong { font-family: 'DM Sans', sans-serif; font-weight: 600; }
+  .hub-card p, .hub-super-card p { font-size: 13px; }
+  .hub-card .hub-card-icon, .hub-super-icon { background: #f2f6f7 !important; color: var(--navy) !important; border-radius: 6px; }
+  .hub-card .hub-card-url { color: var(--navy); background: white; border: 1px solid var(--line); border-radius: 6px; font-size: 12px; }
+  .hub-card-badge { display: none; }
+  .hub-signout { background: white; cursor: pointer; font: inherit; font-size: 13px; }
+  @media(max-width:760px) { .hub-header { height: auto; min-height: 68px; flex-wrap: wrap; padding-block: 8px; gap: 12px; } .hub-public-nav { order: 3; width: 100%; justify-content: space-between; gap: 12px; padding-bottom: 8px; } .hub-user { margin-inline-start: auto; } }
 </style>
 </head>
 <body>
 
 <header class="hub-header">
-  <div class="hub-brand">
-    <div class="hub-brand-icon">L</div>
-    <div>
-      <div class="hub-brand-text">Learn Me</div>
-      <span class="hub-brand-sub">Admin Hub</span>
-    </div>
-  </div>
+  <a class="hub-brand" href="/" aria-label="Learn Me home"><img src="/static/index/learn-me-logo.png" alt="Learn Me" /></a>
+  <nav class="hub-public-nav" aria-label="Main navigation"><a href="/">Home</a><a href="/formations/">Formations</a><a href="/store/">Store</a><a href="/articles/">Articles</a></nav>
   <div class="hub-user">
     <div class="hub-user-info">
       <div class="hub-user-name">{{ user.get_full_name|default:user.username }}</div>
       <div class="hub-user-role">{% if user.is_superuser %}Super Admin{% else %}Staff Member{% endif %}</div>
     </div>
-    <div class="hub-avatar">{{ user.get_full_name|default:user.username|first|upper }}</div>
-    <a href="/admin/django/logout/?next=/admin/" class="hub-signout">Sign out</a>
+    <form id="hub-logout" method="post" action="/admin/django/logout/">{% csrf_token %}<button type="submit" class="hub-signout">Sign out</button></form>
   </div>
 </header>
 
@@ -124,7 +133,7 @@
   <div class="hub-section-title">Dashboards</div>
   <div class="hub-grid">
 
-    <a href="/formations/" class="hub-card card-formations">
+    <a href="/formations/?workspace=1" class="hub-card card-formations">
       <div class="hub-card-top">
         <div class="hub-card-icon">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
@@ -139,6 +148,11 @@
       </span>
     </a>
 
+    <a href="/store/?workspace=1" class="hub-card card-formations">
+      <h2>Store</h2>
+      <p>Manage sales, deliveries, customers, product pricing and quotations.</p>
+      <span class="hub-card-url">Open workspace →</span>
+    </a>
     <a href="/management/" class="hub-card card-management">
       <div class="hub-card-top">
         <div class="hub-card-icon">
@@ -244,5 +258,10 @@
   <span>Signed in as {{ user.username }}</span>
 </footer>
 
+<script>
+  document.getElementById('hub-logout').addEventListener('submit', function () {
+    ['access', 'access_token', 'refresh'].forEach(function (key) { localStorage.removeItem(key); });
+  });
+</script>
 </body>
 </html>

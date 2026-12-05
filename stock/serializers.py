@@ -94,7 +94,7 @@ class ProductSerializer(serializers.ModelSerializer):
         fields = [
     "id", "name", "name_ar", "reference", "image", "coordinate", "description",
     "description_ar", "note", "note_ar", "quantity", "purchase_price", "price", "subblock",
-    "subblock_name", "subblock_name_ar", "block_name", "block_name_ar",
+    "subblock_name", "subblock_name_ar", "block_name", "block_name_ar", "initial_quantity",
 ]
         read_only_fields = ["id", "quantity"]
     def validate_initial_quantity(self, value):
