@@ -79,8 +79,10 @@ Uploaded images are served from `/media/`.
 ## Languages and staff setup
 
 The shared EN/FR/AR selector follows users across all seven apps and the admin hub.
-French translates interface copy; user-authored names, descriptions and articles
-retain their supplied content. Django admin uses its native language support.
+French translates every interface string (navigation, forms, catalogues, staff
+workspaces and validation messages); user-authored names, descriptions and
+articles retain their supplied English/Arabic content. Django admin uses its
+native language support.
 
 - **Stock → Manage blocks & subblocks**: create/edit/delete storage locations.
 - **Formations → Catalogue → Categories & tags**: manage visitor filter options.

@@ -518,7 +518,7 @@ export const ar: Record<string, string> = {
   "Paid in full": "مدفوع بالكامل",
   "PAID_IN_FULL": "مدفوع بالكامل",
   "Part paid": "مدفوع جزئياً",
-  "Entrance fee, pay the rest later": "رسوم الدخول، وادفع الباقي لاحقاً",
+  "Entrance fee, pay the rest later": "رسوم الدخول، وادفع الباقي لاحقاً", "the rest can be paid later": "يمكن دفع الباقي لاحقاً",
   "The entrance fee holds the place. A student can pay it first and the rest later, or pay the full price at once.": "تحجز رسوم الدخول المكان. يمكن للطالب دفعها أولاً ثم الباقي لاحقاً، أو دفع السعر كاملاً دفعة واحدة.",
   "Pending review → Contacted → Selected → Entrance fee paid, or total payment. The place is confirmed only after the full price is paid.": "بانتظار المراجعة ← تم التواصل ← مقبول ← دفع رسوم الدخول أو المبلغ الكامل. لا يُؤكد المكان إلا بعد دفع السعر كاملاً.",
   "Suggested follow-up flow": "مسار المتابعة المقترح",
@@ -1322,7 +1322,7 @@ export const ar: Record<string, string> = {
   "Export view": "تصدير العرض",
   "Filter attendance by formation": "تصفية الحضور حسب التكوين",
   "Filter by formation, program, season and payment, then update the next step.": "صفِّ حسب التكوين والبرنامج والموسم والدفع، ثم حدّث الخطوة التالية.",
-  "Flexible": "مرن",
+  "Flexible": "مرن", "Flexible weeks": "أسابيع مرنة",
   "FORMATION / PROGRAM": "تكوين / برنامج",
   "FORMATION / SEASON": "تكوين / موسم",
   "Has an application": "لديه طلب",
@@ -1616,6 +1616,16 @@ export const ar: Record<string, string> = {
   "tasks in this view · Page": "مهام في هذا العرض · صفحة",
   "Product links are saved through the backend’s existing": "تُحفظ روابط المنتجات عبر حقل",
   "field. Season preparation reads the separate component list returned by the existing season API; the current backend does not expose write operations for per-student quantities or optional-item notes in this workflow.": "الموجود في الواجهة الخلفية. تقرأ تهيئة الموسم قائمة المكونات المنفصلة التي يعيدها واجهة برمجة الموسم الحالية؛ ولا توفّر الواجهة الخلفية الحالية عمليات كتابة لكميات كل طالب أو ملاحظات العناصر الاختيارية في هذا سير العمل.",
+  "Applications needing follow-up": "طلبات تحتاج إلى متابعة",
+  "applications need follow-up.": "طلبات تحتاج إلى متابعة.",
+  "Article language": "لغة المقال",
+  "Article pages": "صفحات المقال",
+  "Formations navigation": "تنقل التكوينات",
+  "Search your articles": "ابحث في مقالاتك",
+  "Store navigation": "تنقل المتجر",
+  "Table of contents": "جدول المحتويات",
+  "Toggle workspace navigation": "فتح قائمة مساحة العمل",
+  "You are not authorized. Sign in and try again.": "غير مصرح لك. سجّل الدخول وحاول مرة أخرى.",
 };
 
 /** Convert an English UI string to Arabic, preserving surrounding punctuation. */
@@ -1654,15 +1664,23 @@ export function translateString(value: string, lang: Lang = "ar"): string {
     // Never split arbitrary sentences into individual translated words.
     const parts = value.split(/(\s+·\s+)/);
     if (parts.length > 1) return parts.map(part => part.includes("·") ? part : translateString(part, lang)).join("");
+    // Rebuild the text instead of replacing `normalized` inside `value`: formatted
+    // numbers often use narrow no-break spaces, so `normalized` is not a literal
+    // substring of `value` and `String.replace` would silently do nothing.
+    const emit = (replacement: string) => {
+      const outerLeading = value.match(/^\s*/)?.[0] ?? "";
+      const outerTrailing = value.match(/\s*$/)?.[0] ?? "";
+      return outerLeading + replacement + outerTrailing;
+    };
     const numbered = normalized.match(/^([\d\s.,/–-]+)\s+(.+)$/);
     if (numbered) {
       const label = lookup(numbered[2]);
-      if (label) return value.replace(normalized, `${numbered[1]} ${label}`);
+      if (label) return emit(`${numbered[1].trim()} ${label}`);
     }
     const suffix = normalized.match(/^(.+?)\s+([\d\s.,/–-]+(?:DA|DZD|h)?)$/);
     if (suffix) {
       const label = lookup(suffix[1]);
-      if (label) return value.replace(normalized, `${label} ${suffix[2]}`);
+      if (label) return emit(`${label} ${suffix[2]}`);
     }
     if (lang === "fr") {
       const total = normalized.match(/^(\d+) seasons total$/);
