@@ -1,32 +1,33 @@
-# React + TypeScript + Vite
+# Stock — React + TypeScript + Vite
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Staff inventory dashboard at `/stock/`. Backend: [`stock`](../../stock/README.md).
+Visitors and customer/student accounts cannot load inventory data.
 
-Currently, two official plugins are available:
+## Workflows
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- Search/filter products by block/subblock and load additional pages.
+- Open **Manage blocks & subblocks** to create, rename, move or delete locations.
+  Create a block before its subblocks. Product-bearing locations cannot be deleted.
+- Add/edit products, images, references, prices and storage location.
+- Initial quantities are supported at creation; subsequent quantity changes are
+  recorded through stock-movement operations.
 
-## React Compiler
+`components/Locations.tsx` manages location forms; `ProductFormModal.tsx` manages
+products; `lib/api.ts` handles staff APIs, CSRF and full location-directory pagination.
+English/French/Arabic copy and site navigation come from `../shared`.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Development
 
-## Expanding the Oxlint configuration
+Run Django on port 8000 (root setup guide), install Node.js 22+, then from here:
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```sh
+npm ci
+npm run dev
+npm run lint
+npm run build
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Use the printed Vite URL with `/static/stock/`, or build and open Django `/stock/`
+for shared session testing. Builds type-check and write `stock/static/stock/` and
+`stock/templates/stock/index.html`. Run `collectstatic` for deployment.
+Backend checks: `python manage.py test stock` from the repository root.

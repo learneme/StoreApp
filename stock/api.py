@@ -1,5 +1,7 @@
 from rest_framework import viewsets, filters, mixins
 from rest_framework.permissions import BasePermission
+from rest_framework.exceptions import ValidationError
+from django.db.models.deletion import ProtectedError
 
 from .models import Block, SubBlock, Product, Stock_Update
 
@@ -20,7 +22,15 @@ class IsStockStaff(BasePermission):
 # BLOCK VIEWSET
 # -------------------------
 
-class BlockViewSet(viewsets.ModelViewSet):
+class LocationViewSet(viewsets.ModelViewSet):
+    def destroy(self, request, *args, **kwargs):
+        try:
+            return super().destroy(request, *args, **kwargs)
+        except ProtectedError:
+            raise ValidationError("This location contains products. Move the products before deleting it.")
+
+
+class BlockViewSet(LocationViewSet):
 
     queryset = Block.objects.prefetch_related("subblocks")
 
@@ -33,7 +43,7 @@ class BlockViewSet(viewsets.ModelViewSet):
 # SUBBLOCK VIEWSET
 # -------------------------
 
-class SubBlockViewSet(viewsets.ModelViewSet):
+class SubBlockViewSet(LocationViewSet):
 
     queryset = SubBlock.objects.select_related(
         "block"

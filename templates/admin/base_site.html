@@ -7,6 +7,10 @@
   <span>Learn Me · Administration</span>
 </a>
 {% endblock %}
+{% block userlinks %}
+<select data-language-picker data-native aria-label="Language" data-no-translate><option value="en">EN</option><option value="fr">FR</option><option value="ar">العربية</option></select>
+{{ block.super }}
+{% endblock %}
 {% block extrastyle %}
 {{ block.super }}
 <style>
@@ -23,10 +27,12 @@
 {% block footer %}
 {{ block.super }}
 <script>
+  document.body.setAttribute('data-native-language', '');
   document.querySelectorAll('form[action$="/logout/"]').forEach(function (form) {
     form.addEventListener('submit', function () {
       ['access', 'access_token', 'refresh'].forEach(function (key) { localStorage.removeItem(key); });
     });
   });
 </script>
+<script type="module" src="{% static 'index/language.js' %}"></script>
 {% endblock %}

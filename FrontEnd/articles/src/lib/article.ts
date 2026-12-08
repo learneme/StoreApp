@@ -9,5 +9,5 @@ export function articleText(article: Article, field: 'title' | 'summary' | 'cont
 }
 
 export function dateLabel(value: string | null, language: string) {
-  return value ? new Date(value).toLocaleDateString(language === 'ar' ? 'ar-DZ' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : ''
+  return value ? new Date(value).toLocaleDateString(language === 'ar' ? 'ar-DZ' : language === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : ''
 }

@@ -16,10 +16,12 @@ from .api import (
     StudentRegistrationView,
     StudentViewSet,
     TagViewSet,
+    TeacherViewSet,
     WishlistViewSet,
 )
 
 router = DefaultRouter()
+router.register("teachers", TeacherViewSet, basename="teacher")
 router.register("categories", CategoryViewSet, basename="formation-category")
 router.register("tags", TagViewSet, basename="formation-tag")
 router.register("catalog", FormationViewSet, basename="formation")

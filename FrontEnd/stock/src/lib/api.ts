@@ -85,6 +85,24 @@ function normalizePage<T>(data: unknown): ApiPage<T> {
 }
 
 export const stockApi = {
+  async getAll<T>(path: string): Promise<T[]> {
+    const items: T[] = [];
+    let next: string | null = `${API_ROOT}${path}`;
+    while (next) {
+      const page: ApiPage<T> = normalizePage<T>(await request<unknown>(next));
+      items.push(...page.items);
+      next = page.next;
+    }
+    return items;
+  },
+  saveLocation<T>(path: string, data: Record<string, unknown>, id?: number): Promise<T> {
+    return request<T>(`${API_ROOT}/${path}/${id ? `${id}/` : ""}`, {
+      method: id ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
+    });
+  },
+  deleteLocation(path: string, id: number) {
+    return request(`${API_ROOT}/${path}/${id}/`, { method: "DELETE" });
+  },
   async getList<T>(path: string, signal?: AbortSignal): Promise<ApiPage<T>> {
     const data = await request<unknown>(`${API_ROOT}${path}`, { signal });
     return normalizePage<T>(data);

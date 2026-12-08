@@ -27,6 +27,8 @@ export interface ProgramSummary {
 }
 
 export interface Formation {
+  teacher: number | null;
+  teacher_name: string;
   id: number;
   title: string;
   title_ar?: string;
@@ -239,6 +241,11 @@ export interface Payment {
 }
 
 export interface ClassSession {
+  teacher: number | null;
+  teacher_name: string;
+  hours: string | null;
+  is_completed: boolean;
+  target_title: string;
   id: number;
   season: number;
   season_name: string;

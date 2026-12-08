@@ -5,6 +5,7 @@ import DOMPurify from 'dompurify'
 import type { Article, Language, Taxonomy } from '../types'
 import { api, articleHref, errorMessage, home } from '../lib/api'
 import { useI18n } from '../lib/i18n'
+import { translate } from '../../../shared/localizer'
 import RichTextEditor from './RichTextEditor'
 
 type Draft = {
@@ -22,7 +23,7 @@ export default function ArticleEditor({ article, categories: initialCategories, 
   article?: Article; categories: Taxonomy[]; tags: Taxonomy[]
 }) {
   const { lang } = useI18n()
-  const tr = (en: string, ar: string) => lang === 'ar' ? ar : en
+  const tr = (en: string, ar: string) => lang === 'ar' ? ar : translate(en, lang)
   const [draft, setDraft] = useState<Draft>({
     title: article?.title || '', title_ar: article?.title_ar || '',
     summary: article?.summary || '', summary_ar: article?.summary_ar || '',
@@ -126,10 +127,10 @@ export default function ArticleEditor({ article, categories: initialCategories, 
       <fieldset className="editor-fieldset" disabled={busy}>
         <div className="editor-layout">
           <section className="editor-main panel">
-            <div className="editor-tabs" role="group" aria-label="Content language">
+            <div className="editor-tabs" role="group" aria-label={translate("Content language", lang)}>
               {(['en', 'ar'] as const).filter(language => draft.language === 'both' || language === draft.language).map(language =>
                 <button key={language} type="button" className={tab === language ? 'active' : ''} aria-pressed={tab === language} onClick={() => setTab(language)}>
-                  {language === 'en' ? 'English' : 'العربية'}
+                  {translate(language === 'en' ? 'English' : 'Arabic', lang)}
                 </button>)}
               <span>{words} {tr('words', 'كلمة')} · {Math.max(1, Math.ceil(words / 200))} {tr('min read', 'دقائق قراءة')}</span>
             </div>
@@ -140,9 +141,9 @@ export default function ArticleEditor({ article, categories: initialCategories, 
               <div className="article-prose" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(draft[contentKey]) }} />
             </article> : <div className="writing-fields" dir={tab === 'ar' ? 'rtl' : 'ltr'} lang={tab}>
               <label>{tr('Title', 'العنوان')}<input className="title-input" value={draft[titleKey]} maxLength={220}
-                placeholder={tab === 'ar' ? 'عنوان يستحق القراءة…' : 'A title worth reading…'} onChange={event => field(titleKey, event.target.value)} /></label>
+                placeholder={tab === 'ar' ? 'عنوان يستحق القراءة…' : translate('A title worth reading…', lang)} onChange={event => field(titleKey, event.target.value)} /></label>
               <label>{tr('Summary', 'الملخص')}<textarea rows={3} maxLength={600} value={draft[summaryKey]}
-                placeholder={tab === 'ar' ? 'ما الذي سيتعلمه القارئ؟' : 'What will the reader learn? A short introduction for article cards.'}
+                placeholder={tab === 'ar' ? 'ما الذي سيتعلمه القارئ؟' : translate('What will the reader learn? A short introduction for article cards.', lang)}
                 onChange={event => field(summaryKey, event.target.value)} /><small>{draft[summaryKey].length}/600</small></label>
               <div className="field-label">{tr('The story', 'المحتوى')}</div>
               <RichTextEditor key={`${tab}-${preview}`} value={draft[contentKey]} arabic={tab === 'ar'} onChange={value => field(contentKey, value)} />
@@ -176,7 +177,7 @@ export default function ArticleEditor({ article, categories: initialCategories, 
                   setImage(file); setUploadedPreview(URL.createObjectURL(file)); setRemoveImage(false); dirty.current = true
                 }
               }} /></label>
-              <small className="help-text">JPG, PNG, WebP, GIF · 8 MB</small>
+              <small className="help-text">{translate('JPG, PNG, WebP, GIF · 8 MB', lang)}</small>
               <label>{tr('Image description', 'وصف الصورة')} ({tab.toUpperCase()})<input maxLength={240} dir={tab === 'ar' ? 'rtl' : 'ltr'} value={draft[altKey]} onChange={event => field(altKey, event.target.value)} /></label>
             </section>
             {(['categories', 'tags'] as const).map(kind => <section className="panel" key={kind}>

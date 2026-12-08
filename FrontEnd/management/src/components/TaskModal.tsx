@@ -126,7 +126,7 @@ export default function TaskModal({ task, groups, workers, busy, onClose, onSave
                 <option value="">Select a group</option>
                 {groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
               </select>
-              {groups.length === 0 && <small className="field-note">No groups are available. Create groups in Django Admin first.</small>}
+              {groups.length === 0 && <small className="field-note">Create a group in Manage groups on the task board first.</small>}
             </label>
           ) : (
             <label className="form-field full-field">

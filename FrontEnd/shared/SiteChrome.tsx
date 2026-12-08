@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { getAccount, guestAccount, signOut } from './account'
 import type { SiteAccount } from './account'
 import type { Lang } from './localizer'
+import { translate } from './localizer'
 
 type Section = 'home' | 'formations' | 'courses' | 'store' | 'articles' | 'stock' | 'management'
 const navigation: [Section, string, string, string][] = [
@@ -26,7 +27,7 @@ export function SiteHeader({ current, lang, onLanguage, actions, onLogin, staff 
   const [account, setAccount] = useState<SiteAccount>(guestAccount)
   const [error, setError] = useState('')
   const header = useRef<HTMLElement>(null)
-  const tr = (en: string, ar: string) => lang === 'ar' ? ar : en
+  const tr = (en: string, ar: string) => lang === 'ar' ? ar : translate(en, lang)
   useEffect(() => {
     let active = true
     const refresh = () => { void getAccount().then(value => { if (active) setAccount(value) }).catch(() => { if (active) setAccount(guestAccount) }) }
@@ -56,6 +57,7 @@ export function SiteHeader({ current, lang, onLanguage, actions, onLogin, staff 
         <div className="lm-site-actions">
           <div className="lm-site-language" role="group" aria-label={tr('Language', 'اللغة')}>
             <button type="button" lang="en" aria-pressed={lang === 'en'} onClick={() => onLanguage('en')}>EN</button>
+            <button type="button" lang="fr" aria-pressed={lang === 'fr'} onClick={() => onLanguage('fr')}>FR</button>
             <button type="button" lang="ar" aria-pressed={lang === 'ar'} onClick={() => onLanguage('ar')}>ع</button>
           </div>
           {actions}
@@ -85,7 +87,7 @@ export function SiteHeader({ current, lang, onLanguage, actions, onLogin, staff 
 }
 
 export function SiteFooter({ lang }: { lang: Lang }) {
-  const tr = (en: string, ar: string) => lang === 'ar' ? ar : en
+  const tr = (en: string, ar: string) => lang === 'ar' ? ar : translate(en, lang)
   return <footer className="lm-site-footer" data-no-translate>
     <div className="lm-footer-inner">
       <div><a className="lm-footer-brand" href="/">Learn Me</a><p>{tr('Learning, electronics, and practical ideas.', 'تعلّم، إلكترونيات، وأفكار عملية.')}</p><span>{tr('Algeria', 'الجزائر')}</span></div>

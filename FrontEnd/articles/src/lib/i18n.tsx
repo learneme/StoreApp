@@ -59,6 +59,7 @@ export function LanguageSwitcher({ className = "" }: { className?: string }) {
       >
         EN
       </button>
+      <button type="button" lang="fr" className={lang === "fr" ? "active" : ""} aria-pressed={lang === "fr"} onClick={() => setLanguage("fr")}>FR</button>
       <button
         type="button"
         lang="ar"

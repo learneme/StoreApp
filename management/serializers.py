@@ -165,12 +165,17 @@ class ReminderSerializer(serializers.ModelSerializer):
 # -------------------------
 
 class GroupSerializer(serializers.ModelSerializer):
+    member_ids = serializers.PrimaryKeyRelatedField(
+        source="user_set", many=True, required=False,
+        queryset=User.objects.filter(is_staff=True),
+    )
 
     class Meta:
         model = Group
         fields = [
             "id",
             "name",
+            "member_ids",
         ]
 
 

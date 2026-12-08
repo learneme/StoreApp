@@ -4,7 +4,7 @@ import Modal from './components/Modal'
 import { useI18n } from './lib/i18n'
 import { SiteHeader, SiteFooter } from '../../shared/SiteChrome'
 import { getAccount, signOut } from '../../shared/account'
-import { currentLanguage, localized } from '../../shared/localizer'
+import { currentLanguage, localized, translate } from '../../shared/localizer'
 import { api, apiList, apiPage, downloadFile, imageUrl, login, paths } from './lib/api'
 import type {
   Cart, Customer, CustomerHistory, FacetBlock, Formation,
@@ -44,7 +44,7 @@ function money(value: string | number | undefined | null): string {
 }
 
 function dateLocale(): string {
-  return currentLanguage() === 'ar' ? 'ar-DZ' : 'en-GB'
+  return currentLanguage() === 'ar' ? 'ar-DZ' : currentLanguage() === 'fr' ? 'fr-FR' : 'en-GB'
 }
 
 function dateLabel(value?: string | null): string {
@@ -660,7 +660,7 @@ function App() {
   function ShopGrid() {
     return (
       <>
-        <section className="shop-intro lm-page-intro" data-no-translate><div><small>{lang === 'ar' ? 'Learn Me / المتجر' : 'Learn Me / Store'}</small><h1>{lang === 'ar' ? 'إلكترونيات ومعدات المشاريع' : 'Electronics & project supplies'}</h1><p>{lang === 'ar' ? 'مكونات ولوحات وحساسات ومعدات للتعلّم والعمل على مشاريعك.' : 'Components, boards, sensors, and equipment for learning and building.'}</p></div></section>
+        <section className="shop-intro lm-page-intro" data-no-translate><div><small>{lang === 'ar' ? 'Learn Me / المتجر' : translate('Learn Me / Store', lang)}</small><h1>{lang === 'ar' ? 'إلكترونيات ومعدات المشاريع' : translate('Electronics & project supplies', lang)}</h1><p>{lang === 'ar' ? 'مكونات ولوحات وحساسات ومعدات للتعلّم والعمل على مشاريعك.' : translate('Components, boards, sensors, and equipment for learning and building.', lang)}</p></div></section>
         <div className="shop-layout"><aside className="filter-panel"><div className="filter-heading"><h3>Filter products</h3><button type="button" onClick={() => void resetShopFilters()}>Reset</button></div><label className="check-row"><input type="checkbox" checked={inStockOnly} onChange={(event) => setInStockOnly(event.target.checked)} /> Available products only</label><label className="field-label">Storage category<select value={shopBlock} onChange={(event) => { setShopBlock(event.target.value); setShopSubblock('') }}><option value="">All categories</option>{facets.map((block) => <option key={block.id} value={block.id}>{localized(block, 'name', lang)}</option>)}</select></label><label className="field-label">Subcategory<select value={shopSubblock} onChange={(event) => setShopSubblock(event.target.value)} disabled={!selectedBlockData}><option value="">All subcategories</option>{selectedBlockData?.subblocks.map((sub) => <option key={sub.id} value={sub.id}>{localized(sub, 'name', lang)}</option>)}</select></label><div className="field-label">Price range<div className="price-range-fields"><input type="number" min="0" value={shopMin} onChange={(event) => setShopMin(event.target.value)} placeholder="Min" /><input type="number" min="0" value={shopMax} onChange={(event) => setShopMax(event.target.value)} placeholder="Max" /></div></div><button className="button button-dark filter-apply" type="button" onClick={() => void refreshProducts()}>Apply filters <span>→</span></button><div className="filter-note"><span>i</span><p>Payment is arranged directly with our team. No online payment is collected here.</p></div></aside>
           <section className="catalogue-panel"><div className="catalogue-toolbar"><label className="search-box"><span>⌕</span><input value={shopQuery} onChange={(event) => setShopQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void refreshProducts() }} placeholder="Search by product or reference..." /><button type="button" onClick={() => void refreshProducts()}>Search</button></label><select className="sort-select" value={shopSort} onChange={(event) => { setShopSort(event.target.value); void refreshProducts(undefined, event.target.value) }}><option value="name">Name: A to Z</option><option value="-price">Price: high to low</option><option value="price">Price: low to high</option><option value="-units_sold">Most popular</option></select></div><div className="catalogue-caption"><span>{products.length} products displayed</span><span>Electronics · Accessories · Learning kits</span></div>{loading ? <div className="loading-state">Loading the catalogue…</div> : products.length ? <div className="product-grid">{products.map((product) => ShopProductCard({ product }))}</div> : <EmptyState title="No products found" detail="Try another search term or adjust your filters." />}</section>
         </div>
@@ -753,7 +753,7 @@ function App() {
 
   return (
     <div className="store-app-shell" data-lang={lang} id="top">
-      <SiteHeader current="store" lang={lang} onLanguage={setLanguage} staff={role === 'staff'} onLogin={() => { setAuthMode('login'); setAuthOpen(true) }} actions={role === 'customer' && <button className="lm-header-action" type="button" onClick={() => setActiveCustomerView('cart')}>{lang === 'ar' ? 'السلة' : 'Cart'} ({cart?.item_count ?? 0})</button>} />
+      <SiteHeader current="store" lang={lang} onLanguage={setLanguage} staff={role === 'staff'} onLogin={() => { setAuthMode('login'); setAuthOpen(true) }} actions={role === 'customer' && <button className="lm-header-action" type="button" onClick={() => setActiveCustomerView('cart')}>{translate('Cart', lang)} ({cart?.item_count ?? 0})</button>} />
       {role === 'staff' && <nav className="lm-subnav" aria-label="Store navigation"><button className={!workspace ? 'active' : ''} onClick={() => setWorkspace(false)}>Catalogue</button><button className={workspace ? 'active' : ''} onClick={() => setWorkspace(true)}>Manage store</button></nav>}
       <div id="main-content">
       {role === 'staff' && workspace ? <div className="staff-layout">

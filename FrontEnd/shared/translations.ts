@@ -1,13 +1,49 @@
 /**
- * Shared English → Arabic dictionary used by every Learn Me frontend.
+ * Shared English → Arabic/French UI localization used by every Learn Me frontend.
  *
  * Keys are the exact English strings that appear in the interface. The
  * localizer normalises whitespace and preserves surrounding punctuation, so
  * "Why Learn Me" also covers "Why Learn Me ↗" and "Why Learn Me:".
  */
-export type Lang = "en" | "ar";
+import { fr } from "./french";
+export type Lang = "en" | "ar" | "fr";
 
 export const ar: Record<string, string> = {
+  "Teachers & hours": "الأساتذة والساعات", "Teacher": "الأستاذ", "Teachers": "الأساتذة",
+  "Teaching hours": "ساعات التدريس", "Teacher & teaching hours": "الأستاذ وساعات التدريس",
+  "Record the teacher who actually taught this class. Only completed classes count towards teaching-hour totals.": "سجّل الأستاذ الذي درّس هذه الحصة فعلياً. تُحتسب الحصص المكتملة فقط ضمن مجموع ساعات التدريس.",
+  "Choose a teacher": "اختر أستاذاً", "Class completed": "الحصة مكتملة", "Save teaching record": "حفظ سجل التدريس",
+  "Teaching record saved.": "تم حفظ سجل التدريس.", "Responsible teachers": "الأساتذة المسؤولون",
+  "Assign a responsible teacher to each formation. The actual teacher is recorded separately for every class.": "عيّن أستاذاً مسؤولاً عن كل تكوين. يُسجّل الأستاذ الفعلي لكل حصة بشكل مستقل.",
+  "Responsible teacher updated.": "تم تحديث الأستاذ المسؤول.",
+  "Manage teachers and review completed teaching hours before preparing payments.": "أدر الأساتذة وراجع ساعات التدريس المنجزة قبل تحضير المستحقات.",
+  "Teacher directory": "دليل الأساتذة", "Edit teacher": "تعديل الأستاذ", "Add teacher": "إضافة أستاذ",
+  "Save teacher": "حفظ الأستاذ", "Teacher saved.": "تم حفظ الأستاذ.", "Teaching-hour report": "تقرير ساعات التدريس",
+  "All teachers": "جميع الأساتذة", "Loading report…": "جار تحميل التقرير…",
+  "completed teaching hours": "ساعات تدريس منجزة", "completed classes": "حصص مكتملة",
+  "Completed classes": "الحصص المكتملة", "Total hours": "مجموع الساعات",
+  "No classes in this period.": "لا توجد حصص خلال هذه الفترة.", "Not completed": "غير مكتملة",
+  "Edit teaching record": "تعديل سجل التدريس", "classes": "حصص", "Archived": "مؤرشف",
+  "Manage blocks & subblocks": "إدارة الكتل والكتل الفرعية",
+  "Create storage locations here, then select them when adding a product.": "أنشئ مواقع التخزين هنا ثم اخترها عند إضافة منتج.",
+  "Edit block": "تعديل الكتلة", "Add block": "إضافة كتلة", "Add subblock": "إضافة كتلة فرعية",
+  "Delete block": "حذف الكتلة", "Edit location": "تعديل الموقع", "Add location": "إضافة موقع",
+  "Location type": "نوع الموقع", "Parent block": "الكتلة الأم", "Choose a block": "اختر كتلة",
+  "Save location": "حفظ الموقع", "Location saved.": "تم حفظ الموقع.", "Location deleted.": "تم حذف الموقع.",
+  "Delete location?": "حذف الموقع؟", "Create a block first.": "أنشئ كتلة أولاً.",
+  "Unable to save location.": "تعذر حفظ الموقع.", "Unable to delete location.": "تعذر حذف الموقع.",
+  "This location contains products. Move the products before deleting it.": "يحتوي الموقع على منتجات. انقلها قبل حذفه.",
+  "Manage groups": "إدارة المجموعات", "Group name": "اسم المجموعة", "Members": "الأعضاء",
+  "Create group": "إنشاء مجموعة", "Delete group?": "حذف المجموعة؟", "Group saved.": "تم حفظ المجموعة.",
+  "Group deleted.": "تم حذف المجموعة.", "Unable to save group.": "تعذر حفظ المجموعة.",
+  "Reassign this group's tasks before deleting it.": "أعد إسناد مهام هذه المجموعة قبل حذفها.",
+  "Create a group in Manage groups on the task board first.": "أنشئ مجموعة أولاً من إدارة المجموعات في لوحة المهام.",
+  "Delete this category or tag? It will be removed from linked formations.": "حذف هذه الفئة أو الوسم؟ ستُزال من التكوينات المرتبطة.",
+  "Category or tag deleted.": "تم حذف الفئة أو الوسم.", "Category saved.": "تم حفظ الفئة.", "Tag saved.": "تم حفظ الوسم.",
+  "Unable to save teaching record. Check the teacher, hours and class date.": "تعذر حفظ السجل. تحقق من الأستاذ والساعات وتاريخ الحصة.",
+  "A completed class requires a teacher and teaching hours.": "تتطلب الحصة المكتملة أستاذاً وعدد ساعات التدريس.",
+  "A future class cannot be marked completed.": "لا يمكن اعتبار حصة مستقبلية مكتملة.",
+  "This teacher has formations or classes. Archive the teacher instead.": "هذا الأستاذ مرتبط بتكوينات أو حصص. يمكنك أرشفته بدلاً من حذفه.",
   // ── Global / shared ───────────────────────────────────────────────
   "Learn Me": "علمني",
   "Learn Me home": "الصفحة الرئيسية لعلمني",
@@ -1583,11 +1619,20 @@ export const ar: Record<string, string> = {
 };
 
 /** Convert an English UI string to Arabic, preserving surrounding punctuation. */
-export function translateString(value: string): string {
+const folded = {
+  ar: Object.fromEntries(Object.entries(ar).map(([key, value]) => [key.toLowerCase(), value])),
+  fr: Object.fromEntries(Object.entries(fr).map(([key, value]) => [key.toLowerCase(), value])),
+};
+
+export function translateString(value: string, lang: Lang = "ar"): string {
+  if (lang === "en") return value;
+  const dictionary = lang === "fr" ? fr : ar;
   const normalized = value.replace(/\s+/g, " ").trim();
   if (!normalized) return value;
 
-  const direct = ar[normalized];
+  const lookup = (text: string) => dictionary[text] || folded[lang][text.toLowerCase()]
+    || (/^[A-Z_]+$/.test(text) ? folded[lang][text.toLowerCase().replaceAll("_", " ")] : undefined);
+  const direct = lookup(normalized);
   if (direct) {
     const start = value.indexOf(normalized);
     if (start >= 0) {
@@ -1603,10 +1648,32 @@ export function translateString(value: string): string {
   const leading = leadingMatch?.[0] ?? "";
   const trailing = trailingMatch?.[0] ?? "";
   const core = normalized.slice(leading.length, normalized.length - trailing.length);
-  if (!core || core === normalized) return value;
-
-  const coreTranslation = ar[core];
-  if (!coreTranslation) return value;
+  const coreTranslation = core ? lookup(core) : undefined;
+  if (!coreTranslation) {
+    // Translate known UI fragments around counts, keeping numbers/currency intact.
+    // Never split arbitrary sentences into individual translated words.
+    const parts = value.split(/(\s+·\s+)/);
+    if (parts.length > 1) return parts.map(part => part.includes("·") ? part : translateString(part, lang)).join("");
+    const numbered = normalized.match(/^([\d\s.,/–-]+)\s+(.+)$/);
+    if (numbered) {
+      const label = lookup(numbered[2]);
+      if (label) return value.replace(normalized, `${numbered[1]} ${label}`);
+    }
+    const suffix = normalized.match(/^(.+?)\s+([\d\s.,/–-]+(?:DA|DZD|h)?)$/);
+    if (suffix) {
+      const label = lookup(suffix[1]);
+      if (label) return value.replace(normalized, `${label} ${suffix[2]}`);
+    }
+    if (lang === "fr") {
+      const total = normalized.match(/^(\d+) seasons total$/);
+      if (total) return `${total[1]} sessions au total`;
+      const seats = normalized.match(/^(\d+) of (\d+) seats$/);
+      if (seats) return `${seats[1]} places sur ${seats[2]}`;
+      const page = normalized.match(/^Page (\d+) of (\d+)$/);
+      if (page) return `Page ${page[1]} sur ${page[2]}`;
+    }
+    return value;
+  }
 
   const translated = leading + coreTranslation + trailing;
   const start = value.indexOf(normalized);

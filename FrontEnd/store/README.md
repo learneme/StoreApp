@@ -10,11 +10,16 @@ A customer-facing electronics catalogue and a staff workspace for sales, cash co
 ## Development
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
 Open `http://127.0.0.1:5174`. Vite proxies the existing Django API and media routes to port `8000`. The store uses the backend's existing `/store/api/`, `/stock/api/`, and `/formations/api/` endpoints. No backend project or migration is included in this app.
+
+Use `/static/store/` on the Vite origin. Production routes are `/store/` for the
+public/customer experience and `/store/?workspace=1` for staff. Shared account
+discovery supports both JWT-connected and existing Django staff sessions.
+EN/FR/AR navigation and interface copy are shared with the other apps.
 
 ## Production build
 
@@ -33,3 +38,12 @@ The build outputs application assets to `store/static/store/` and moves the gene
 - Season component availability is displayed from the existing components endpoint. The current backend exposes this endpoint as read-only, so per-student component quantities cannot be edited from this UI without extending the backend API.
 - Orders and sales are recorded without online payment. Staff can record cash payments and outstanding balances.
 - Marking a delivery as returned uses the backend return action, which restores the sale items to stock. Marking it delivered completes the sale and removes it from the awaiting-delivery queue.
+
+Create blocks/subblocks directly in **Stock → Manage blocks & subblocks**.
+Create formation categories, tags and teachers in the formations workspace.
+Customer accounts and quotations can be created in this store workspace.
+
+Checks: `npm run lint`, `npm run build`; backend:
+`python manage.py test store stock` from the repository root.
+Run `collectstatic` after building for deployment.
+See [`store/README.md`](../../store/README.md) for backend responsibilities.

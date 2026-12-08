@@ -12,6 +12,7 @@ export interface CurrentUser {
 export interface Group {
   id: number;
   name: string;
+  member_ids: number[];
 }
 
 export interface Worker {

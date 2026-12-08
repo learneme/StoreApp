@@ -29,6 +29,11 @@ Staff (`is_staff`) and superusers can create, edit, delete and organise articles
 Use **Staff sign in**, the main admin hub, or an existing shared JWT login.
 The same access is enforced by the API and Django admin.
 
+The interface supports English, French and Arabic using `../shared` dictionaries,
+header/footer and persistent language selection. Editorial content remains English/
+Arabic; a French interface displays the available authored article rather than
+machine-translating it. See [`articles/README.md`](../../articles/README.md).
+
 The studio provides headings, emphasis, lists, quotes, code blocks, links, inline
 image URLs, cover uploads (up to 8 MB), word count and language-specific preview.
 Categories and tags can be created inline. A draft requires a title; publishing
@@ -58,7 +63,9 @@ removes the cover. Content is sanitised server-side and before browser rendering
 ## Checks
 
 ```sh
+# From the repository root:
 python manage.py test articles
+# From FrontEnd/articles:
 npm run lint
 npm run build
 ```

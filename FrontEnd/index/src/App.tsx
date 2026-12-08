@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useI18n } from './lib/i18n'
+import { translate } from '../../shared/localizer'
 import { SiteHeader, SiteFooter } from '../../shared/SiteChrome'
 import heroImage from './assets/hero-workshop.jpg'
 import './App.css'
@@ -7,7 +8,7 @@ import './App.css'
 function App() {
   const { lang, setLanguage } = useI18n()
   const [openFaq, setOpenFaq] = useState<number | null>(0)
-  const tr = (en: string, ar: string) => lang === 'ar' ? ar : en
+  const tr = (en: string, ar: string) => lang === 'ar' ? ar : translate(en, lang)
   const sections = [
     { href: '/formations/', title: tr('Learn a practical skill', 'تعلّم مهارة عملية'), category: tr('Formations', 'الدورات'),
       text: tr('Find instructor-led electronics and technology formations. See the topics, schedule, fees, and how to apply.', 'اكتشف دورات الإلكترونيات والتكنولوجيا بإشراف مدربين. تعرّف على المواضيع والمواعيد والرسوم وطريقة التسجيل.'),

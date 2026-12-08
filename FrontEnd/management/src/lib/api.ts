@@ -128,6 +128,12 @@ async function getAll<T>(path: string): Promise<ApiPage<T>> {
 }
 
 export const managementApi = {
+  saveGroup(payload: { name: string; member_ids: number[] }, id?: number) {
+    return request<Group>(`/groups/${id ? `${id}/` : ""}`, { method: id ? "PATCH" : "POST", body: JSON.stringify(payload) });
+  },
+  deleteGroup(id: number) {
+    return request<void>(`/groups/${id}/`, { method: "DELETE" });
+  },
   getCurrentUser() {
     return request<CurrentUser>("/me/");
   },

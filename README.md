@@ -58,11 +58,11 @@ Staff are Django users with the staff flag. Students and shop customers are norm
 | --- | --- | --- |
 | `/formations/` | Visitors, students, school staff | School catalogue and staff dashboard |
 | `/store/` | Customers and shop staff | Shop |
-| `/stock/` | Warehouse staff | Warehouse. Sign-in goes through `/admin/login/` |
-| `/management/` | Staff | Tasks and reminders. Sign-in goes through `/admin/login/` |
-| `/admin/` | Administrator | Users, groups, and every record |
-| `/courses/` | Nobody yet | Reserved page. The course product is not built |
-| `/articles/` | Nobody yet | Reserved page. The article product is not built |
+| `/stock/` | Warehouse staff | Inventory and block/subblock management |
+| `/management/` | Staff | Tasks, reminders and superuser-managed groups |
+| `/admin/` | Staff | Workspace hub; database administration is at `/admin/django/` |
+| `/courses/` | Visitors | Learning information and links to formations |
+| `/articles/` | Visitors and editors | Journal and rich-text editorial studio |
 
 Sign-in for the school and the shop uses `/api/token/`. A new token is issued at `/api/token/refresh/`.
 
@@ -75,6 +75,40 @@ Sign-in for the school and the shop uses `/api/token/`. A new token is issued at
 | `/management/api/` | Tasks, reminders, groups, and staff accounts |
 
 Uploaded images are served from `/media/`.
+
+## Languages and staff setup
+
+The shared EN/FR/AR selector follows users across all seven apps and the admin hub.
+French translates interface copy; user-authored names, descriptions and articles
+retain their supplied content. Django admin uses its native language support.
+
+- **Stock → Manage blocks & subblocks**: create/edit/delete storage locations.
+- **Formations → Catalogue → Categories & tags**: manage visitor filter options.
+- **Formations → Teachers & hours → Teacher directory**: add/edit/archive teachers.
+- **Catalogue → Responsible teachers**: assign formation responsibility.
+- **Attendance → Teacher & teaching hours**: save actual teacher, hours and completion.
+- **Teachers & hours**: review classes and whole-filter hour totals by teacher/date.
+  Only completed classes count, once per class, regardless of student numbers.
+- **Management → Manage groups**: superusers manage team names and staff membership.
+- **Article editor**: create categories and tags alongside the article.
+
+After upgrading, run `python manage.py migrate` for the teacher/session fields.
+Build each frontend with `npm ci && npm run build` from its directory, then run
+`python manage.py collectstatic --noinput`. Backend checks: `python manage.py test`.
+
+## App guides
+
+| App | Django | Vite |
+| --- | --- | --- |
+| Home/accounts | [index](index/README.md) | [index](FrontEnd/index/README.md) |
+| Formations | [formations](formations/README.md) | [formations](FrontEnd/formations/README.md) |
+| Stock | [stock](stock/README.md) | [stock](FrontEnd/stock/README.md) |
+| Store | [store](store/README.md) | [store](FrontEnd/store/README.md) |
+| Articles | [articles](articles/README.md) | [articles](FrontEnd/articles/README.md) |
+| Management | [management](management/README.md) | [management](FrontEnd/management/README.md) |
+| Courses | [courses](courses/README.md) | [courses](FrontEnd/courses/README.md) |
+
+[Project configuration](StoreApp/README.md) explains shared Django responsibilities.
 
 ## Run it
 

@@ -1,6 +1,8 @@
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Q, Sum, Count
+from django.db.models.deletion import ProtectedError
+from django.utils.dateparse import parse_date
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
@@ -24,6 +26,7 @@ from .models import (
     Season,
     StudentProfile,
     Tag,
+    Teacher,
     WishlistEntry,
 )
 from .serializers import (
@@ -43,6 +46,7 @@ from .serializers import (
     StudentProfileUpdateSerializer,
     StudentRegistrationSerializer,
     TagSerializer,
+    TeacherSerializer,
     WishlistEntrySerializer,
 )
 
@@ -71,6 +75,54 @@ class IsStudentAccount(BasePermission):
             and not request.user.is_superuser
             and hasattr(request.user, "student_profile")
         )
+
+class TeacherViewSet(viewsets.ModelViewSet):
+    queryset = Teacher.objects.all()
+    serializer_class = TeacherSerializer
+    permission_classes = [IsWorker]
+    filter_backends = [filters.SearchFilter]
+    search_fields = ["name", "email", "phone"]
+
+    def destroy(self, request, *args, **kwargs):
+        try:
+            return super().destroy(request, *args, **kwargs)
+        except ProtectedError:
+            raise ValidationError("This teacher has formations or classes. Archive the teacher instead.")
+
+    @action(detail=False, methods=["get"], url_path="hours")
+    def hours(self, request):
+        sessions = ClassSession.objects.select_related("teacher", "season__formation", "season__program")
+        teacher_id = request.query_params.get("teacher")
+        if teacher_id:
+            if not teacher_id.isascii() or not teacher_id.isdigit() or len(teacher_id) > 18:
+                raise ValidationError({"teacher": "Choose a valid teacher."})
+            sessions = sessions.filter(teacher_id=teacher_id)
+        dates = {}
+        for key in ("from", "to"):
+            value = request.query_params.get(key)
+            if value:
+                try:
+                    dates[key] = parse_date(value)
+                except ValueError:
+                    dates[key] = None
+                if dates[key] is None:
+                    raise ValidationError({key: "Use a valid YYYY-MM-DD date."})
+        if dates.get("from") and dates.get("to") and dates["from"] > dates["to"]:
+            raise ValidationError("The end date must be on or after the start date.")
+        if dates.get("from"):
+            sessions = sessions.filter(date__gte=dates["from"])
+        if dates.get("to"):
+            sessions = sessions.filter(date__lte=dates["to"])
+        completed = sessions.filter(is_completed=True, teacher__isnull=False)
+        totals = list(completed.values("teacher", "teacher__name").annotate(
+            total_hours=Sum("hours"), class_count=Count("id"),
+        ).order_by("teacher__name", "teacher"))
+        total = completed.aggregate(hours=Sum("hours"))["hours"] or 0
+        page = self.paginate_queryset(sessions.order_by("-date", "-id"))
+        data = ClassSessionSerializer(page if page is not None else sessions, many=True).data
+        response = self.get_paginated_response(data) if page is not None else Response({"results": data})
+        response.data.update({"totals": totals, "total_hours": str(total), "completed_classes": completed.count()})
+        return response
 
 
 class CategoryViewSet(viewsets.ModelViewSet):
@@ -103,7 +155,7 @@ class FormationViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         queryset = Formation.objects.prefetch_related(
             "categories", "tags", "programs", "components__product"
-        )
+        ).select_related("teacher")
         user = self.request.user
         if not (user.is_authenticated and (user.is_staff or user.is_superuser)):
             queryset = queryset.filter(is_published=True)
@@ -490,11 +542,17 @@ class PaymentViewSet(
 
 class ClassSessionViewSet(viewsets.ModelViewSet):
     serializer_class = ClassSessionSerializer
-    queryset = ClassSession.objects.select_related("season").all()
+    queryset = ClassSession.objects.select_related("season__formation", "season__program", "teacher").all()
     permission_classes = [IsWorker]
     filter_backends = [filters.OrderingFilter]
     ordering_fields = ["date", "session_number"]
     ordering = ["date", "session_number"]
+
+    def perform_create(self, serializer):
+        serializer.save(updated_by=self.request.user)
+
+    def perform_update(self, serializer):
+        serializer.save(updated_by=self.request.user)
 
     def get_queryset(self):
         queryset = super().get_queryset()

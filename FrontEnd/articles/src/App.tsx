@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, BookOpen, Check, Clock3, Edit3, Plus, Search, Share2, SlidersHorizontal, Star, Trash2, X } from 'lucide-react'
 import DOMPurify from 'dompurify'
 import { useI18n } from './lib/i18n'
+import { translate } from '../../shared/localizer'
 import { SiteHeader, SiteFooter } from '../../shared/SiteChrome'
 import { allPages, api, articleHref, editHref, errorMessage, home } from './lib/api'
 import type { Article, Page, Stats, Taxonomy, User } from './types'
@@ -25,15 +26,15 @@ function Pagination({ page, count, next, onPage }: { page: number; count: number
   const { lang } = useI18n()
   if (page === 1 && !next) return null
   return <nav className="pagination" aria-label="Article pages" data-no-translate>
-    <button className="btn btn-outline btn-small" disabled={page === 1} onClick={() => onPage(page - 1)}><ArrowLeft size={16} /> {lang === 'ar' ? 'السابق' : 'Previous'}</button>
-    <span>{lang === 'ar' ? 'الصفحة' : 'Page'} {page} · {count} {lang === 'ar' ? 'مقال' : 'articles'}</span>
-    <button className="btn btn-outline btn-small" disabled={!next} onClick={() => onPage(page + 1)}>{lang === 'ar' ? 'التالي' : 'Next'} <ArrowRight size={16} /></button>
+    <button className="btn btn-outline btn-small" disabled={page === 1} onClick={() => onPage(page - 1)}><ArrowLeft size={16} /> {translate('Previous', lang)}</button>
+    <span>{translate('Page', lang)} {page} · {count} {translate('articles', lang)}</span>
+    <button className="btn btn-outline btn-small" disabled={!next} onClick={() => onPage(page + 1)}>{translate('Next', lang)} <ArrowRight size={16} /></button>
   </nav>
 }
 
 function Library({ categories, tags }: { categories: Taxonomy[]; tags: Taxonomy[] }) {
   const { lang } = useI18n()
-  const tr = (en: string, ar: string) => lang === 'ar' ? ar : en
+  const tr = (en: string, ar: string) => lang === 'ar' ? ar : translate(en, lang)
   const [search, setSearch] = useState(params.get('q') || '')
   const [query, setQuery] = useState(search)
   const [category, setCategory] = useState(params.get('category') || '')
@@ -120,7 +121,7 @@ function Library({ categories, tags }: { categories: Taxonomy[]; tags: Taxonomy[
 
 function Reader({ article, canEdit }: { article: Article; canEdit: boolean }) {
   const { lang } = useI18n()
-  const tr = (en: string, ar: string) => lang === 'ar' ? ar : en
+  const tr = (en: string, ar: string) => lang === 'ar' ? ar : translate(en, lang)
   const [chosen, setChosen] = useState<'en' | 'ar' | null>(null)
   const language = chosen || articleLanguage(article, lang)
   const [shared, setShared] = useState(false)
@@ -192,7 +193,7 @@ function Reader({ article, canEdit }: { article: Article; canEdit: boolean }) {
 
 function Manage() {
   const { lang } = useI18n()
-  const tr = (en: string, ar: string) => lang === 'ar' ? ar : en
+  const tr = (en: string, ar: string) => lang === 'ar' ? ar : translate(en, lang)
   const [status, setStatus] = useState('all')
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
@@ -270,7 +271,7 @@ function Manage() {
 
 export default function App() {
   const { lang, setLanguage } = useI18n()
-  const tr = (en: string, ar: string) => lang === 'ar' ? ar : en
+  const tr = (en: string, ar: string) => lang === 'ar' ? ar : translate(en, lang)
   const [user, setUser] = useState<User | null>(null)
   const [authReady, setAuthReady] = useState(false)
   const [categories, setCategories] = useState<Taxonomy[]>([])

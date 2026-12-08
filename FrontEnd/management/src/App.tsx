@@ -5,6 +5,7 @@ import ReminderModal from "./components/ReminderModal";
 import { useI18n } from "./lib/i18n";
 import { SiteHeader, SiteFooter } from "../../shared/SiteChrome";
 import { currentLanguage } from "../../shared/localizer";
+import Groups from "./components/Groups";
 import { managementApi } from "./lib/api";
 import type {
   CurrentUser,
@@ -44,7 +45,7 @@ function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
 }
 
 function dateLocale(): string | undefined {
-  return currentLanguage() === "ar" ? "ar-DZ" : undefined;
+  return currentLanguage() === "ar" ? "ar-DZ" : currentLanguage() === "fr" ? "fr-FR" : "en-GB";
 }
 
 function dateTime(value: string | null | undefined): string {
@@ -341,7 +342,7 @@ function ManagementWorkspace() {
       <main className="main-panel">
         <header className="topbar">
           <div className="breadcrumb"><a href="/">Learn Me</a><b>/</b><span>Workspace</span><b>/</b><strong>Management</strong></div>
-          <div className="topbar-right"><span className="today-label"><Icon name="calendar" size={16} />{new Intl.DateTimeFormat(lang === "ar" ? "ar-DZ" : undefined, { weekday: "long", month: "long", day: "numeric" }).format(new Date())}</span></div>
+          <div className="topbar-right"><span className="today-label"><Icon name="calendar" size={16} />{new Intl.DateTimeFormat(lang, { weekday: "long", month: "long", day: "numeric" }).format(new Date())}</span></div>
         </header>
 
         <div className="page-content">
@@ -360,6 +361,7 @@ function ManagementWorkspace() {
 
           {error && <div className="alert alert-error"><span>{error}</span><button type="button" onClick={() => setError("")}>×</button></div>}
           {notice && <div className="toast"><span className="toast-check">✓</span>{notice}</div>}
+          {isSuperuser && section === "tasks" && <Groups groups={groups} workers={workers} onChange={setGroups} />}
 
           {section === "tasks" ? (
             <>

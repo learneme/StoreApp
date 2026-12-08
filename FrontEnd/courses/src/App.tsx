@@ -1,10 +1,11 @@
 import { SiteHeader, SiteFooter } from '../../shared/SiteChrome'
 import { useI18n } from './lib/i18n'
+import { translate } from '../../shared/localizer'
 import './App.css'
 
 export default function App() {
   const { lang, setLanguage } = useI18n()
-  const tr = (en: string, ar: string) => lang === 'ar' ? ar : en
+  const tr = (en: string, ar: string) => lang === 'ar' ? ar : translate(en, lang)
   return <div className="lm-page courses-page" id="top" data-no-translate>
     <SiteHeader current="courses" lang={lang} onLanguage={setLanguage} />
     <main id="main-content" className="course-content">

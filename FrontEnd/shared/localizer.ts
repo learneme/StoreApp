@@ -32,14 +32,14 @@ type AttributeState = Record<string, { source: string; translated: string }>;
 const textState = new WeakMap<Text, { source: string; translated: string }>();
 const attributeState = new WeakMap<Element, AttributeState>();
 
-let currentLang: Lang = "en";
+let currentLang: Lang = getStoredLanguage();
 let observer: MutationObserver | null = null;
 let originalTitle: string | null = null;
 
 export function getStoredLanguage(): Lang {
   try {
     const stored = window.localStorage.getItem(LANGUAGE_KEY);
-    if (stored === "ar" || stored === "en") return stored;
+    if (stored === "ar" || stored === "en" || stored === "fr") return stored;
   } catch {
     /* storage may be unavailable (private mode, embedded views) */
   }
@@ -47,6 +47,7 @@ export function getStoredLanguage(): Lang {
 }
 
 export function setStoredLanguage(lang: Lang): void {
+  document.cookie = `django_language=${lang};path=/;max-age=31536000;SameSite=Lax`;
   try {
     window.localStorage.setItem(LANGUAGE_KEY, lang);
   } catch {
@@ -69,7 +70,7 @@ function translateTextNode(node: Text): void {
   const previous = textState.get(node);
   if (previous && previous.translated === value) return;
 
-  const translated = translateString(value);
+  const translated = translateString(value, currentLang);
   if (translated === value) return;
 
   textState.set(node, { source: value, translated });
@@ -86,7 +87,7 @@ function translateAttributes(element: Element): void {
     const previous = state?.[name];
     if (previous && previous.translated === value) continue;
 
-    const translated = translateString(value);
+    const translated = translateString(value, currentLang);
     if (translated === value) continue;
 
     if (!state) {
@@ -128,15 +129,15 @@ function translateTextWithin(root: Node): void {
 
 function translateTitle(): void {
   if (originalTitle === null) originalTitle = document.title;
-  if (currentLang !== "ar") return;
-  const translated = translateString(originalTitle);
+  if (currentLang === "en") return;
+  const translated = translateString(originalTitle, currentLang);
   if (translated !== originalTitle && document.title !== translated) {
     document.title = translated;
   }
 }
 
 function handleMutations(mutations: MutationRecord[]): void {
-  if (currentLang !== "ar") return;
+  if (currentLang === "en") return;
 
   for (const mutation of mutations) {
     if (mutation.type === "characterData") {
@@ -167,7 +168,7 @@ function restoreEnglish(): void {
   let node = walker.nextNode();
   while (node) {
     const state = textState.get(node as Text);
-    if (state && (node as Text).nodeValue !== state.source) {
+    if (state && (node as Text).nodeValue === state.translated) {
       (node as Text).nodeValue = state.source;
     }
     node = walker.nextNode();
@@ -189,16 +190,18 @@ function restoreEnglish(): void {
 
 /** Apply a language to the document: direction, font class, and translated UI. */
 export function applyLanguage(lang: Lang): void {
+  if (lang !== currentLang) restoreEnglish();
   currentLang = lang;
   const root = document.documentElement;
-  root.lang = lang === "ar" ? "ar" : "en";
+  root.lang = lang;
   root.dir = lang === "ar" ? "rtl" : "ltr";
   root.classList.toggle("lm-lang-ar", lang === "ar");
   root.classList.toggle("lm-lang-en", lang === "en");
+  root.classList.toggle("lm-lang-fr", lang === "fr");
 
   ensureObserver();
 
-  if (lang === "ar") {
+  if (lang !== "en") {
     translateTextWithin(document.body);
     translateTitle();
   } else {
@@ -210,7 +213,7 @@ export function applyLanguage(lang: Lang): void {
 
 /** Translate a single string in the current language (used by React components). */
 export function translate(value: string, lang: Lang = currentLang): string {
-  return lang === "ar" ? translateString(value) : value;
+  return translateString(value, lang);
 }
 
 type LocalizedRecord = Record<string, unknown>;
@@ -227,8 +230,8 @@ export function localized(
   if (!item) return "";
   const base = item[field];
   const fallback = typeof base === "string" ? base : base == null ? "" : String(base);
-  if (lang !== "ar") return fallback;
-  const arabic = item[`${field}_ar`];
+  if (lang === "en") return fallback;
+  const arabic = item[`${field}_${lang}`];
   return typeof arabic === "string" && arabic.trim() ? arabic : fallback;
 }
 

@@ -11,7 +11,9 @@ import {
 import { useI18n } from "./lib/i18n";
 import { SiteHeader, SiteFooter } from "../../shared/SiteChrome";
 import { getAccount } from "../../shared/account";
-import { currentLanguage, localized } from "../../shared/localizer";
+import Teachers, { FormationTeachers, SessionTeachingForm } from "./components/Teachers";
+import TaxonomyManager from "./components/TaxonomyManager";
+import { currentLanguage, localized, translate } from "../../shared/localizer";
 import { api, errorMessage, mediaUrl } from "./lib/api";
 import type {
   Attendance, Category, ClassSession, Enrollment, EnrollmentStatus, Formation,
@@ -20,7 +22,7 @@ import type {
 } from "./types/formations";
 
 type View = "discover" | "programs" | "detail" | "student" | "staff";
-type StaffPage = "overview" | "applications" | "seasons" | "students" | "attendance" | "catalogue" | "programs";
+type StaffPage = "overview" | "applications" | "seasons" | "students" | "attendance" | "catalogue" | "programs" | "teachers";
 type Toast = { kind: "success" | "error" | "info"; text: string };
 type Editor =
   | { kind: "formation"; item?: Formation }
@@ -202,7 +204,7 @@ const money = (value: string | number | null | undefined) => {
   const amount = Number(value || 0);
   return `${new Intl.NumberFormat("fr-DZ").format(Number.isFinite(amount) ? amount : 0)} DA`;
 };
-const dateLocale = () => (currentLanguage() === "ar" ? "ar-DZ" : "en-GB");
+const dateLocale = () => (currentLanguage() === "ar" ? "ar-DZ" : currentLanguage() === "fr" ? "fr-FR" : "en-GB");
 const dateLabel = (value: string | null | undefined) => {
   if (!value) return "—";
   const date = new Date(value.includes("T") ? value : `${value}T12:00:00`);
@@ -495,7 +497,7 @@ function App() {
   const pendingCount = enrollments.filter((item) => ["APPLIED", "CONTACTED", "SELECTED", "PAYMENT_PENDING"].includes(item.status)).length;
   const totalCapacity = seasons.reduce((sum, season) => sum + season.capacity, 0);
   const totalEnrolled = seasons.reduce((sum, season) => sum + season.confirmed_count, 0);
-  const categoryChoices = [{ id: "", name: "All topics" }, ...categories.map((item) => ({ id: String(item.id), name: item.name }))];
+  const categoryChoices = [{ id: "", name: "All topics" }, ...categories.map((item) => ({ id: String(item.id), name: localized(item, "name") }))];
 
   return <div className="app-shell formations-product" data-lang={lang} id="top">
     <SiteHeader current="formations" lang={lang} onLanguage={setLanguage} staff={role === "worker"} onLogin={() => setAuthMode("login")} />
@@ -520,9 +522,9 @@ function App() {
 
       {view === "discover" && <main>
         <section className="lm-page-intro" data-no-translate>
-          <small>{lang === "ar" ? "Learn Me / الدورات" : "Learn Me / Formations"}</small>
-          <h1>{lang === "ar" ? "تعلّم بالممارسة" : "Practical learning, at your level"}</h1>
-          <p>{lang === "ar" ? "تصفح دورات الإلكترونيات والتكنولوجيا، قارن المواضيع والرسوم، واختر موعدك القادم." : "Browse electronics and technology formations, compare topics and fees, and find your next session."}</p>
+          <small>{lang === "ar" ? "Learn Me / الدورات" : translate("Learn Me / Formations", lang)}</small>
+          <h1>{lang === "ar" ? "تعلّم بالممارسة" : translate("Practical learning, at your level", lang)}</h1>
+          <p>{lang === "ar" ? "تصفح دورات الإلكترونيات والتكنولوجيا، قارن المواضيع والرسوم، واختر موعدك القادم." : translate("Browse electronics and technology formations, compare topics and fees, and find your next session.", lang)}</p>
         </section>
 
         <section className="catalogue-section section-wrap" id="catalogue">
@@ -606,6 +608,7 @@ function FormationCard({ formation, saved, onOpen, onSave, canSave = false }: { 
       <h3><button type="button" className="formation-title-link" onClick={onOpen}>{localized(formation, "title")}</button></h3>
       <p>{localized(formation, "short_description") || localized(formation, "description")}</p>
       <div className="tag-row">{formation.tags.slice(0, 3).map((tag) => <span key={tag.id}>#{localized(tag, "name")}</span>)}</div>
+      {formation.teacher_name && <p><span>Teacher</span>: <span data-no-translate>{formation.teacher_name}</span></p>}
       <div className="card-footer"><div><small>FORMATION PRICE</small><strong>{money(formation.price)}</strong>{Number(formation.entrance_fee) > 0 && <small>Entrance {money(formation.entrance_fee)}</small>}</div><button className="card-arrow" onClick={onOpen} aria-label={`View ${localized(formation, "title")}`}><ArrowUpRight size={19} /></button></div>
     </div>
   </article>;
@@ -707,8 +710,9 @@ function StaffShell(props: {
     ["overview", "Overview", LayoutDashboard], ["applications", "Applications", ClipboardCheck],
     ["seasons", "Seasons", CalendarDays], ["students", "Students", Users],
     ["attendance", "Attendance", CalendarCheck], ["catalogue", "Catalogue", BookOpen], ["programs", "Programs", Layers3],
+    ["teachers", "Teachers & hours", Users],
   ];
-  const titles: Record<StaffPage, string> = { overview: "Overview", applications: "Applications", seasons: "Seasons", students: "Students", attendance: "Attendance", catalogue: "Formation catalogue", programs: "Programs" };
+  const titles: Record<StaffPage, string> = { overview: "Overview", applications: "Applications", seasons: "Seasons", students: "Students", attendance: "Attendance", catalogue: "Formation catalogue", programs: "Programs", teachers: "Teachers & hours" };
   const primary = () => {
     if (props.page === "catalogue") props.onEdit({ kind: "formation" });
     else if (props.page === "programs") props.onEdit({ kind: "program" });
@@ -741,6 +745,7 @@ function StaffShell(props: {
         {props.page === "attendance" && <AttendancePage {...props} busy={props.busy} />}
         {props.page === "catalogue" && <CataloguePage {...props} />}
         {props.page === "programs" && <ProgramsPage {...props} />}
+        {props.page === "teachers" && <Teachers />}
         <div className="catalogue-bottom"><button className="text-btn" onClick={props.onRefresh}>Refresh workspace data</button></div>
       </main>
     </div>
@@ -995,6 +1000,7 @@ function AttendancePage(props: { seasons: Season[]; formations: Formation[]; pro
       <label><span>Class session</span><SelectMenu label="Class session" disabled={!seasonValue} value={props.attendanceSessionId} placeholder="Choose a session" onChange={props.setAttendanceSessionId} options={seasonSessions.map((session) => ({ value: String(session.id), label: `Session ${session.session_number} · ${dateLabel(session.date)}${session.topic ? ` · ${session.topic}` : ""}` }))} /></label>
       <div className="attendance-count"><b>{present}<small> / {selectedSession ? roster.length : 0}</small></b><span>{unmarked ? `${unmarked} unmarked` : "Present"}</span>{stillDue > 0 && <small className="due-flag">{stillDue} still owe</small>}</div>
     </div>
+    {selectedSession && <SessionTeachingForm key={`${selectedSession.id}-${selectedSession.hours}-${selectedSession.teacher}-${selectedSession.is_completed}`} session={selectedSession} runMutation={props.runMutation} />}
     {selectedSession ? <div className="panel attendance-panel"><div className="panel-heading"><div><h3>{selectedSession.topic || `Session ${selectedSession.session_number}`}</h3><p>{dateLabel(selectedSession.date)} · {roster.length} students on the roster · balances and payment status update after each payment.</p></div></div>{roster.length ? <div className="attendance-roster">{roster.map((enrollment) => {
       const rec = record(enrollment.id);
       const due = Number(enrollment.balance_due) > 0;
@@ -1033,24 +1039,11 @@ function AttendancePaymentEditor({ enrollment, session, busy, onClose, onSaved, 
 }
 
 function CataloguePage(props: { formations: Formation[]; categories: Category[]; tags: Tag[]; onEdit: (editor: Editor) => void; runMutation: (work: () => Promise<unknown>, success: string) => Promise<boolean> }) {
-  const [open, setOpen] = useState(false);
-  const [categoryName, setCategoryName] = useState("");
-  const [categoryNameAr, setCategoryNameAr] = useState("");
-  const [tagName, setTagName] = useState("");
-  const [tagNameAr, setTagNameAr] = useState("");
-  const saveTaxonomy = async (kind: "categories" | "tags") => {
-    const name = kind === "categories" ? categoryName : tagName;
-    const nameAr = kind === "categories" ? categoryNameAr : tagNameAr;
-    if (!name.trim()) return;
-    const ok = await props.runMutation(() => api.post(`/${kind}/`, { name, name_ar: nameAr, slug: slugify(name) }), `${kind === "categories" ? "Category" : "Tag"} created.`);
-    if (ok) {
-      if (kind === "categories") { setCategoryName(""); setCategoryNameAr(""); }
-      else { setTagName(""); setTagNameAr(""); }
-    }
-  };
+  const [open, setOpen] = useState(true);
   return <>
     <StaffPageHeading eyebrow="CONTENT MANAGEMENT" title="Formation catalogue" subtitle="Publish courses, images, categories and tags." actions={<button className="outline-btn" onClick={() => setOpen(!open)}>Categories & tags</button>} />
-    {open && <section className="panel taxonomy-panel"><div className="form-two"><div><h3>Categories</h3><div className="taxonomy-list">{props.categories.map((item) => <span key={item.id}>{localized(item, "name")}</span>)}</div><div className="taxonomy-add"><input value={categoryName} onChange={(event) => setCategoryName(event.target.value)} placeholder="New category" /><input dir="rtl" value={categoryNameAr} onChange={(event) => setCategoryNameAr(event.target.value)} placeholder="اسم الفئة بالعربية" /><button className="btn btn-primary btn-small" onClick={() => void saveTaxonomy("categories")}>Add</button></div></div><div><h3>Tags</h3><div className="taxonomy-list">{props.tags.map((item) => <span key={item.id}>#{localized(item, "name")}</span>)}</div><div className="taxonomy-add"><input value={tagName} onChange={(event) => setTagName(event.target.value)} placeholder="New tag" /><input dir="rtl" value={tagNameAr} onChange={(event) => setTagNameAr(event.target.value)} placeholder="اسم الوسم بالعربية" /><button className="btn btn-primary btn-small" onClick={() => void saveTaxonomy("tags")}>Add</button></div></div></div></section>}
+    <FormationTeachers formations={props.formations} runMutation={props.runMutation} />
+    {open && <section className="panel lm-record-form"><div className="form-two"><TaxonomyManager kind="categories" items={props.categories} runMutation={props.runMutation} /><TaxonomyManager kind="tags" items={props.tags} runMutation={props.runMutation} /></div></section>}
     <div className="catalog-manage-grid">{props.formations.map((formation) => <article key={formation.id} className="catalogue-admin-card">{formation.image ? <img src={mediaUrl(formation.image)} alt="" /> : <div className="image-fallback" style={{ width: 135 }}><BookOpen /></div>}<div className="catalogue-admin-content"><div className="card-meta">{levelLabel(formation.level)} <span>·</span> {localized(formation.categories[0], "name") || "Uncategorised"}</div><h3>{localized(formation, "title")}</h3><p>{formation.duration_hours} hours · {formation.duration_weeks || "—"} weeks · {money(formation.price)}{Number(formation.entrance_fee) > 0 ? ` · entrance ${money(formation.entrance_fee)}` : ""}</p><div className="catalogue-admin-actions"><button onClick={() => props.onEdit({ kind: "formation", item: formation })}><Edit3 size={14} /> Edit formation</button><span className={`status-badge ${formation.is_published ? "published" : "draft"}`}>{formation.is_published ? "Published" : "Draft"}</span><button onClick={() => { if (window.confirm(`Delete ${localized(formation, "title")}?`)) void props.runMutation(() => api.delete(`/catalog/${formation.slug}/`), "Formation deleted."); }}>Delete</button></div></div></article>)}</div>
   </>;
 }

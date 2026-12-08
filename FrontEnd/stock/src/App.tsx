@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import ProductFormModal from "./components/ProductFormModal";
+import Locations from "./components/Locations";
 import { useI18n } from "./lib/i18n";
 import { SiteHeader, SiteFooter } from "../../shared/SiteChrome";
 import { getAccount } from "../../shared/account";
-import { currentLanguage, localized } from "../../shared/localizer";
+import { currentLanguage, localized, translate } from "../../shared/localizer";
 import { imageUrl, stockApi } from "./lib/api";
 import type { ApiPage, Block, Product, SubBlock } from "./types/stock";
 import "./App.css";
@@ -12,7 +13,7 @@ function formatPrice(value: string | number): string {
   const amount = Number(value);
   if (!Number.isFinite(amount)) return String(value);
   const arabic = currentLanguage() === "ar";
-  return new Intl.NumberFormat(arabic ? "ar-DZ" : "en-DZ", {
+  return new Intl.NumberFormat(arabic ? "ar-DZ" : currentLanguage() === "fr" ? "fr-DZ" : "en-DZ", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(amount) + (arabic ? " د.ج" : " DZD");
@@ -45,18 +46,21 @@ function StockWorkspace() {
     setDirectoryError("");
     try {
       const [blockPage, subblockPage] = await Promise.all([
-        stockApi.getList<Block>("/blocks/"),
-        stockApi.getList<SubBlock>("/subblocks/"),
+        stockApi.getAll<Block>("/blocks/"),
+        stockApi.getAll<SubBlock>("/subblocks/"),
       ]);
-      setBlocks(blockPage.items);
-      setSubblocks(subblockPage.items);
+      setBlocks(blockPage);
+      setSubblocks(subblockPage);
+      setSelectedBlock(current => blockPage.some(item => item.id === current) ? current : null);
+      setSelectedSubblock(current => subblockPage.some(item => item.id === current) ? current : null);
     } catch (error) {
       setDirectoryError(error instanceof Error ? error.message : "Could not load stock locations.");
+      throw error;
     }
   }, []);
 
   useEffect(() => {
-    void loadDirectory();
+    void loadDirectory().catch(() => undefined);
   }, [loadDirectory]);
 
   useEffect(() => {
@@ -295,6 +299,7 @@ function StockWorkspace() {
             </div>
           </section>
 
+          <Locations blocks={blocks} subblocks={subblocks} refresh={loadDirectory} />
           {blocks.length > 0 && (
             <section className="storage-panel" aria-label="Storage map">
               <div className="storage-head">
@@ -489,8 +494,8 @@ export default function App() {
     <SiteHeader current="stock" lang={lang} onLanguage={setLanguage} staff={access === "staff"} />
     <div id="main-content">{access === "staff" ? <StockWorkspace /> : <section className="lm-page-intro" data-no-translate>
       <h1>{lang === "ar" ? "المخزون" : "Stock"}</h1>
-      <p>{access === "loading" ? (lang === "ar" ? "جار التحميل…" : "Loading your workspace…") : (lang === "ar" ? "هذه المساحة مخصصة للموظفين." : "This workspace is available to staff members.")}</p>
-      {access === "denied" && <a className="button button-primary" href="/formations/?signin=1">{lang === "ar" ? "تسجيل الدخول" : "Sign in"}</a>}
+      <p>{translate(access === "loading" ? "Loading your workspace…" : "This workspace is available to staff members.", lang)}</p>
+      {access === "denied" && <a className="button button-primary" href="/formations/?signin=1">{translate("Sign in", lang)}</a>}
     </section>}</div>
     <SiteFooter lang={lang} />
   </div>;

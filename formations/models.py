@@ -2,7 +2,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator
+from django.core.validators import MinValueValidator, MaxValueValidator
 from django.db import models
 from django.db.models import Q
 from django.utils import timezone
@@ -70,7 +70,23 @@ class Program(models.Model):
         return self.title
 
 
+class Teacher(models.Model):
+    name = models.CharField(max_length=180)
+    email = models.EmailField(blank=True)
+    phone = models.CharField(max_length=30, blank=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name", "id"]
+
+    def __str__(self):
+        return self.name
+
+
 class Formation(models.Model):
+    teacher = models.ForeignKey(
+        Teacher, null=True, blank=True, on_delete=models.PROTECT, related_name="formations",
+    )
     class Level(models.TextChoices):
         BEGINNER = "BEGINNER", "Beginner"
         INTERMEDIATE = "INTERMEDIATE", "Intermediate"
@@ -464,6 +480,19 @@ class Payment(models.Model):
 
 
 class ClassSession(models.Model):
+    teacher = models.ForeignKey(
+        Teacher, null=True, blank=True, on_delete=models.PROTECT, related_name="sessions",
+    )
+    hours = models.DecimalField(
+        max_digits=4, decimal_places=2, null=True, blank=True,
+        validators=[MinValueValidator(Decimal("0.01")), MaxValueValidator(Decimal("24"))],
+    )
+    is_completed = models.BooleanField(default=False)
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="updated_teaching_sessions",
+    )
     season = models.ForeignKey(Season, on_delete=models.CASCADE, related_name="class_sessions")
     session_number = models.PositiveSmallIntegerField()
     date = models.DateField()
@@ -483,6 +512,10 @@ class ClassSession(models.Model):
         super().clean()
         if self.starts_at and self.ends_at and self.ends_at <= self.starts_at:
             raise ValidationError({"ends_at": "End time must be later than start time."})
+        if self.is_completed and (not self.teacher_id or not self.hours):
+            raise ValidationError("A completed class requires a teacher and teaching hours.")
+        if self.is_completed and self.date and self.date > timezone.localdate():
+            raise ValidationError({"date": "A future class cannot be marked completed."})
         if self.season_id and self.date and not (self.season.starts_on <= self.date <= self.season.ends_on):
             raise ValidationError({"date": "Session date must be within the season dates."})
 

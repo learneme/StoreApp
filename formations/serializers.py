@@ -1,8 +1,11 @@
 import json
+from uuid import uuid4
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.db import transaction
+from django.utils import timezone
+from django.utils.text import slugify
 from rest_framework import serializers
 
 from stock.models import Product
@@ -21,22 +24,42 @@ from .models import (
     Season,
     StudentProfile,
     Tag,
+    Teacher,
     WishlistEntry,
 )
 
 User = get_user_model()
 
+class TeacherSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Teacher
+        fields = ["id", "name", "email", "phone", "is_active"]
 
-class CategorySerializer(serializers.ModelSerializer):
+
+class TaxonomySerializer(serializers.ModelSerializer):
+    def validate(self, attrs):
+        if not self.instance and not attrs.get("slug"):
+            field = self.Meta.model._meta.get_field("slug")
+            base = slugify(attrs.get("name", ""))[:field.max_length - 10] or "topic"
+            slug = base
+            while self.Meta.model.objects.filter(slug=slug).exists():
+                slug = f"{base}-{uuid4().hex[:8]}"
+            attrs["slug"] = slug
+        return attrs
+
+
+class CategorySerializer(TaxonomySerializer):
     class Meta:
         model = Category
         fields = ["id", "name", "name_ar", "slug", "description", "description_ar"]
+        extra_kwargs = {"slug": {"required": False}}
 
 
-class TagSerializer(serializers.ModelSerializer):
+class TagSerializer(TaxonomySerializer):
     class Meta:
         model = Tag
         fields = ["id", "name", "name_ar", "slug"]
+        extra_kwargs = {"slug": {"required": False}}
 
 
 class FormationComponentSerializer(serializers.ModelSerializer):
@@ -129,6 +152,7 @@ def _replace_formation_components(formation, rows):
 
 
 class FormationSerializer(serializers.ModelSerializer):
+    teacher_name = serializers.CharField(source="teacher.name", read_only=True, default="")
     categories = CategorySerializer(many=True, read_only=True)
     category_ids = serializers.PrimaryKeyRelatedField(
         source="_categories", many=True, queryset=Category.objects.all(), write_only=True, required=False
@@ -146,6 +170,7 @@ class FormationSerializer(serializers.ModelSerializer):
     class Meta:
         model = Formation
         fields = [
+            "teacher", "teacher_name",
             "id", "title", "title_ar", "slug", "short_description", "short_description_ar",
             "description", "description_ar", "image", "video_url",
             "categories", "category_ids", "tags", "tag_ids", "programs", "required_products", "required_product_ids",
@@ -481,13 +506,15 @@ class PaymentSerializer(serializers.ModelSerializer):
 
 
 class ClassSessionSerializer(serializers.ModelSerializer):
+    teacher_name = serializers.CharField(source="teacher.name", read_only=True, default="")
+    target_title = serializers.CharField(source="season.target_title", read_only=True)
     season_name = serializers.CharField(source="season.name", read_only=True)
     season_name_ar = serializers.CharField(source="season.name_ar", read_only=True)
 
     class Meta:
         model = ClassSession
-        fields = ["id", "season", "season_name", "season_name_ar", "session_number", "date", "starts_at", "ends_at", "topic", "notes", "created_at"]
-        read_only_fields = ["id", "created_at", "season_name", "season_name_ar"]
+        fields = ["id", "season", "season_name", "season_name_ar", "session_number", "date", "starts_at", "ends_at", "topic", "notes", "created_at", "teacher", "teacher_name", "hours", "is_completed", "target_title", "updated_at", "updated_by"]
+        read_only_fields = ["id", "created_at", "season_name", "season_name_ar", "updated_at", "updated_by"]
 
     def validate(self, attrs):
         instance = self.instance
@@ -495,6 +522,13 @@ class ClassSessionSerializer(serializers.ModelSerializer):
         date = attrs.get("date", instance.date if instance else None)
         starts_at = attrs.get("starts_at", instance.starts_at if instance else None)
         ends_at = attrs.get("ends_at", instance.ends_at if instance else None)
+        teacher = attrs.get("teacher", instance.teacher if instance else None)
+        hours = attrs.get("hours", instance.hours if instance else None)
+        completed = attrs.get("is_completed", instance.is_completed if instance else False)
+        if completed and (not teacher or not hours):
+            raise serializers.ValidationError("A completed class requires a teacher and teaching hours.")
+        if completed and date and date > timezone.localdate():
+            raise serializers.ValidationError({"date": "A future class cannot be marked completed."})
         if starts_at and ends_at and ends_at <= starts_at:
             raise serializers.ValidationError({"ends_at": "End time must be later than start time."})
         if season and date and not (season.starts_on <= date <= season.ends_on):

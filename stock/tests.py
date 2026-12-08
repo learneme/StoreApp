@@ -41,3 +41,24 @@ class InventoryAccessTests(APITestCase):
         self.assertEqual(product.quantity, 12)
         self.assertEqual(product.stock_updates.get().user, self.staff)
         self.assertEqual(self.client.get("/stock/api/stock-updates/?search=Sensor").status_code, 200)
+
+    def test_location_crud_and_validation(self):
+        self.client.force_authenticate(self.staff)
+        created = self.client.post("/stock/api/blocks/", {"name": "Workshop"}, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        block_id = created.data["id"]
+        self.assertEqual(self.client.post("/stock/api/blocks/", {"name": "Workshop"}, format="json").status_code, 400)
+        self.assertEqual(self.client.post("/stock/api/subblocks/", {"name": "Shelf", "block": 99999}, format="json").status_code, 400)
+        created = self.client.post("/stock/api/subblocks/", {"name": "Shelf", "block": block_id}, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        sub_id = created.data["id"]
+        self.assertEqual(self.client.post("/stock/api/subblocks/", {"name": "Shelf", "block": block_id}, format="json").status_code, 400)
+        self.assertEqual(self.client.patch(f"/stock/api/subblocks/{sub_id}/", {"name": "Shelf B"}, format="json").status_code, 200)
+        self.assertEqual(self.client.delete(f"/stock/api/subblocks/{sub_id}/").status_code, 204)
+        self.assertEqual(self.client.delete(f"/stock/api/blocks/{block_id}/").status_code, 204)
+
+    def test_deleting_occupied_locations_returns_validation_error(self):
+        self.client.force_authenticate(self.staff)
+        for url in (f"/stock/api/blocks/{self.block.pk}/", f"/stock/api/subblocks/{self.subblock.pk}/"):
+            self.assertEqual(self.client.delete(url).status_code, 400)
+        self.assertTrue(Product.objects.filter(pk=self.product.pk).exists())

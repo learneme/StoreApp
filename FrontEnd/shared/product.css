@@ -164,6 +164,20 @@ body :is(.blog-card, .formation-card, .program-card, .product-card) { border-rad
 .lm-workspace-shell .startup-screen { min-height: 55vh; }
 .lm-workspace-shell :is(.stat-icon, .summary-icon, .storage-card-icon) { background: var(--pale); color: var(--navy); border-radius: 5px; }
 html[dir=rtl] .lm-page-intro h1 { letter-spacing: 0; }
+.lm-record-form { padding: 24px; margin-block: 20px; background: white; border: 1px solid var(--line); border-radius: 8px; }
+.lm-record-form summary { cursor: pointer; font-size: 16px; font-weight: 600; }
+.lm-record-form p { font-size: 13px; line-height: 1.8; color: var(--muted); }
+.lm-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 16px; margin-block: 20px; }
+.lm-form-grid label { display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.lm-form-grid :is(input, select) { min-width: 0; width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 5px; background: white; color: var(--ink); font: inherit; }
+.lm-record-form .lm-check { display: flex; flex-direction: row; align-items: center; gap: 10px; margin-block: 16px; }
+.lm-check input { width: auto; }
+.lm-table-scroll { overflow-x: auto; margin-block: 20px; }
+.lm-table-scroll table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.lm-table-scroll :is(td, th) { text-align: start; padding: 12px; border-bottom: 1px solid var(--line); }
+.lm-table-scroll th { color: var(--muted); font-weight: 600; }
+.lm-record-form [role=alert] { color: #a13d3d; }
+html[dir=rtl] .formations-product .staff-main { margin: 0; }
 @media (max-width: 900px) {
   .lm-header-inner { gap: 20px; }
   .lm-site-nav { gap: 18px; margin-inline-start: 0; }
@@ -202,7 +216,9 @@ html[dir=rtl] .lm-page-intro h1 { letter-spacing: 0; }
   .store-app-shell .filter-panel > .field-label { display: flex; }
   .store-app-shell .filter-panel .filter-apply { display: flex; }
   .store-app-shell .catalogue-toolbar { flex-wrap: wrap; }
-  .store-app-shell .catalogue-toolbar .search-box { flex-basis: 100%; }
+  .store-app-shell .catalogue-toolbar { flex-direction: column; flex-wrap: nowrap; }
+  .store-app-shell .catalogue-toolbar :is(.search-box, .sort-select) { flex-basis: auto; width: 100%; max-width: 100%; }
+  .lm-workspace-shell .stock-app-shell > .sidebar { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

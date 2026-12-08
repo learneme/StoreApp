@@ -7,6 +7,10 @@ export default defineConfig({
   plugins: [react()],
 
   base: '/static/management/',
+  server: {
+    proxy: Object.fromEntries(['/api', '/admin', '/stock', '/store', '/formations', '/management', '/articles', '/courses', '/media']
+      .map(path => [path, 'http://127.0.0.1:8000'])),
+  },
 
   build: {
     outDir: '../../management/static/management',

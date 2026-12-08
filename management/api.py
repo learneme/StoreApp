@@ -1,6 +1,7 @@
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.db.models import Q
+from django.db.models.deletion import ProtectedError
 from django.utils import timezone
 
 from rest_framework import viewsets
@@ -233,11 +234,22 @@ class ReminderViewSet(viewsets.ModelViewSet):
 # GROUP VIEWSET
 # -------------------------
 
-class GroupViewSet(viewsets.ReadOnlyModelViewSet):
+class GroupViewSet(viewsets.ModelViewSet):
 
     serializer_class = GroupSerializer
 
     permission_classes = [IsWorker]
+
+    def get_permissions(self):
+        if self.action in ("create", "update", "partial_update", "destroy"):
+            return [IsSuperUser()]
+        return [IsWorker()]
+
+    def perform_destroy(self, instance):
+        try:
+            instance.delete()
+        except ProtectedError:
+            raise ValidationError("Reassign this group's tasks before deleting it.")
 
     def get_queryset(self):
 
