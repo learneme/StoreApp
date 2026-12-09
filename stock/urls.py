@@ -4,6 +4,7 @@ from . import views
 
 from .api import (
     BlockViewSet,
+    ProductCategoryViewSet,
     SubBlockViewSet,
     ProductViewSet,
     StockUpdateViewSet,
@@ -14,6 +15,9 @@ router = DefaultRouter()
 
 router.register("blocks", BlockViewSet, basename="block")
 router.register("subblocks", SubBlockViewSet, basename="subblock")
+router.register(
+    "product-categories", ProductCategoryViewSet, basename="product-category"
+)
 router.register("products", ProductViewSet, basename="product")
 router.register("stock-updates", StockUpdateViewSet, basename="stock-update")
 

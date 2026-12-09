@@ -7,20 +7,31 @@ setup.
 
 The short version: **`migrate` changes the schema without deleting rows, the
 PostgreSQL data lives in the named Docker volume `storeapp_pgdata`, and uploads
-live in the host folder `media/`. Rebuilding the image or running
-`docker compose down` keeps both. Only commands such as `docker compose down -v`
-or deleting the volume destroy data.**
+live in the named Docker volume `storeapp_media`. Rebuilding the image or
+running `docker compose down` keeps both. Only commands such as
+`docker compose down -v` or deleting a volume destroy data.**
 
 ## Where the data lives
 
 | Data | Location | Survives image rebuild? | Survives `docker compose down`? | Deleted by `down -v`? |
 | --- | --- | --- | --- | --- |
 | Database rows | Docker volume `storeapp_pgdata` | Yes | Yes | Yes |
-| Uploaded images/documents | Host folder `./media` (mounted at `/app/media`) | Yes | Yes | No |
+| Uploaded images/documents | Docker volume `storeapp_media` (mounted at `/app/media`) | Yes | Yes | Yes (`down -v`) |
 | Static site assets | Rebuilt into the image / `staticfiles/` | Rebuilt | Yes | No |
 | `.env` secrets | Host file `.env` | Yes | Yes | No |
 
-`docker-compose.yml` pins the volume name explicitly so it does not change if
+Uploads use a named volume so the container (uid 1000) can always write them,
+even when the host folder permissions are wrong. To use a host bind mount
+instead, change the `web` volume to `- ./media:/app/media` and make sure the
+folder is writable by uid 1000. Existing data from an old `./media` folder is
+not visible to the named volume; copy it once before switching:
+
+```bash
+docker volume inspect storeapp_media   # shows the volume's Mountpoint on the host
+cp -a media/. "$(docker volume inspect storeapp_media --format '{{ .Mountpoint }}')"/
+```
+
+`docker-compose.yml` pins both volume names explicitly so they do not change if
 the project folder is renamed:
 
 ```yaml
@@ -95,15 +106,15 @@ curl -s http://localhost:8000/healthz/
 | Command | Effect on data |
 | --- | --- |
 | `docker compose up --build` | Safe. Rebuilds the app image; keeps volume and media. |
-| `docker compose down` | Safe. Stops and removes containers/networks; keeps the named volume and `./media`. |
+| `docker compose down` | Safe. Stops and removes containers/networks; keeps the named volumes. |
 | `docker compose restart web` | Safe. Restarts the app only. |
 | `docker compose exec web python manage.py migrate` | Safe. Applies schema changes. |
-| `docker compose down -v` | **Destructive.** Removes the `storeapp_pgdata` volume (all database rows). |
+| `docker compose down -v` | **Destructive.** Removes `storeapp_pgdata` (all rows) and `storeapp_media` (uploads). |
 | `docker compose down --volumes` | **Destructive.** Same as `-v`. |
 | `docker volume rm storeapp_pgdata` | **Destructive.** Deletes the database volume. |
+| `docker volume rm storeapp_media` | **Destructive.** Deletes uploaded images and documents. |
 | `python manage.py flush` | **Destructive.** Deletes all rows from the database (schema stays). |
-| Deleting `./media` | **Destructive.** Deletes uploaded images and documents. |
-| `docker compose down` followed by `docker compose up` | Safe. Reuses the volume. |
+| `docker compose down` followed by `docker compose up` | Safe. Reuses the volumes. |
 
 If you want to start over deliberately, back up first, then use `down -v`.
 
@@ -171,23 +182,35 @@ cat backups/storeapp-2026-12-08-1200.sql | \
 
 ## Back up and restore uploaded files
 
-Uploads are stored in `./media` on the host, so a normal file copy is enough:
+Uploads are stored in the named volume `storeapp_media`. You do not need to know
+the volume's host path: stream a tar archive out of the running app container.
 
 ```bash
-tar -czf "backups/media-$(date +%F-%H%M).tgz" media
+mkdir -p backups
+docker compose exec -T web tar -czf - -C /app/media . \
+  > "backups/media-$(date +%F-%H%M).tgz"
 ```
 
-Restore:
+Restore over the existing uploads:
 
 ```bash
-tar -xzf backups/media-2026-12-08-1200.tgz
+docker compose exec -T web tar -xzf - -C /app/media \
+  < backups/media-2026-12-08-1200.tgz
 ```
 
-The container runs as uid `1000`, so if permissions cause upload failures:
+For an exact rollback, remove the current files first and then extract:
 
 ```bash
-sudo chown -R 1000:1000 media
+docker compose exec -T web sh -c 'find /app/media -mindepth 1 -delete'
+docker compose exec -T web tar -xzf - -C /app/media \
+  < backups/media-2026-12-08-1200.tgz
 ```
+
+The container runs as uid `1000`, so it owns the named volume and no host
+`chown` is needed. For an older host bind mount (`./media`), the equivalent
+commands are `tar -czf backups/media.tgz media` and `tar -xzf
+backups/media.tgz`, and the folder must be writable by uid 1000
+(`sudo chown -R 1000:1000 media`).
 
 ## Portable JSON backup (optional)
 
@@ -268,7 +291,7 @@ Then update `.env` and restart `web`.
 ## Quick checklist before an update
 
 - [ ] `docker compose exec -T db ... pg_dump ... > backups/...dump`
-- [ ] `tar -czf backups/media-...tgz media`
+- [ ] `docker compose exec -T web tar -czf - -C /app/media . > backups/media-...tgz`
 - [ ] Confirm the files are readable and stored off the machine.
 - [ ] Run `docker compose up --build -d`.
 - [ ] Check `curl http://localhost:8000/healthz/`.

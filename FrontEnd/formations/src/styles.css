@@ -170,3 +170,13 @@
 
 /* Keep anchored sections clear of the sticky site header. */
 #why, #contact, #catalogue { scroll-margin-top: 100px; }
+
+/* Searchable multi-select for categories/tags and taxonomy search. */
+.multi-select .select-menu-options button{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.multi-select .select-menu-options button b{color:#087d9b;font-size:12px}
+.multi-clear{margin:0 6px 6px;border:1px solid #dfe8eb;border-radius:8px;background:#fff;color:#516d7a;font-size:11px;font-weight:700;padding:8px 10px}
+.multi-clear:hover{background:#f4fbfc;border-color:#8fd0dc;color:#075477}
+.filter-panel .select-menu{min-width:200px}
+.filter-panel .select-menu-trigger{min-height:38px;font-size:12px}
+.lm-record-form>label{display:flex;flex-direction:column;gap:7px;font-size:11px;font-weight:700;color:#516d7a;margin-bottom:12px}
+.lm-record-form>label input{border:1px solid #dfe8eb;border-radius:8px;padding:9px 10px;background:#fff;color:#183447;font-size:12px;font-weight:400}

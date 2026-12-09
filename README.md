@@ -43,6 +43,7 @@ Staff are Django users with the staff flag. Students and shop customers are norm
 ### Warehouse staff
 
 - As warehouse staff, I want to organize products into blocks and sub-blocks, so each part has a place.
+- As warehouse staff, I want to group products by catalogue category, so I can filter what a product is separately from where it is stored.
 - As warehouse staff, I want every quantity change to be a stock-in, stock-out, or adjustment, so the count has a history.
 
 ### Office
@@ -58,7 +59,7 @@ Staff are Django users with the staff flag. Students and shop customers are norm
 | --- | --- | --- |
 | `/formations/` | Visitors, students, school staff | School catalogue and staff dashboard |
 | `/store/` | Customers and shop staff | Shop |
-| `/stock/` | Warehouse staff | Inventory and block/subblock management |
+| `/stock/` | Warehouse staff | Inventory, product categories, and block/subblock management |
 | `/management/` | Staff | Tasks, reminders and superuser-managed groups |
 | `/admin/` | Staff | Workspace hub; database administration is at `/admin/django/` |
 | `/courses/` | Visitors | Learning information and links to formations |
@@ -71,7 +72,7 @@ Sign-in for the school and the shop uses `/api/token/`. A new token is issued at
 | `/formations/api/` | Catalogue, programs, seasons, applications, payments, sessions, attendance |
 | `/formations/api/students/register/` | Student registration |
 | `/store/api/` | Products, cart, checkout, sales, payments, deliveries, proformas |
-| `/stock/api/` | Blocks, products, and stock updates |
+| `/stock/api/` | Blocks, product categories, products, and stock updates |
 | `/management/api/` | Tasks, reminders, groups, and staff accounts |
 
 Uploaded images are served from `/media/`.
@@ -146,10 +147,12 @@ on all interfaces and `.env.example` already allows LAN hosts; see
 and troubleshooting.
 
 PostgreSQL data lives in the named Docker volume `storeapp_pgdata` and uploads
-live in `./media` on the host, so rebuilding the image, running migrations, or
-running `docker compose down` keeps them. Only `docker compose down -v` deletes
-the database volume. See [Data persistence](docs/DATA_PERSISTENCE.md) for the
-safe update workflow and backup/restore commands.
+live in the named volume `storeapp_media`, so rebuilding the image, running
+migrations, or running `docker compose down` keeps them. A named media volume
+also lets the container (uid 1000) write uploads without host permission
+problems. Only `docker compose down -v` deletes the volumes. See
+[Data persistence](docs/DATA_PERSISTENCE.md) for the safe update workflow and
+backup/restore commands.
 
 `https://learnme.prod.page` can use the same image; that host must set
 `DJANGO_USE_HTTPS=true` in its own environment and list the exact hostname in
@@ -251,10 +254,10 @@ docker build -t storeapp .
 docker run -d --name storeapp \
   --restart unless-stopped \
   --network storeapp-net \
-  -p 8000:8000 \
+  -p 0.0.0.0:8000:8000 \
   --env-file .env \
   -e POSTGRES_HOST=storeapp-db \
-  -v "$PWD/media:/app/media" \
+  -v storeapp-media:/app/media \
   storeapp
 ```
 
@@ -264,7 +267,7 @@ Then check the log — it should say `PostgreSQL is ready.`, `Administrator crea
 docker logs storeapp
 ```
 
-Uploads live in `./media` on the host, so recreating the container keeps them. The container runs as uid 1000, so that path must be writable by that user (`sudo chown -R 1000:1000 media` if needed).
+Uploads live in the named volume `storeapp-media`, so recreating the container keeps them. The volume is created writable by the container user (uid 1000), which avoids host-permission failures. To use a host folder instead, replace the volume with `-v "$PWD/media:/app/media"` and run `sudo chown -R 1000:1000 media` once. See [Data persistence](docs/DATA_PERSISTENCE.md) for backing up uploads.
 
 ### Frontend changes
 

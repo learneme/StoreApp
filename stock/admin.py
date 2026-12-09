@@ -1,6 +1,21 @@
 
 from django.contrib import admin
-from .models import Block, SubBlock, Product, Stock_Update
+from .models import Block, ProductCategory, SubBlock, Product, Stock_Update
+
+
+# -------------------------
+# PRODUCT CATEGORY ADMIN
+# -------------------------
+
+@admin.register(ProductCategory)
+class ProductCategoryAdmin(admin.ModelAdmin):
+    list_display = ('name', 'name_ar', 'product_count')
+    search_fields = ('name', 'name_ar')
+    ordering = ('name',)
+
+    @admin.display(description="Products")
+    def product_count(self, obj):
+        return obj.products.count()
 
 
 # -------------------------
@@ -50,7 +65,7 @@ class ProductAdmin(admin.ModelAdmin):
 
     list_display = (
     "name", "name_ar", "reference", "quantity", "purchase_price", "price",
-    "subblock", "coordinate", "image_preview",
+    "subblock", "category", "coordinate", "image_preview",
 )
     list_editable = ("purchase_price", "price")
     readonly_fields = ("quantity", "image_preview")
@@ -66,14 +81,17 @@ class ProductAdmin(admin.ModelAdmin):
         'subblock__name_ar',
         'subblock__block__name',
         'subblock__block__name_ar',
+        'category__name',
+        'category__name_ar',
     )
 
     list_filter = (
         'subblock__block',
         'subblock',
+        'category',
     )
 
-    autocomplete_fields = ('subblock',)
+    autocomplete_fields = ('subblock', 'category')
 
     list_per_page = 30
 

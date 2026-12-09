@@ -17,6 +17,14 @@ export interface SubBlock {
   [key: string]: unknown;
 }
 
+export interface ProductCategory {
+  id: number;
+  name: string;
+  name_ar?: string;
+  product_count: number;
+  [key: string]: unknown;
+}
+
 export interface Product {
   id: number;
   name: string;
@@ -35,6 +43,9 @@ export interface Product {
   subblock_name_ar?: string;
   block_name: string;
   block_name_ar?: string;
+  category: number | null;
+  category_name?: string | null;
+  category_name_ar?: string | null;
   [key: string]: unknown;
 }
 
@@ -56,5 +67,6 @@ export interface ProductPayload {
   note_ar?: string;
   price: string;
   subblock: number;
+  category?: number | null;
   image?: File;
 }

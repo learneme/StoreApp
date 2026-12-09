@@ -11,6 +11,7 @@ export default function Locations({ blocks, subblocks, refresh }: { blocks: Bloc
   const [name, setName] = useState("");
   const [nameAr, setNameAr] = useState("");
   const [block, setBlock] = useState("");
+  const [rowSubblock, setRowSubblock] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -35,7 +36,36 @@ export default function Locations({ blocks, subblocks, refresh }: { blocks: Bloc
     {open && <>
       <p>Create storage locations here, then select them when adding a product.</p>
       {error && <p role="alert" className="error-banner">{error}</p>}{notice && <p role="status">{notice}</p>}
-      <div className="lm-table-scroll"><table><thead><tr><th>Block</th><th>Subblocks</th><th>Actions</th></tr></thead><tbody>{blocks.map(b => <tr key={b.id}><td data-no-translate>{localized(b, "name")}</td><td>{subblocks.filter(s => s.block === b.id).map(s => <div className="lm-inline-actions" key={s.id}><span data-no-translate>{localized(s, "name")}</span><button type="button" className="button button-secondary" disabled={busy} onClick={() => { setKind("subblocks"); setId(s.id); setBlock(String(s.block)); setName(s.name); setNameAr(s.name_ar || ""); }}>Edit</button><button className="button button-secondary" disabled={busy} onClick={() => void remove("subblocks", s)}>Delete</button></div>)}</td><td><div className="lm-inline-actions"><button className="button button-secondary" disabled={busy} onClick={() => { setKind("blocks"); setId(b.id); setName(b.name); setNameAr(b.name_ar || ""); }}>Edit block</button><button className="button button-secondary" disabled={busy} onClick={() => { clear(); setKind("subblocks"); setBlock(String(b.id)); }}>Add subblock</button><button className="button button-secondary" disabled={busy} onClick={() => void remove("blocks", b)}>Delete block</button></div></td></tr>)}</tbody></table></div>
+      <div className="lm-table-scroll"><table><thead><tr><th>Block</th><th>Subblocks</th><th>Actions</th></tr></thead><tbody>{blocks.map(b => {
+        const blockSubblocks = subblocks.filter(s => s.block === b.id);
+        const selectedId = rowSubblock[b.id] || "";
+        const selected = blockSubblocks.find(s => String(s.id) === selectedId);
+        return <tr key={b.id}>
+          <td data-no-translate>{localized(b, "name")}</td>
+          <td>
+            {blockSubblocks.length ? <>
+              <select
+                className="location-subblock-select"
+                value={selectedId}
+                aria-label={`Choose a subblock in ${localized(b, "name")}`}
+                onChange={event => setRowSubblock(current => ({ ...current, [b.id]: event.target.value }))}
+              >
+                <option value="">Choose a subblock ({blockSubblocks.length})</option>
+                {blockSubblocks.map(s => <option key={s.id} value={s.id}>{localized(s, "name")} · {s.product_count} product{s.product_count === 1 ? "" : "s"}</option>)}
+              </select>
+              {selected && <div className="lm-inline-actions location-subblock-actions">
+                <button type="button" className="button button-secondary" disabled={busy} onClick={() => { setKind("subblocks"); setId(selected.id); setBlock(String(selected.block)); setName(selected.name); setNameAr(selected.name_ar || ""); }}>Edit subblock</button>
+                <button type="button" className="button button-secondary" disabled={busy} onClick={() => void remove("subblocks", selected)}>Delete subblock</button>
+              </div>}
+            </> : <span className="muted">No subblocks yet.</span>}
+          </td>
+          <td><div className="lm-inline-actions">
+            <button className="button button-secondary" disabled={busy} onClick={() => { setKind("blocks"); setId(b.id); setName(b.name); setNameAr(b.name_ar || ""); }}>Edit block</button>
+            <button className="button button-secondary" disabled={busy} onClick={() => { clear(); setKind("subblocks"); setBlock(String(b.id)); }}>Add subblock</button>
+            <button className="button button-secondary" disabled={busy} onClick={() => void remove("blocks", b)}>Delete block</button>
+          </div></td>
+        </tr>;
+      })}</tbody></table></div>
       <form className="lm-record-form" onSubmit={save}>
         <h3>{id ? "Edit location" : "Add location"}</h3>
         <div className="lm-form-grid">

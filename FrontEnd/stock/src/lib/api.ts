@@ -103,6 +103,16 @@ export const stockApi = {
   deleteLocation(path: string, id: number) {
     return request(`${API_ROOT}/${path}/${id}/`, { method: "DELETE" });
   },
+  saveCategory<T>(data: Record<string, unknown>, id?: number): Promise<T> {
+    return request<T>(`${API_ROOT}/product-categories/${id ? `${id}/` : ""}`, {
+      method: id ? "PATCH" : "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
+  },
+  deleteCategory(id: number) {
+    return request(`${API_ROOT}/product-categories/${id}/`, { method: "DELETE" });
+  },
   async getList<T>(path: string, signal?: AbortSignal): Promise<ApiPage<T>> {
     const data = await request<unknown>(`${API_ROOT}${path}`, { signal });
     return normalizePage<T>(data);

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { localized, translate } from "../../../shared/localizer";
 import type { Category, Tag } from "../types/formations";
@@ -10,11 +10,26 @@ export default function TaxonomyManager({ kind, items, runMutation }: {
   const [editing, setEditing] = useState<Category | Tag | null>(null);
   const [name, setName] = useState("");
   const [nameAr, setNameAr] = useState("");
+  const [search, setSearch] = useState("");
   const [busy, setBusy] = useState(false);
+  const visible = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    if (!term) return items;
+    return items.filter((item) =>
+      `${item.name} ${item.name_ar ?? ""}`.toLowerCase().includes(term)
+    );
+  }, [items, search]);
   const reset = () => { setEditing(null); setName(""); setNameAr(""); };
   return <section>
     <h3>{kind === "categories" ? "Categories" : "Tags"}</h3>
-    <div className="lm-table-scroll"><table><tbody>{items.map(item => <tr key={item.id}>
+    <label>Search {kind}
+      <input
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+        placeholder={`Type to filter ${kind}...`}
+      />
+    </label>
+    <div className="lm-table-scroll"><table><tbody>{visible.map(item => <tr key={item.id}>
       <td data-no-translate>{localized(item, "name")}</td>
       <td><div className="lm-inline-actions">
         <button disabled={busy} className="outline-btn" onClick={() => { setEditing(item); setName(item.name); setNameAr(item.name_ar || ""); }}>Edit</button>
@@ -26,6 +41,7 @@ export default function TaxonomyManager({ kind, items, runMutation }: {
         }}>Delete</button>
       </div></td>
     </tr>)}</tbody></table></div>
+    {!visible.length && <p className="muted">{search ? `No ${kind} match your search.` : `No ${kind} yet.`}</p>}
     <form onSubmit={async event => {
       event.preventDefault(); setBusy(true);
       const payload = { name: name.trim(), name_ar: nameAr.trim() };

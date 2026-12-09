@@ -5,11 +5,12 @@ Backend: [`formations`](../../formations/README.md).
 
 ## Use
 
-- `/formations/`: search/filter by category, tag and level, view formations/programs,
-  sign in/register and apply to a season.
+- `/formations/`: search/filter by category, tag and level with searchable
+  dropdowns; view formations/programs, sign in/register and apply to a season.
 - `/formations/?workspace=1`: staff navigation for applications, seasons, students,
   attendance, catalogue, programs and **Teachers & hours**.
-- **Catalogue → Categories & tags**: create/edit/delete categories and tags.
+- **Catalogue → Categories & tags**: search, create, edit and delete categories
+  and tags. Formation category/tag fields use searchable multi-select menus.
 - **Teachers & hours → Teacher directory**: add/edit/archive teachers.
 - **Catalogue → Responsible teachers**: assign formation responsibility.
 - **Attendance → Teacher & teaching hours**: record the actual teacher, decimal

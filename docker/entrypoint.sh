@@ -29,6 +29,15 @@ fi
 # Create required directories.
 mkdir -p /app/media
 
+# Warn clearly when uploads will fail (common when a host bind-mount is owned by root).
+if ! touch /app/media/.write-test 2>/dev/null; then
+    echo "ERROR: /app/media is not writable by $(id -u):$(id -g)." >&2
+    echo "Fix: use the named 'media' Docker volume (default), or run:" >&2
+    echo "  sudo chown -R 1000:1000 ./media" >&2
+    exit 1
+fi
+rm -f /app/media/.write-test
+
 # Wait until PostgreSQL accepts connections. Compose starts the database with a
 # healthcheck, but hosting platforms often start both services at once.
 echo "Waiting for PostgreSQL..."

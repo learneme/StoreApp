@@ -36,7 +36,9 @@ services:
       # Set LOAD_DEMO_DATA=true in .env to seed the sample catalogue on start.
       LOAD_DEMO_DATA: ${LOAD_DEMO_DATA:-false}
     volumes:
-      - ./media:/app/media
+      # Named volume avoids host-permission issues (container runs as uid 1000).
+      # It is persistent across rebuilds and `docker compose down`.
+      - media:/app/media
     depends_on:
       db:
         condition: service_healthy
@@ -60,3 +62,8 @@ volumes:
     # directory (and therefore Compose's default project name) changes.
     # `docker compose down` keeps it; only `down -v` deletes it.
     name: storeapp_pgdata
+  media:
+    # Uploaded product/article/formation images. Persistent and writable by the
+    # app container (uid 1000). Use a bind mount instead only if you need direct
+    # host access: `- ./media:/app/media` (then ensure host dir is chown 1000:1000).
+    name: storeapp_media

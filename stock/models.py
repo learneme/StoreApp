@@ -33,6 +33,21 @@ class SubBlock(models.Model):
         return f"{self.block.name} / {self.name}"
 
 
+class ProductCategory(models.Model):
+    """Catalogue grouping for products, independent of where they are stored."""
+
+    name = models.CharField(max_length=100, unique=True)
+    name_ar = models.CharField(max_length=100, blank=True, verbose_name="Arabic name")
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name = "product category"
+        verbose_name_plural = "product categories"
+
+    def __str__(self):
+        return self.name
+
+
 class Product(models.Model):
     name = models.CharField(max_length=200)
     name_ar = models.CharField(max_length=200, blank=True, verbose_name="Arabic name")
@@ -63,6 +78,14 @@ class Product(models.Model):
         SubBlock,
         on_delete=models.PROTECT,
         related_name="products"
+    )
+    category = models.ForeignKey(
+        ProductCategory,
+        on_delete=models.SET_NULL,
+        related_name="products",
+        null=True,
+        blank=True,
+        help_text="Optional catalogue category. Storage placement stays in block/subblock.",
     )
 
     class Meta:

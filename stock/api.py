@@ -3,10 +3,11 @@ from rest_framework.permissions import BasePermission
 from rest_framework.exceptions import ValidationError
 from django.db.models.deletion import ProtectedError
 
-from .models import Block, SubBlock, Product, Stock_Update
+from .models import Block, ProductCategory, SubBlock, Product, Stock_Update
 
 from .serializers import (
     BlockSerializer,
+    ProductCategorySerializer,
     SubBlockSerializer,
     ProductSerializer,
     StockUpdateSerializer,
@@ -16,6 +17,29 @@ class IsStockStaff(BasePermission):
     def has_permission(self, request, view):
         user = request.user
         return bool(user and user.is_authenticated and (user.is_staff or user.is_superuser))
+
+
+# -------------------------
+# PRODUCT CATEGORY VIEWSET
+# -------------------------
+
+class ProductCategoryViewSet(viewsets.ModelViewSet):
+
+    queryset = ProductCategory.objects.prefetch_related("products")
+
+    serializer_class = ProductCategorySerializer
+
+    permission_classes = [IsStockStaff]
+
+    filter_backends = [filters.SearchFilter, filters.OrderingFilter]
+
+    search_fields = ["name", "name_ar"]
+
+    ordering_fields = ["name"]
+
+    ordering = ["name"]
+
+    pagination_class = None
 
 
 # -------------------------
@@ -62,7 +86,8 @@ class ProductViewSet(viewsets.ModelViewSet):
 
     queryset = Product.objects.select_related(
         "subblock",
-        "subblock__block"
+        "subblock__block",
+        "category",
     )
 
     serializer_class = ProductSerializer
@@ -86,6 +111,8 @@ class ProductViewSet(viewsets.ModelViewSet):
         "subblock__name_ar",
         "subblock__block__name",
         "subblock__block__name_ar",
+        "category__name",
+        "category__name_ar",
     ]
 
     ordering_fields = [
@@ -93,6 +120,7 @@ class ProductViewSet(viewsets.ModelViewSet):
         "reference",
         "quantity",
         "price",
+        "category__name",
     ]
 
     ordering = ["name"]
@@ -101,12 +129,16 @@ class ProductViewSet(viewsets.ModelViewSet):
 
         block_id = self.request.query_params.get("block")
         subblock_id = self.request.query_params.get("subblock")
+        category_id = self.request.query_params.get("category")
 
         if block_id:
             queryset = queryset.filter(subblock__block_id=block_id)
 
         if subblock_id:
             queryset = queryset.filter(subblock_id=subblock_id)
+
+        if category_id:
+            queryset = queryset.filter(category_id=category_id)
 
         return queryset
 

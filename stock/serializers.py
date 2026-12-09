@@ -2,7 +2,28 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 
 from rest_framework import serializers
 
-from .models import Block, SubBlock, Product, Stock_Update
+from .models import Block, ProductCategory, SubBlock, Product, Stock_Update
+
+
+# -------------------------
+# PRODUCT CATEGORY SERIALIZER
+# -------------------------
+
+class ProductCategorySerializer(serializers.ModelSerializer):
+
+    product_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ProductCategory
+        fields = [
+            "id",
+            "name",
+            "name_ar",
+            "product_count",
+        ]
+
+    def get_product_count(self, obj):
+        return obj.products.count()
 
 
 # -------------------------
@@ -63,7 +84,22 @@ class SubBlockSerializer(serializers.ModelSerializer):
 # PRODUCT SERIALIZER
 # -------------------------
 
+class NullablePrimaryKeyRelatedField(serializers.PrimaryKeyRelatedField):
+    """Allow multipart forms to clear a relation by sending an empty value."""
+
+    def to_internal_value(self, data):
+        if data in ("", "null", "None"):
+            return None
+        return super().to_internal_value(data)
+
+
 class ProductSerializer(serializers.ModelSerializer):
+
+    category = NullablePrimaryKeyRelatedField(
+        queryset=ProductCategory.objects.all(),
+        required=False,
+        allow_null=True,
+    )
 
     subblock_name = serializers.CharField(
         source="subblock.name",
@@ -82,6 +118,16 @@ class ProductSerializer(serializers.ModelSerializer):
         source="subblock.block.name_ar",
         read_only=True
     )
+    category_name = serializers.CharField(
+        source="category.name",
+        read_only=True,
+        default=None,
+    )
+    category_name_ar = serializers.CharField(
+        source="category.name_ar",
+        read_only=True,
+        default=None,
+    )
     initial_quantity = serializers.IntegerField(
     write_only=True,
     required=False,
@@ -94,7 +140,8 @@ class ProductSerializer(serializers.ModelSerializer):
         fields = [
     "id", "name", "name_ar", "reference", "image", "coordinate", "description",
     "description_ar", "note", "note_ar", "quantity", "purchase_price", "price", "subblock",
-    "subblock_name", "subblock_name_ar", "block_name", "block_name_ar", "initial_quantity",
+    "subblock_name", "subblock_name_ar", "block_name", "block_name_ar", "category",
+    "category_name", "category_name_ar", "initial_quantity",
 ]
         read_only_fields = ["id", "quantity"]
     def validate_initial_quantity(self, value):

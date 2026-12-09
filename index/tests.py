@@ -9,7 +9,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from articles.models import Article
 from formations.models import ClassSession, Enrollment, Formation, Season
 from management.models import Reminder, Task
-from stock.models import Product
+from stock.models import Product, ProductCategory
 from store.models import Proforma, Sale
 
 
@@ -104,6 +104,7 @@ class SeedDemoDataTests(TestCase):
         return {
             "articles": Article.objects.count(),
             "products": Product.objects.count(),
+            "product_categories": ProductCategory.objects.count(),
             "sales": Sale.objects.count(),
             "proformas": Proforma.objects.count(),
             "formations": Formation.objects.count(),

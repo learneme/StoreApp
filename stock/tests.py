@@ -1,7 +1,7 @@
 from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
 
-from .models import Block, SubBlock, Product
+from .models import Block, ProductCategory, SubBlock, Product
 
 
 class InventoryAccessTests(APITestCase):
@@ -12,14 +12,21 @@ class InventoryAccessTests(APITestCase):
         cls.customer = User.objects.create_user("inventory-customer")
         cls.block = Block.objects.create(name="Components")
         cls.subblock = SubBlock.objects.create(name="Boards", block=cls.block)
+        cls.category = ProductCategory.objects.create(name="Development boards")
         cls.product = Product.objects.create(
-            name="Controller", reference="TEST-001", subblock=cls.subblock, price="100",
+            name="Controller",
+            reference="TEST-001",
+            subblock=cls.subblock,
+            category=cls.category,
+            price="100",
         )
 
     def test_guests_and_customers_cannot_read_or_modify_inventory(self):
         for user in (None, self.customer):
             self.client.force_authenticate(user=user)
-            for path in ("blocks", "subblocks", "products", "stock-updates"):
+            for path in (
+                "blocks", "subblocks", "product-categories", "products", "stock-updates",
+            ):
                 with self.subTest(user=user, path=path):
                     url = f"/stock/api/{path}/"
                     self.assertEqual(self.client.get(url).status_code, 403)
@@ -56,6 +63,51 @@ class InventoryAccessTests(APITestCase):
         self.assertEqual(self.client.patch(f"/stock/api/subblocks/{sub_id}/", {"name": "Shelf B"}, format="json").status_code, 200)
         self.assertEqual(self.client.delete(f"/stock/api/subblocks/{sub_id}/").status_code, 204)
         self.assertEqual(self.client.delete(f"/stock/api/blocks/{block_id}/").status_code, 204)
+
+    def test_product_category_crud_and_filter(self):
+        self.client.force_authenticate(user=self.staff)
+        listed = self.client.get("/stock/api/products/")
+        self.assertEqual(listed.status_code, 200)
+        self.assertEqual(
+            listed.data["results"][0]["category_name"], "Development boards"
+        )
+
+        created = self.client.post(
+            "/stock/api/product-categories/",
+            {"name": "Sensors", "name_ar": "الحساسات"},
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201, created.data)
+        self.assertEqual(
+            self.client.post(
+                "/stock/api/product-categories/", {"name": "Sensors"}, format="json"
+            ).status_code,
+            400,
+        )
+
+        changed = self.client.patch(
+            f"/stock/api/products/{self.product.pk}/",
+            {"category": created.data["id"]},
+            format="json",
+        )
+        self.assertEqual(changed.status_code, 200, changed.data)
+        self.assertEqual(changed.data["category_name"], "Sensors")
+        filtered = self.client.get(
+            f"/stock/api/products/?category={created.data['id']}"
+        )
+        self.assertEqual(filtered.data["count"], 1)
+        self.assertEqual(
+            self.client.get("/stock/api/products/?search=Sensors").data["count"], 1
+        )
+
+        self.assertEqual(
+            self.client.delete(
+                f"/stock/api/product-categories/{created.data['id']}/"
+            ).status_code,
+            204,
+        )
+        self.product.refresh_from_db()
+        self.assertIsNone(self.product.category_id)
 
     def test_deleting_occupied_locations_returns_validation_error(self):
         self.client.force_authenticate(self.staff)

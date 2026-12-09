@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import type { Block, Product, SubBlock } from "../types/stock";
+import type { Block, Product, ProductCategory, SubBlock } from "../types/stock";
 import { imageUrl } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { localized } from "../../../shared/localizer";
+import SearchSelect from "./SearchSelect";
 
 interface ProductFormModalProps {
   open: boolean;
   product: Product | null;
   blocks: Block[];
   subblocks: SubBlock[];
+  categories: ProductCategory[];
   saving: boolean;
   onClose: () => void;
   onSave: (formData: FormData) => Promise<void>;
@@ -19,6 +21,7 @@ export default function ProductFormModal({
   product,
   blocks,
   subblocks,
+  categories,
   saving,
   onClose,
   onSave,
@@ -28,6 +31,7 @@ export default function ProductFormModal({
   const [name, setName] = useState("");
   const [nameAr, setNameAr] = useState("");
   const [reference, setReference] = useState("");
+  const [categoryId, setCategoryId] = useState("");
   const [blockId, setBlockId] = useState("");
   const [subblockId, setSubblockId] = useState("");
   const [coordinate, setCoordinate] = useState("0");
@@ -45,6 +49,36 @@ export default function ProductFormModal({
     [subblocks, blockId]
   );
 
+  const blockOptions = useMemo(
+    () => blocks.map((item) => ({
+      value: String(item.id),
+      label: localized(item, "name", lang),
+      hint: `${item.subblock_count} subblock${item.subblock_count === 1 ? "" : "s"}`,
+    })),
+    [blocks, lang]
+  );
+
+  const subblockOptions = useMemo(
+    () => availableSubblocks.map((item) => ({
+      value: String(item.id),
+      label: localized(item, "name", lang),
+      hint: `${item.product_count} product${item.product_count === 1 ? "" : "s"}`,
+    })),
+    [availableSubblocks, lang]
+  );
+
+  const categoryOptions = useMemo(
+    () => [
+      { value: "", label: "No category" },
+      ...categories.map((item) => ({
+        value: String(item.id),
+        label: localized(item, "name", lang),
+        hint: `${item.product_count} product${item.product_count === 1 ? "" : "s"}`,
+      })),
+    ],
+    [categories, lang]
+  );
+
   useEffect(() => {
     if (!open) return;
     
@@ -56,6 +90,7 @@ export default function ProductFormModal({
     setName(product?.name ?? "");
     setNameAr(product?.name_ar ?? "");
     setReference(product?.reference ?? "");
+    setCategoryId(product?.category ? String(product.category) : "");
     setBlockId(existingSubblock ? String(existingSubblock.block) : "");
     setSubblockId(product ? String(product.subblock) : "");
     setCoordinate(String(product?.coordinate ?? 0));
@@ -91,6 +126,7 @@ export default function ProductFormModal({
     formData.append("name", name.trim());
     formData.append("name_ar", nameAr.trim());
     formData.append("reference", reference.trim());
+    formData.append("category", categoryId);
     formData.append("subblock", subblockId);
     formData.append("coordinate", coordinate || "0");
     if (!product) {
@@ -155,19 +191,37 @@ export default function ProductFormModal({
                       <span> DZD</span>
                     </div>
                   </label>
+                  <label className="field field-wide">
+                    <span>Product category (optional)</span>
+                    <SearchSelect
+                      label="Product category"
+                      value={categoryId}
+                      onChange={setCategoryId}
+                      options={categoryOptions}
+                      placeholder="No category"
+                    />
+                    <small>Category describes what the product is. It is separate from the storage location.</small>
+                  </label>
                   <label className="field">
                     <span>Block <b>*</b></span>
-                    <select value={blockId} onChange={(e) => { setBlockId(e.target.value); setSubblockId(""); }} required>
-                      <option value="">Select a block</option>
-                      {blocks.map((block) => <option key={block.id} value={block.id}>{localized(block, "name", lang)}</option>)}
-                    </select>
+                    <SearchSelect
+                      label="Storage block"
+                      value={blockId}
+                      onChange={(value) => { setBlockId(value); setSubblockId(""); }}
+                      options={blockOptions}
+                      placeholder="Select a block"
+                    />
                   </label>
                   <label className="field">
                     <span>Subblock <b>*</b></span>
-                    <select value={subblockId} onChange={(e) => setSubblockId(e.target.value)} disabled={!blockId} required>
-                      <option value="">Select a subblock</option>
-                      {availableSubblocks.map((subblock) => <option key={subblock.id} value={subblock.id}>{localized(subblock, "name", lang)}</option>)}
-                    </select>
+                    <SearchSelect
+                      label="Storage subblock"
+                      value={subblockId}
+                      onChange={setSubblockId}
+                      options={subblockOptions}
+                      placeholder={blockId ? "Select a subblock" : "Choose a block first"}
+                      disabled={!blockId}
+                    />
                   </label>
                   <label className="field">
                     <span>Coordinate / shelf number</span>

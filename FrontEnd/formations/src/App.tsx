@@ -198,6 +198,92 @@ function SelectMenu({ value, onChange, options, placeholder = "Choose", label, c
   </div>;
 }
 
+function MultiSelectMenu({ values, onChange, options, placeholder = "Choose", label }: {
+  values: string[];
+  onChange: (values: string[]) => void;
+  options: Array<{ value: string; label: string }>;
+  placeholder?: string;
+  label: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [box, setBox] = useState<{ top: number; left: number; width: number } | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const chosen = options.filter((option) => values.includes(option.value));
+  const visible = options.filter((option) => option.label.toLowerCase().includes(query.trim().toLowerCase()));
+  const summary = chosen.length === 0
+    ? placeholder
+    : chosen.length <= 2
+      ? chosen.map((option) => option.label).join(", ")
+      : `${chosen.length} selected`;
+
+  const place = () => {
+    const rect = triggerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const width = Math.max(rect.width, 260);
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+    const below = window.innerHeight - rect.bottom;
+    const top = below < 300 && rect.top > 300 ? Math.max(8, rect.top - 320) : rect.bottom + 6;
+    setBox({ top, left, width });
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (triggerRef.current?.contains(target) || panelRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open]);
+
+  return <div className="select-menu multi-select">
+    <button
+      ref={triggerRef}
+      type="button"
+      className="select-menu-trigger"
+      aria-label={label}
+      aria-haspopup="listbox"
+      aria-expanded={open}
+      onClick={() => {
+        if (open) setOpen(false);
+        else { setQuery(""); place(); setOpen(true); }
+      }}
+    >
+      <span>{summary}</span>
+      <ChevronDown size={15} />
+    </button>
+    {open && box && createPortal(
+      <div ref={panelRef} className="select-menu-panel" role="listbox" aria-label={label} aria-multiselectable="true" style={{ top: box.top, left: box.left, width: box.width }}>
+        <input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search this list..." />
+        <div className="select-menu-options">
+          {visible.map((option) => {
+            const selected = values.includes(option.value);
+            return <button type="button" key={option.value} role="option" aria-selected={selected} className={selected ? "selected multi-selected" : ""} onClick={() => onChange(selected ? values.filter((value) => value !== option.value) : [...values, option.value])}>
+              <span>{option.label}</span>
+              {selected && <b aria-hidden="true">✓</b>}
+            </button>;
+          })}
+          {!visible.length && <p>No matches in this list.</p>}
+        </div>
+        {values.length > 0 && <button type="button" className="multi-clear" onClick={() => onChange([])}>Clear all</button>}
+      </div>,
+      document.body,
+    )}
+  </div>;
+}
+
 const levelLabel = (value: string) => LEVELS.find((item) => item.value === value)?.label || value;
 const statusClass = (value: string) => value.toLowerCase().replace(/_/g, "-");
 const money = (value: string | number | null | undefined) => {
@@ -534,8 +620,8 @@ function App() {
             <div className="sort-select"><span>Sort by</span><SelectMenu label="Sort formations" value={sort} onChange={setSort} options={[{ value: "title", label: "Name" }, { value: "price-low", label: "Price: low to high" }, { value: "price-high", label: "Price: high to low" }, { value: "hours", label: "Duration" }]} /></div>
           </div>
           {showFilters && <div className="filter-panel">
-            <div><label>Category</label><div className="filter-chips">{categoryChoices.map((item) => <button key={item.id || "all"} className={categoryFilter === item.id ? "chosen" : ""} onClick={() => setCategoryFilter(item.id)}>{item.name}</button>)}</div></div>
-            <div><label>Tag</label><div className="filter-chips"><button className={tagFilter === "" ? "chosen" : ""} onClick={() => setTagFilter("")}>All tags</button>{tags.map((tag) => <button key={tag.id} className={tagFilter === String(tag.id) ? "chosen" : ""} onClick={() => setTagFilter(String(tag.id))}>#{localized(tag, "name")}</button>)}</div></div>
+            <div><label>Category</label><SelectMenu label="Filter by category" value={categoryFilter} onChange={setCategoryFilter} options={categoryChoices.map((item) => ({ value: item.id, label: item.name }))} /></div>
+            <div><label>Tag</label><SelectMenu label="Filter by tag" value={tagFilter} onChange={setTagFilter} options={[{ value: "", label: "All tags" }, ...tags.map((tag) => ({ value: String(tag.id), label: `#${localized(tag, "name")}` }))]} /></div>
             <div><label>Experience level</label><div className="filter-chips">{LEVELS.map((level) => <button key={level.value || "all"} className={levelFilter === level.value ? "chosen" : ""} onClick={() => setLevelFilter(level.value)}>{level.label}</button>)}</div></div>
             <button className="clear-filters" onClick={() => { setCategoryFilter(""); setLevelFilter(""); setTagFilter(""); setSearch(""); }}>Clear all</button>
           </div>}
@@ -1153,7 +1239,7 @@ function FormationEditor({ item, categories, tags, busy, onClose, onSave }: { it
     data.append("component_items", JSON.stringify(kit));
     await onSave(data);
   };
-  return <ModalFrame title={item ? "Edit formation" : "Add a formation"} wide onClose={onClose}><form className="modal-form" onSubmit={submit}><p className="inline-note">Fill in English and Arabic so this item appears correctly in both languages.</p><div className="form-two"><label>Title<input required value={form.title} onChange={(event) => { change("title", event.target.value); if (!item) change("slug", slugify(event.target.value)); }} /></label><label>URL slug<input required value={form.slug} onChange={(event) => change("slug", event.target.value)} /></label></div><label dir="rtl">Arabic title (optional)<input value={form.title_ar} onChange={(event) => change("title_ar", event.target.value)} placeholder="العنوان بالعربية" /></label><label>Short description<input maxLength={300} value={form.short_description} onChange={(event) => change("short_description", event.target.value)} /></label><label dir="rtl">Arabic short description (optional)<input maxLength={300} value={form.short_description_ar} onChange={(event) => change("short_description_ar", event.target.value)} placeholder="وصف مختصر بالعربية" /></label><label>Full description<textarea required value={form.description} onChange={(event) => change("description", event.target.value)} /></label><label dir="rtl">Arabic full description (optional)<textarea value={form.description_ar} onChange={(event) => change("description_ar", event.target.value)} placeholder="الوصف الكامل بالعربية" /></label><div className="form-two"><label>Video URL<input type="url" value={form.video_url} onChange={(event) => change("video_url", event.target.value)} placeholder="https://youtube.com/..." /></label><label>Image<input type="file" accept="image/*" onChange={(event) => setImage(event.target.files?.[0] || null)} /></label></div><div className="form-three"><label>Level<SelectMenu label="Formation level" value={form.level} onChange={(value) => change("level", value)} options={LEVELS.filter((level) => level.value).map((level) => ({ value: level.value, label: level.label }))} /></label><label>Hours<input type="number" min={1} required value={form.duration_hours} onChange={(event) => change("duration_hours", event.target.value)} /></label><label>Weeks<input type="number" min={1} value={form.duration_weeks} onChange={(event) => change("duration_weeks", event.target.value)} /></label></div><div className="form-two"><label>Price (DA)<input type="number" min={0} step="0.01" required value={form.price} onChange={(event) => change("price", event.target.value)} /></label><label>Entrance fee (DA)<input type="number" min={0} step="0.01" required value={form.entrance_fee} onChange={(event) => change("entrance_fee", event.target.value)} /></label></div><p className="inline-note">The entrance fee holds the place. A student can pay it first and the rest later, or pay the full price at once.</p><label className="check-row"><input type="checkbox" checked={form.is_published} onChange={(event) => change("is_published", event.target.checked)} /> Publish in the public catalogue</label><div className="choice-group"><span>Categories</span><div className="choice-list">{categories.map((category) => <label key={category.id}><input type="checkbox" checked={categoryIds.includes(category.id)} onChange={(event) => setCategoryIds((current) => event.target.checked ? [...current, category.id] : current.filter((id) => id !== category.id))} />{localized(category, "name")}</label>)}</div></div><div className="choice-group"><span>Tags</span><div className="choice-list">{tags.map((tag) => <label key={tag.id}><input type="checkbox" checked={tagIds.includes(tag.id)} onChange={(event) => setTagIds((current) => event.target.checked ? [...current, tag.id] : current.filter((id) => id !== tag.id))} />{localized(tag, "name")}</label>)}</div></div><div className="choice-group"><span>Store component kit</span><p className="inline-note">Link the products students need for this formation. Workers use this list to prepare every season and class.</p><div className="kit-picker"><SelectMenu label="Store product" value={kitProduct} placeholder={products.length ? "Choose a product" : "No store products available"} onChange={setKitProduct} options={products.map((product) => ({ value: String(product.id), label: `${localized(product, "name")} · ${product.reference} · ${money(product.price)}` }))} /><input type="number" min={1} value={kitQuantity} onChange={(event) => setKitQuantity(event.target.value)} aria-label="Quantity per student" /><label className="check-row"><input type="checkbox" checked={kitOptional} onChange={(event) => setKitOptional(event.target.checked)} /> Optional</label><button type="button" className="outline-btn" onClick={addKitRow} disabled={!kitProduct}>Add</button></div>{kit.length ? <div className="kit-list">{kit.map((row) => <div className="kit-row" key={row.product_id}><div><b>{productName(row.product_id)}</b><span>{productRef(row.product_id)} · {row.quantity} per student{row.is_optional ? " · optional" : ""}</span></div><input value={row.note} placeholder="Note" aria-label={`Note for ${productName(row.product_id)}`} onChange={(event) => setKit((current) => current.map((entry) => entry.product_id === row.product_id ? { ...entry, note: event.target.value } : entry))} /><input dir="rtl" value={row.note_ar} placeholder="ملاحظة" aria-label={`Arabic note for ${productName(row.product_id)}`} onChange={(event) => setKit((current) => current.map((entry) => entry.product_id === row.product_id ? { ...entry, note_ar: event.target.value } : entry))} /><input type="number" min={1} value={row.quantity} aria-label={`Quantity for ${productName(row.product_id)}`} onChange={(event) => setKit((current) => current.map((entry) => entry.product_id === row.product_id ? { ...entry, quantity: Math.max(1, Number(event.target.value) || 1) } : entry))} /><label className="check-row"><input type="checkbox" checked={row.is_optional} onChange={(event) => setKit((current) => current.map((entry) => entry.product_id === row.product_id ? { ...entry, is_optional: event.target.checked } : entry))} /> Optional</label><button type="button" className="icon-btn" onClick={() => setKit((current) => current.filter((entry) => entry.product_id !== row.product_id))} aria-label="Remove component"><X size={15} /></button></div>)}</div> : <p className="muted">No store products linked yet. Students will not see a kit for this formation.</p>}</div><div className="modal-actions"><button type="button" className="outline-btn" onClick={onClose}>Cancel</button><button className="btn btn-primary" disabled={busy}>{busy ? "Saving…" : item ? "Save changes" : "Add formation"}</button></div></form></ModalFrame>;
+  return <ModalFrame title={item ? "Edit formation" : "Add a formation"} wide onClose={onClose}><form className="modal-form" onSubmit={submit}><p className="inline-note">Fill in English and Arabic so this item appears correctly in both languages.</p><div className="form-two"><label>Title<input required value={form.title} onChange={(event) => { change("title", event.target.value); if (!item) change("slug", slugify(event.target.value)); }} /></label><label>URL slug<input required value={form.slug} onChange={(event) => change("slug", event.target.value)} /></label></div><label dir="rtl">Arabic title (optional)<input value={form.title_ar} onChange={(event) => change("title_ar", event.target.value)} placeholder="العنوان بالعربية" /></label><label>Short description<input maxLength={300} value={form.short_description} onChange={(event) => change("short_description", event.target.value)} /></label><label dir="rtl">Arabic short description (optional)<input maxLength={300} value={form.short_description_ar} onChange={(event) => change("short_description_ar", event.target.value)} placeholder="وصف مختصر بالعربية" /></label><label>Full description<textarea required value={form.description} onChange={(event) => change("description", event.target.value)} /></label><label dir="rtl">Arabic full description (optional)<textarea value={form.description_ar} onChange={(event) => change("description_ar", event.target.value)} placeholder="الوصف الكامل بالعربية" /></label><div className="form-two"><label>Video URL<input type="url" value={form.video_url} onChange={(event) => change("video_url", event.target.value)} placeholder="https://youtube.com/..." /></label><label>Image<input type="file" accept="image/*" onChange={(event) => setImage(event.target.files?.[0] || null)} /></label></div><div className="form-three"><label>Level<SelectMenu label="Formation level" value={form.level} onChange={(value) => change("level", value)} options={LEVELS.filter((level) => level.value).map((level) => ({ value: level.value, label: level.label }))} /></label><label>Hours<input type="number" min={1} required value={form.duration_hours} onChange={(event) => change("duration_hours", event.target.value)} /></label><label>Weeks<input type="number" min={1} value={form.duration_weeks} onChange={(event) => change("duration_weeks", event.target.value)} /></label></div><div className="form-two"><label>Price (DA)<input type="number" min={0} step="0.01" required value={form.price} onChange={(event) => change("price", event.target.value)} /></label><label>Entrance fee (DA)<input type="number" min={0} step="0.01" required value={form.entrance_fee} onChange={(event) => change("entrance_fee", event.target.value)} /></label></div><p className="inline-note">The entrance fee holds the place. A student can pay it first and the rest later, or pay the full price at once.</p><label className="check-row"><input type="checkbox" checked={form.is_published} onChange={(event) => change("is_published", event.target.checked)} /> Publish in the public catalogue</label><div className="choice-group"><span>Categories</span><MultiSelectMenu label="Formation categories" values={categoryIds.map(String)} onChange={(values) => setCategoryIds(values.map(Number))} options={categories.map((category) => ({ value: String(category.id), label: localized(category, "name") }))} placeholder="Choose categories" /></div><div className="choice-group"><span>Tags</span><MultiSelectMenu label="Formation tags" values={tagIds.map(String)} onChange={(values) => setTagIds(values.map(Number))} options={tags.map((tag) => ({ value: String(tag.id), label: localized(tag, "name") }))} placeholder="Choose tags" /></div><div className="choice-group"><span>Store component kit</span><p className="inline-note">Link the products students need for this formation. Workers use this list to prepare every season and class.</p><div className="kit-picker"><SelectMenu label="Store product" value={kitProduct} placeholder={products.length ? "Choose a product" : "No store products available"} onChange={setKitProduct} options={products.map((product) => ({ value: String(product.id), label: `${localized(product, "name")} · ${product.reference} · ${money(product.price)}` }))} /><input type="number" min={1} value={kitQuantity} onChange={(event) => setKitQuantity(event.target.value)} aria-label="Quantity per student" /><label className="check-row"><input type="checkbox" checked={kitOptional} onChange={(event) => setKitOptional(event.target.checked)} /> Optional</label><button type="button" className="outline-btn" onClick={addKitRow} disabled={!kitProduct}>Add</button></div>{kit.length ? <div className="kit-list">{kit.map((row) => <div className="kit-row" key={row.product_id}><div><b>{productName(row.product_id)}</b><span>{productRef(row.product_id)} · {row.quantity} per student{row.is_optional ? " · optional" : ""}</span></div><input value={row.note} placeholder="Note" aria-label={`Note for ${productName(row.product_id)}`} onChange={(event) => setKit((current) => current.map((entry) => entry.product_id === row.product_id ? { ...entry, note: event.target.value } : entry))} /><input dir="rtl" value={row.note_ar} placeholder="ملاحظة" aria-label={`Arabic note for ${productName(row.product_id)}`} onChange={(event) => setKit((current) => current.map((entry) => entry.product_id === row.product_id ? { ...entry, note_ar: event.target.value } : entry))} /><input type="number" min={1} value={row.quantity} aria-label={`Quantity for ${productName(row.product_id)}`} onChange={(event) => setKit((current) => current.map((entry) => entry.product_id === row.product_id ? { ...entry, quantity: Math.max(1, Number(event.target.value) || 1) } : entry))} /><label className="check-row"><input type="checkbox" checked={row.is_optional} onChange={(event) => setKit((current) => current.map((entry) => entry.product_id === row.product_id ? { ...entry, is_optional: event.target.checked } : entry))} /> Optional</label><button type="button" className="icon-btn" onClick={() => setKit((current) => current.filter((entry) => entry.product_id !== row.product_id))} aria-label="Remove component"><X size={15} /></button></div>)}</div> : <p className="muted">No store products linked yet. Students will not see a kit for this formation.</p>}</div><div className="modal-actions"><button type="button" className="outline-btn" onClick={onClose}>Cancel</button><button className="btn btn-primary" disabled={busy}>{busy ? "Saving…" : item ? "Save changes" : "Add formation"}</button></div></form></ModalFrame>;
 }
 
 function ProgramEditor({ item, formations, busy, onClose, onSave }: { item?: Program; formations: Formation[]; busy: boolean; onClose: () => void; onSave: (payload: FormData) => Promise<boolean> }) {

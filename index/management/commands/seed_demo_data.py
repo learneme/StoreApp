@@ -39,7 +39,7 @@ from formations.models import (
     WishlistEntry,
 )
 from management.models import Reminder, Task
-from stock.models import Block, Product, Stock_Update, SubBlock
+from stock.models import Block, Product, ProductCategory, Stock_Update, SubBlock
 from store.models import (
     Cart,
     CartItem,
@@ -87,6 +87,14 @@ DEMO_PRODUCT_REFS = [
     "DEMO-BRD-830",
     "DEMO-LED-KIT",
 ]
+DEMO_PRODUCT_CATEGORIES = {
+    "Development boards": "لوحات التطوير",
+    "Sensors & modules": "الحساسات والوحدات",
+    "Tools": "الأدوات",
+    "Measurement": "القياس",
+    "Prototyping supplies": "مستلزمات النماذج الأولية",
+    "Learning kits": "حقائب التعلم",
+}
 DEMO_SALE_MARKER = "Demo seed"
 DEMO_PROFORMA_MARKER = "Demo seed"
 
@@ -357,6 +365,17 @@ class Command(BaseCommand):
             Product.objects.filter(reference__in=DEMO_PRODUCT_REFS),
             "products",
         )
+        for category in ProductCategory.objects.filter(
+            name__in=DEMO_PRODUCT_CATEGORIES
+        ):
+            if category.products.exists():
+                self.stderr.write(
+                    f"  kept product category {category.name}: still used by "
+                    "other products."
+                )
+                continue
+            category.delete()
+            self.stdout.write(f"  removed product category {category.name}")
         for block_name, subblock_names in DEMO_SUBBLOCKS.items():
             self._safe_delete(
                 SubBlock.objects.filter(block__name=block_name, name__in=subblock_names),
@@ -634,24 +653,33 @@ class Command(BaseCommand):
                     {"name_ar": subblock_name},
                 )
 
+        product_categories = {}
+        for name, name_ar in DEMO_PRODUCT_CATEGORIES.items():
+            product_categories[name], _ = self._first_or_create(
+                ProductCategory,
+                {"name": name},
+                {"name_ar": name_ar},
+            )
+
         product_specs = [
-            ("DEMO-ARD-UNO", "Arduino Uno R3 compatible board", "Microcontrollers", 2500, 1800, 40, "ATmega328P board for learning and prototyping."),
-            ("DEMO-SEN-DHT22", "DHT22 temperature & humidity sensor", "Sensors", 1200, 750, 60, "Digital temperature and humidity sensor with a calibrated output."),
-            ("DEMO-ESP32", "ESP32 development board", "Microcontrollers", 3200, 2200, 30, "Wi-Fi and Bluetooth development board for connected projects."),
-            ("DEMO-SOL-60W", "60 W adjustable soldering iron", "Soldering", 4500, 3200, 25, "Temperature-controlled soldering station for student benches."),
-            ("DEMO-MUL-001", "Digital multimeter", "Measurement", 3800, 2600, 18, "Compact multimeter for voltage, current and continuity checks."),
-            ("DEMO-JMP-WIRE", "Jumper wire set (120 pieces)", "Prototyping", 900, 500, 80, "Mixed male/male and male/female jumper wires."),
-            ("DEMO-BRD-830", "830-point breadboard", "Prototyping", 700, 400, 90, "Solderless breadboard for quick circuit tests."),
-            ("DEMO-LED-KIT", "LED & resistor starter kit", "Prototyping", 1500, 900, 50, "Assorted LEDs, resistors and a small storage box."),
+            ("DEMO-ARD-UNO", "Arduino Uno R3 compatible board", "Microcontrollers", "Development boards", 2500, 1800, 40, "ATmega328P board for learning and prototyping."),
+            ("DEMO-SEN-DHT22", "DHT22 temperature & humidity sensor", "Sensors", "Sensors & modules", 1200, 750, 60, "Digital temperature and humidity sensor with a calibrated output."),
+            ("DEMO-ESP32", "ESP32 development board", "Microcontrollers", "Development boards", 3200, 2200, 30, "Wi-Fi and Bluetooth development board for connected projects."),
+            ("DEMO-SOL-60W", "60 W adjustable soldering iron", "Soldering", "Tools", 4500, 3200, 25, "Temperature-controlled soldering station for student benches."),
+            ("DEMO-MUL-001", "Digital multimeter", "Measurement", "Measurement", 3800, 2600, 18, "Compact multimeter for voltage, current and continuity checks."),
+            ("DEMO-JMP-WIRE", "Jumper wire set (120 pieces)", "Prototyping", "Prototyping supplies", 900, 500, 80, "Mixed male/male and male/female jumper wires."),
+            ("DEMO-BRD-830", "830-point breadboard", "Prototyping", "Prototyping supplies", 700, 400, 90, "Solderless breadboard for quick circuit tests."),
+            ("DEMO-LED-KIT", "LED & resistor starter kit", "Prototyping", "Learning kits", 1500, 900, 50, "Assorted LEDs, resistors and a small storage box."),
         ]
         products = {}
         for index, (
-            reference, name, subblock_name, price, purchase_price, quantity, description,
+            reference, name, subblock_name, category_name, price, purchase_price, quantity, description,
         ) in enumerate(product_specs, start=1):
             subblock = next(
                 value for (block_name, value_name), value in subblocks.items()
                 if value_name == subblock_name
             )
+            category = product_categories[category_name]
             product, created = self._first_or_create(
                 Product,
                 {"reference": reference},
@@ -659,6 +687,7 @@ class Command(BaseCommand):
                     "name": name,
                     "name_ar": "",
                     "subblock": subblock,
+                    "category": category,
                     "coordinate": index,
                     "description": description,
                     "quantity": 0,
@@ -667,6 +696,9 @@ class Command(BaseCommand):
                 },
             )
             products[reference] = product
+            if not product.category_id:
+                product.category = category
+                product.save(update_fields=["category"])
             if created:
                 Stock_Update.objects.create(
                     product=product,

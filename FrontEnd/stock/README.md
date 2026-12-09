@@ -5,15 +5,22 @@ Visitors and customer/student accounts cannot load inventory data.
 
 ## Workflows
 
-- Search/filter products by block/subblock and load additional pages.
+- Search/filter products by block/subblock or catalogue category and load
+  additional pages.
 - Open **Manage blocks & subblocks** to create, rename, move or delete locations.
   Create a block before its subblocks. Product-bearing locations cannot be deleted.
-- Add/edit products, images, references, prices and storage location.
+- Open **Manage product categories** to group products by what they are,
+  independently of where they are stored. Deleting a category leaves its
+  products uncategorised.
+- Add/edit products, images, references, prices, category and storage location.
+  Category, block and subblock fields use searchable dropdowns.
 - Initial quantities are supported at creation; subsequent quantity changes are
   recorded through stock-movement operations.
 
-`components/Locations.tsx` manages location forms; `ProductFormModal.tsx` manages
-products; `lib/api.ts` handles staff APIs, CSRF and full location-directory pagination.
+`components/Locations.tsx` manages location forms; `ProductCategories.tsx`
+manages catalogue categories; `ProductFormModal.tsx` manages products;
+`components/SearchSelect.tsx` is the reusable searchable dropdown;
+`lib/api.ts` handles staff APIs, CSRF and full location-directory pagination.
 English/French/Arabic copy and site navigation come from `../shared`.
 
 ## Development

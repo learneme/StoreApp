@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import ProductFormModal from "./components/ProductFormModal";
+import ProductCategories from "./components/ProductCategories";
 import Locations from "./components/Locations";
+import SearchSelect from "./components/SearchSelect";
 import { useI18n } from "./lib/i18n";
 import { SiteHeader, SiteFooter } from "../../shared/SiteChrome";
 import { getAccount } from "../../shared/account";
 import { currentLanguage, localized, translate } from "../../shared/localizer";
 import { imageUrl, stockApi } from "./lib/api";
-import type { ApiPage, Block, Product, SubBlock } from "./types/stock";
+import type { ApiPage, Block, Product, ProductCategory, SubBlock } from "./types/stock";
 import "./App.css";
 
 function formatPrice(value: string | number): string {
@@ -23,11 +25,13 @@ function StockWorkspace() {
   const { lang } = useI18n();
   const [blocks, setBlocks] = useState<Block[]>([]);
   const [subblocks, setSubblocks] = useState<SubBlock[]>([]);
+  const [categories, setCategories] = useState<ProductCategory[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [totalProducts, setTotalProducts] = useState(0);
   const [nextPage, setNextPage] = useState<string | null>(null);
   const [selectedBlock, setSelectedBlock] = useState<number | null>(null);
   const [selectedSubblock, setSelectedSubblock] = useState<number | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<number | null>(null);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -40,19 +44,31 @@ function StockWorkspace() {
 
   const selectedBlockData = blocks.find((block) => block.id === selectedBlock) ?? null;
   const selectedSubblockData = subblocks.find((item) => item.id === selectedSubblock) ?? null;
+  const selectedCategoryData = categories.find((item) => item.id === selectedCategory) ?? null;
+  const categoryFilterOptions = [
+    { value: "", label: "All categories" },
+    ...categories.map((item) => ({
+      value: String(item.id),
+      label: localized(item, "name", lang),
+      hint: `${item.product_count} product${item.product_count === 1 ? "" : "s"}`,
+    })),
+  ];
   
 
   const loadDirectory = useCallback(async () => {
     setDirectoryError("");
     try {
-      const [blockPage, subblockPage] = await Promise.all([
+      const [blockPage, subblockPage, categoryPage] = await Promise.all([
         stockApi.getAll<Block>("/blocks/"),
         stockApi.getAll<SubBlock>("/subblocks/"),
+        stockApi.getAll<ProductCategory>("/product-categories/"),
       ]);
       setBlocks(blockPage);
       setSubblocks(subblockPage);
+      setCategories(categoryPage);
       setSelectedBlock(current => blockPage.some(item => item.id === current) ? current : null);
       setSelectedSubblock(current => subblockPage.some(item => item.id === current) ? current : null);
+      setSelectedCategory(current => categoryPage.some(item => item.id === current) ? current : null);
     } catch (error) {
       setDirectoryError(error instanceof Error ? error.message : "Could not load stock locations.");
       throw error;
@@ -72,6 +88,7 @@ function StockWorkspace() {
       if (search.trim()) params.set("search", search.trim());
       if (selectedBlock !== null) params.set("block", String(selectedBlock));
       if (selectedSubblock !== null) params.set("subblock", String(selectedSubblock));
+      if (selectedCategory !== null) params.set("category", String(selectedCategory));
       params.set("ordering", "name");
 
       try {
@@ -96,7 +113,7 @@ function StockWorkspace() {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [search, selectedBlock, selectedSubblock]);
+  }, [search, selectedBlock, selectedSubblock, selectedCategory]);
 
   const lowStockCount = products.filter((product) => product.quantity > 0 && product.quantity <= 5).length;
   const outOfStockCount = products.filter((product) => product.quantity === 0).length;
@@ -142,6 +159,7 @@ function StockWorkspace() {
     if (search.trim()) params.set("search", search.trim());
     if (selectedBlock !== null) params.set("block", String(selectedBlock));
     if (selectedSubblock !== null) params.set("subblock", String(selectedSubblock));
+    if (selectedCategory !== null) params.set("category", String(selectedCategory));
     params.set("ordering", "name");
     const query = params.toString();
     const page = await stockApi.getList<Product>(`/products/${query ? `?${query}` : ""}`);
@@ -300,6 +318,7 @@ function StockWorkspace() {
           </section>
 
           <Locations blocks={blocks} subblocks={subblocks} refresh={loadDirectory} />
+          <ProductCategories categories={categories} refresh={loadDirectory} />
           {blocks.length > 0 && (
             <section className="storage-panel" aria-label="Storage map">
               <div className="storage-head">
@@ -377,6 +396,13 @@ function StockWorkspace() {
                 </p>
               </div>
               <div className="catalog-tools">
+                <SearchSelect
+                  label="Filter products by category"
+                  value={selectedCategory === null ? "" : String(selectedCategory)}
+                  onChange={(value) => setSelectedCategory(value ? Number(value) : null)}
+                  options={categoryFilterOptions}
+                  placeholder="All categories"
+                />
                 <label className="search-box">
                   <span className="search-icon">⌕</span>
                   <input
@@ -396,8 +422,9 @@ function StockWorkspace() {
                 <button type="button" className={`filter-chip ${selectedBlock === null ? "filter-chip-active" : ""}`} onClick={() => chooseBlock(null)}>All stock</button>
                 {selectedBlockData && <><span className="filter-divider">/</span><span className="filter-current">{localized(selectedBlockData, "name", lang)}</span></>}
                 {selectedSubblockData && <><span className="filter-divider">/</span><span className="filter-current">{localized(selectedSubblockData, "name", lang)}</span></>}
+                {selectedCategoryData && <><span className="filter-divider">·</span><span className="filter-label">CATEGORY</span><span className="filter-current">{localized(selectedCategoryData, "name", lang)}</span></>}
               </div>
-              <span className="filter-hint">Search includes product names, references, descriptions and notes</span>
+              <span className="filter-hint">Search includes product names, references, categories, descriptions and notes</span>
             </div>
 
             {notice && <div className="notice-banner" role="status"><span>✓</span>{notice}<button type="button" onClick={() => setNotice("")}>×</button></div>}
@@ -410,6 +437,7 @@ function StockWorkspace() {
                     <th>PRODUCT</th>
                     <th>REFERENCE</th>
                     <th>STORAGE LOCATION</th>
+                    <th>CATEGORY</th>
                     <th>QUANTITY</th>
                     <th>PRICE</th>
                     <th className="actions-heading">ACTIONS</th>
@@ -417,9 +445,9 @@ function StockWorkspace() {
                 </thead>
                 <tbody>
                   {loading ? (
-                    <tr><td colSpan={6}><div className="table-state"><span className="spinner" />Loading products...</div></td></tr>
+                    <tr><td colSpan={7}><div className="table-state"><span className="spinner" />Loading products...</div></td></tr>
                   ) : products.length === 0 ? (
-                    <tr><td colSpan={6}>
+                    <tr><td colSpan={7}>
                       <div className="empty-state">
                         <h3>{search ? "No matching products" : "No products here yet"}</h3>
                         <p>{search ? "Try another product name, reference or search term." : "Add your first product or choose another stock location."}</p>
@@ -439,6 +467,11 @@ function StockWorkspace() {
                         <td><span className="reference-code">{product.reference}</span></td>
                         <td>
                           <div className="location-cell"><strong>{localized(product, "block_name", lang) || "—"}</strong><span>{localized(product, "subblock_name", lang) || "No subblock"}{product.coordinate ? ` · Shelf ${product.coordinate}` : ""}</span></div>
+                        </td>
+                        <td>
+                          {product.category_name
+                            ? <span className="category-badge">{localized(product, "category_name", lang)}</span>
+                            : <span className="category-badge category-badge-empty">Uncategorised</span>}
                         </td>
                         <td>
                           <span className={`quantity-badge ${product.quantity === 0 ? "quantity-empty" : product.quantity <= 5 ? "quantity-low" : "quantity-good"}`}>
@@ -473,6 +506,7 @@ function StockWorkspace() {
         product={editingProduct}
         blocks={blocks}
         subblocks={subblocks}
+        categories={categories}
         saving={saving}
         onClose={() => { if (!saving) setModalOpen(false); }}
         onSave={saveProduct}
