@@ -1,6 +1,16 @@
+from io import StringIO
+
 from django.contrib.auth import get_user_model
+from django.core.management import call_command
+from django.test import TestCase
 from rest_framework.test import APITestCase, APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
+
+from articles.models import Article
+from formations.models import ClassSession, Enrollment, Formation, Season
+from management.models import Reminder, Task
+from stock.models import Product
+from store.models import Proforma, Sale
 
 
 class SharedAccountTests(APITestCase):
@@ -85,3 +95,62 @@ class SharedAccountTests(APITestCase):
         self.assertEqual(self.client.post(
             "/api/account/session/", HTTP_AUTHORIZATION=f"Bearer {token}",
         ).status_code, 401)
+
+
+class SeedDemoDataTests(TestCase):
+    """The demo command must be safe to re-run and only own its own records."""
+
+    def snapshot(self):
+        return {
+            "articles": Article.objects.count(),
+            "products": Product.objects.count(),
+            "sales": Sale.objects.count(),
+            "proformas": Proforma.objects.count(),
+            "formations": Formation.objects.count(),
+            "seasons": Season.objects.count(),
+            "enrollments": Enrollment.objects.count(),
+            "sessions": ClassSession.objects.count(),
+            "tasks": Task.objects.count(),
+            "reminders": Reminder.objects.count(),
+        }
+
+    def run_seed(self, **options):
+        output = StringIO()
+        call_command("seed_demo_data", stdout=output, stderr=output, **options)
+        return output.getvalue()
+
+    def test_seed_creates_sample_data_for_every_section(self):
+        self.run_seed()
+        counts = self.snapshot()
+        for label, count in counts.items():
+            self.assertGreater(count, 0, label)
+        self.assertGreaterEqual(Article.objects.filter(is_published=True).count(), 3)
+        self.assertGreaterEqual(Product.objects.filter(quantity__gt=0).count(), 1)
+        self.assertGreaterEqual(Sale.objects.count(), 2)
+        self.assertGreaterEqual(Proforma.objects.count(), 1)
+        self.assertGreaterEqual(Formation.objects.filter(is_published=True).count(), 3)
+        self.assertGreaterEqual(Season.objects.filter(status=Season.Status.OPEN).count(), 1)
+        self.assertTrue(
+            get_user_model().objects.filter(username="demo_staff", is_staff=True).exists()
+        )
+
+    def test_seed_is_idempotent(self):
+        self.run_seed()
+        first = self.snapshot()
+        second_output = self.run_seed()
+        self.assertEqual(self.snapshot(), first)
+        self.assertIn("0 records created", second_output)
+
+    def test_reset_rebuilds_the_same_sample_set(self):
+        self.run_seed()
+        first = self.snapshot()
+        self.run_seed(reset=True)
+        self.assertEqual(self.snapshot(), first)
+
+    def test_clear_removes_only_demo_records(self):
+        self.run_seed()
+        self.run_seed(clear=True)
+        self.assertEqual(self.snapshot(), {key: 0 for key in self.snapshot()})
+        self.assertFalse(
+            get_user_model().objects.filter(username__startswith="demo_").exists()
+        )

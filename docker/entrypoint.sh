@@ -80,6 +80,15 @@ python manage.py migrate --noinput
 echo "Ensuring administrator '${DJANGO_SUPERUSER_USERNAME:-admin}' exists..."
 python manage.py create_initial_admin
 
+# Optional sample catalogue. The command is idempotent, so restarts and
+# redeploys do not duplicate or overwrite existing records.
+case "${LOAD_DEMO_DATA:-false}" in
+    1|true|TRUE|True|yes|YES|Yes|on|ON|On)
+        echo "Loading demo data (idempotent)..."
+        python manage.py seed_demo_data
+        ;;
+esac
+
 # Allow one-off management commands, e.g. `docker compose run --rm web
 # python manage.py createsuperuser`, instead of always starting Gunicorn.
 if [ "$#" -gt 0 ]; then

@@ -29,7 +29,7 @@ Configure the project using the root [README](../README.md), then:
 ```sh
 python manage.py migrate
 python manage.py test articles
-python manage.py runserver
+python manage.py runserver_lan
 ```
 
 Run these from the repository root. Build `FrontEnd/articles` for the Django

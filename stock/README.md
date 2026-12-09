@@ -31,7 +31,7 @@ From the repository root:
 ```sh
 python manage.py migrate
 python manage.py test stock
-python manage.py runserver
+python manage.py runserver_lan
 ```
 
 `models.py` defines inventory records; `serializers.py` handles input validation;

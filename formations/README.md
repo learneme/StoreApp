@@ -43,7 +43,7 @@ Follow the root [setup guide](../README.md), then from the repository root:
 ```sh
 python manage.py migrate
 python manage.py test formations
-python manage.py runserver
+python manage.py runserver_lan
 ```
 
 Migration `0006` adds teacher and teaching-session fields. Existing sessions start

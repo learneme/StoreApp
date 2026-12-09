@@ -1,4 +1,5 @@
 import os
+import socket
 from datetime import timedelta
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
@@ -40,6 +41,33 @@ def env_int(name, default):
         return default
 
 
+def detected_lan_ips():
+    """Best-effort IPv4 addresses of the machine, for local network access.
+
+    The UDP connect performs no network traffic; it only asks the OS which local
+    address would be used to reach an external host. Hostname resolution adds
+    the remaining interface addresses (Ethernet, Wi-Fi, hotspot, Docker bridge).
+    """
+    addresses = set()
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.settimeout(0.2)
+            sock.connect(("8.8.8.8", 80))
+            addresses.add(sock.getsockname()[0])
+    except OSError:
+        pass
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            addresses.add(info[4][0])
+    except OSError:
+        pass
+    return sorted(
+        address
+        for address in addresses
+        if address and not address.startswith("127.") and address != "0.0.0.0"
+    )
+
+
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY")
 DEBUG = env_bool("DJANGO_DEBUG", False)
 
@@ -51,6 +79,32 @@ ALLOWED_HOSTS = env_list(
     "localhost,127.0.0.1",
 )
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
+
+# LAN/hotspot access: add this machine's own IPv4 addresses so phones and other
+# computers on the same Wi-Fi can open the site by IP. Enabled by default while
+# DEBUG is on, and can be forced with DJANGO_LAN_ACCESS=true. Production should
+# keep it off and list the exact public hostname instead.
+LAN_ACCESS = env_bool("DJANGO_LAN_ACCESS", DEBUG)
+if LAN_ACCESS:
+    lan_ips = detected_lan_ips()
+    for ip in lan_ips:
+        if "*" not in ALLOWED_HOSTS and ip not in ALLOWED_HOSTS:
+            ALLOWED_HOSTS.append(ip)
+    # Browsers send an Origin header on form posts (including the admin login).
+    # Same-origin HTTP works without this list, but adding the LAN origins keeps
+    # HTTPS/proxied setups and older browsers working too.
+    for ip in lan_ips:
+        for origin in (f"http://{ip}:8000", f"http://{ip}"):
+            if origin not in CSRF_TRUSTED_ORIGINS:
+                CSRF_TRUSTED_ORIGINS.append(origin)
+    for origin in (
+        "http://localhost:8000",
+        "http://127.0.0.1:8000",
+        "http://localhost",
+        "http://127.0.0.1",
+    ):
+        if origin not in CSRF_TRUSTED_ORIGINS:
+            CSRF_TRUSTED_ORIGINS.append(origin)
 
 # Turn this on only when HTTPS is terminated in front of the container.
 if env_bool("DJANGO_USE_HTTPS", False):

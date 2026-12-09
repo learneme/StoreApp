@@ -22,7 +22,7 @@ Follow the root [README](../README.md), then run from the repository root:
 ```sh
 python manage.py migrate
 python manage.py test index
-python manage.py runserver
+python manage.py runserver_lan
 ```
 
 Build `FrontEnd/index` to refresh the home page and `static/index/language.js`.

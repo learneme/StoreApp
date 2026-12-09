@@ -13,7 +13,7 @@ Use the root [setup guide](../README.md). Run from the repository root:
 
 ```sh
 python manage.py check
-python manage.py runserver
+python manage.py runserver_lan
 ```
 
 Build [`FrontEnd/courses`](../FrontEnd/courses/README.md) to update

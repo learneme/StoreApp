@@ -18,16 +18,23 @@ services:
   web:
     build: .
     ports:
-      - "8000:8000"
+      # Bind all host interfaces so other devices on the Wi-Fi/hotspot can
+      # reach the site at http://<host-lan-ip>:8000/.
+      - "0.0.0.0:8000:8000"
     env_file:
       - .env
     environment:
       PORT: "8000"
       POSTGRES_HOST: db
       POSTGRES_PORT: "5432"
-      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,learnme.prod.page
-      DJANGO_CSRF_TRUSTED_ORIGINS: http://localhost:8000,http://127.0.0.1:8000,https://learnme.prod.page
-      DJANGO_USE_HTTPS: "false"
+      # Values come from .env when set. The defaults keep local development
+      # working; for a public server list the exact hostname in .env.
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1}
+      DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-http://localhost:8000,http://127.0.0.1:8000}
+      DJANGO_LAN_ACCESS: ${DJANGO_LAN_ACCESS:-true}
+      DJANGO_USE_HTTPS: ${DJANGO_USE_HTTPS:-false}
+      # Set LOAD_DEMO_DATA=true in .env to seed the sample catalogue on start.
+      LOAD_DEMO_DATA: ${LOAD_DEMO_DATA:-false}
     volumes:
       - ./media:/app/media
     depends_on:
@@ -49,3 +56,7 @@ services:
 
 volumes:
   pgdata:
+    # A fixed name keeps the database volume attached even if the project
+    # directory (and therefore Compose's default project name) changes.
+    # `docker compose down` keeps it; only `down -v` deletes it.
+    name: storeapp_pgdata

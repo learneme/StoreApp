@@ -30,7 +30,7 @@ Use the root [setup guide](../README.md). From the repository root:
 python manage.py migrate
 python manage.py check
 python manage.py test store stock
-python manage.py runserver
+python manage.py runserver_lan
 ```
 
 Build the paired Vite app for templates/static assets. Configure database/media

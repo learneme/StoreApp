@@ -112,6 +112,15 @@ Build each frontend with `npm ci && npm run build` from its directory, then run
 
 [Project configuration](StoreApp/README.md) explains shared Django responsibilities.
 
+## Operations guides
+
+- [Data persistence](docs/DATA_PERSISTENCE.md) — where the database and uploads
+  live, which commands are safe, and how to back up and restore them.
+- [Demo data](docs/DEMO_DATA.md) — fill every section with sample articles,
+  products, blocks, formations, classes, tasks and customers.
+- [LAN and hotspot access](docs/LAN_ACCESS.md) — open the site from phones and
+  other computers on the same Wi-Fi or hotspot.
+
 ## Run it
 
 Docker runs the site and PostgreSQL. Nginx is not used.
@@ -130,7 +139,60 @@ docker compose up --build
 
 Open `http://localhost:8000/formations/`.
 
-PostgreSQL data lives in the `pgdata` Docker volume and uploads live in `./media` on the host, so recreating the container keeps them. `https://learnme.prod.page` can use the same image; that host must set `DJANGO_USE_HTTPS=true` in its own environment.
+From another device on the same Wi-Fi or hotspot, open
+`http://<this-computer-lan-ip>:8000/formations/`. The Compose port is published
+on all interfaces and `.env.example` already allows LAN hosts; see
+[LAN and hotspot access](docs/LAN_ACCESS.md) for finding the IP, firewall rules
+and troubleshooting.
+
+PostgreSQL data lives in the named Docker volume `storeapp_pgdata` and uploads
+live in `./media` on the host, so rebuilding the image, running migrations, or
+running `docker compose down` keeps them. Only `docker compose down -v` deletes
+the database volume. See [Data persistence](docs/DATA_PERSISTENCE.md) for the
+safe update workflow and backup/restore commands.
+
+`https://learnme.prod.page` can use the same image; that host must set
+`DJANGO_USE_HTTPS=true` in its own environment and list the exact hostname in
+`DJANGO_ALLOWED_HOSTS`.
+
+### Sample data
+
+To start with a populated site, set this in `.env`:
+
+```dotenv
+LOAD_DEMO_DATA=true
+```
+
+Then `docker compose up --build`. The idempotent seed command runs after
+migrations and creates sample content for every section without duplicating
+records on restart. To seed a running container or reset the samples:
+
+```bash
+docker compose exec web python manage.py seed_demo_data
+docker compose exec web python manage.py seed_demo_data --reset
+docker compose exec web python manage.py seed_demo_data --clear
+```
+
+Demo sign-in is `demo_staff` / `demo12345` for the staff workspaces and
+`demo_admin` / `demo12345` for the Django admin. Change the password with
+`--password` or `DEMO_PASSWORD`. The full list of records and accounts is in
+[Demo data](docs/DEMO_DATA.md).
+
+### Local Python (without Docker)
+
+Create a `.env` with `DJANGO_SECRET_KEY` and either PostgreSQL settings or a
+local SQLite URL, then run:
+
+```bash
+export DATABASE_URL=sqlite:///db.sqlite3
+python manage.py migrate
+python manage.py seed_demo_data       # optional sample content
+python manage.py runserver_lan        # listens on 0.0.0.0:8000
+```
+
+`runserver_lan` is the LAN equivalent of `python manage.py runserver`; it makes
+the site reachable at `http://<this-computer-lan-ip>:8000/`. See
+[LAN and hotspot access](docs/LAN_ACCESS.md).
 
 The application exposes `GET /healthz/`, which returns `200` only when Django can reach PostgreSQL. Compose uses it to decide when the web container is healthy.
 
