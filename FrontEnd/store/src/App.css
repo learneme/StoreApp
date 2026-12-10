@@ -527,3 +527,72 @@
   .footer-quote { padding-left: 14px; }
   .footer-bottom { font-size: 8px; }
 }
+
+/* Shareable product cards */
+.product-visual-button { width: 100%; height: 100%; border: 0; background: transparent; padding: 0; display: grid; place-items: center; cursor: pointer; }
+.product-title-button { border: 0; background: none; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.product-title-button:hover { color: var(--teal); }
+.product-card-floating { position: absolute; top: 9px; right: 9px; display: flex; flex-direction: column; gap: 6px; align-items: center; }
+.product-card-floating .wishlist-toggle { position: static; }
+.product-icon-button { width: 29px; height: 29px; display: grid; place-items: center; border: 1px solid #dbe6e1; border-radius: 50%; background: #ffffffeb; color: #4c6c74; font-size: 12px; cursor: pointer; }
+.product-icon-button:hover { background: #fff; color: var(--teal); }
+
+/* Multi-wishlist workspace */
+.wishlist-workspace { max-width: 1260px; margin: 0 auto 90px; padding: 0 5px; display: grid; grid-template-columns: 290px 1fr; gap: 20px; align-items: start; }
+.wishlist-sidebar, .wishlist-detail { padding: 20px; }
+.wishlist-create-form { display: flex; gap: 8px; margin-bottom: 14px; }
+.wishlist-create-form input { flex: 1; min-width: 0; min-height: 38px; padding: 8px 10px; border: 1px solid #dce6e2; background: #fff; color: #294754; font-size: 10px; }
+.wishlist-create-form .button { min-height: 38px; padding: 0 12px; gap: 6px; }
+.wishlist-list { display: flex; flex-direction: column; gap: 7px; }
+.wishlist-list-row { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border: 1px solid #e3ebe7; background: #fbfdfc; }
+.wishlist-list-row.active { border-color: #8fcbd4; background: #eff9fa; }
+.wishlist-select { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; border: 0; background: none; padding: 0; text-align: left; cursor: pointer; }
+.wishlist-select strong { color: #254857; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wishlist-select small { color: #8c9a9e; font-size: 9px; }
+.wishlist-list-actions { display: flex; gap: 3px; }
+.wishlist-list-actions button { width: 25px; height: 25px; border: 1px solid #e1e9e6; background: #fff; color: #6f858b; font-size: 11px; cursor: pointer; }
+.wishlist-list-actions button:hover { color: #a25f5f; border-color: #e7d5d5; }
+.wishlist-detail .panel-title-row { align-items: flex-start; }
+.wishlist-detail-actions { display: flex; gap: 7px; flex-wrap: wrap; }
+.wishlist-detail-actions .button { min-height: 34px; gap: 7px; padding: 0 11px; }
+.wishlist-share-note { margin: 12px 0 18px; padding: 10px 12px; display: flex; flex-direction: column; gap: 5px; border: 1px dashed #cfe1dc; background: #f6faf8; }
+.wishlist-share-note span { color: #7f979b; font-size: 8px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; }
+.wishlist-share-note code { color: #35707a; font-size: 10px; word-break: break-all; }
+.wishlist-item-list { display: flex; flex-direction: column; border-top: 1px solid #e9efec; }
+.wishlist-item-row { display: grid; grid-template-columns: 1fr auto auto auto; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px solid #eef2f0; }
+.wishlist-item-product { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.wishlist-item-product .product-visual-image { width: 48px; height: 48px; object-fit: cover; border-radius: 4px; }
+.wishlist-item-product > div { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.wishlist-item-product strong { color: #294754; font-size: 11px; }
+.wishlist-item-product small { color: #8c9a9e; font-size: 9px; }
+.wishlist-line-total { color: #254857; font-size: 12px; white-space: nowrap; }
+.wishlist-qty-label { color: #4c6c74; font-size: 11px; font-weight: 700; }
+.wishlist-detail .order-total { margin-top: 16px; }
+.public-wishlist-page { padding: 12px 5px 80px; }
+.public-wishlist-card { max-width: 860px; margin: 0 auto; padding: 28px; border: 1px solid var(--line); background: #fff; }
+.public-wishlist-card .order-total { margin-top: 18px; }
+
+/* Product quick view */
+.product-focus { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: 24px; align-items: start; }
+.product-focus-media { min-height: 260px; display: grid; place-items: center; background: #eff4f1; border: 1px solid #e4ebe7; }
+.product-focus-media .product-visual-image { width: 100%; max-height: 380px; object-fit: cover; }
+.product-focus-body p { color: #6f8185; font-size: 11px; line-height: 1.75; }
+.product-focus-badges { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.product-focus-badges > span { padding: 4px 8px; border: 1px solid #dfeae5; background: #f5faf8; color: #52747a; font-size: 8px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; }
+.product-focus-badges .stock-available, .product-focus-badges .stock-empty { border: 0; }
+.product-focus-facts { margin: 16px 0; display: flex; flex-direction: column; gap: 8px; }
+.product-focus-facts > div { display: flex; justify-content: space-between; gap: 14px; padding-bottom: 7px; border-bottom: 1px solid #eef2f0; }
+.product-focus-facts dt { color: #8c9a9e; font-size: 9px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; }
+.product-focus-facts dd { margin: 0; color: #294754; font-size: 11px; font-weight: 600; text-align: right; }
+.product-focus-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.product-focus-actions .button { min-height: 38px; gap: 7px; padding: 0 13px; }
+
+@media (max-width: 900px) {
+  .wishlist-workspace { grid-template-columns: 1fr; }
+  .product-focus { grid-template-columns: 1fr; }
+  .wishlist-item-row { grid-template-columns: 1fr auto; grid-template-areas: "product product" "qty total" "remove remove"; }
+  .wishlist-item-product { grid-area: product; }
+  .wishlist-item-row .quantity-control { grid-area: qty; justify-self: start; }
+  .wishlist-line-total { grid-area: total; justify-self: end; }
+  .wishlist-remove { grid-area: remove; justify-self: start; }
+}

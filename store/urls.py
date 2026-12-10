@@ -7,7 +7,7 @@ from .api import (
     CartItemViewSet, CartViewSet, CustomerAddressViewSet, CustomerContactViewSet,
     CustomerRegisterView, CustomerViewSet, CurrentCustomerView, DeliveryViewSet,
     PaymentViewSet, ProductPriceHistoryViewSet, ProductViewSet, ProformaViewSet,
-    SaleViewSet, StockMovementViewSet, WishlistViewSet,
+    PublicWishlistView, SaleViewSet, StockMovementViewSet, WishlistViewSet,
 )
 
 app_name = 'store'
@@ -29,4 +29,11 @@ router.register("payments", PaymentViewSet, basename="store-payment")
 router.register("deliveries", DeliveryViewSet, basename="store-delivery")
 router.register("proformas", ProformaViewSet, basename="store-proforma")
 
-urlpatterns = [path("api/", include(router.urls)),path('', views.index, name='index'),]
+urlpatterns = [
+    path("api/public-wishlists/<str:token>/", PublicWishlistView.as_view(), name="public-wishlist"),
+    path("api/", include(router.urls)),
+    path("wishlist/<str:token>/", views.index, name="shared-wishlist"),
+    # Friendly product deep links: /store/product/<id>/ is rendered by the store SPA.
+    path("product/<int:pk>/", views.index, name="product-detail"),
+    path('', views.index, name='index'),
+]

@@ -268,3 +268,51 @@ html[dir=rtl] .blog-hero h1, html[dir=rtl] .page-heading h1, [dir=rtl].reader-ar
   .blog-card { transition: none; }
   .spinner { animation: none; }
 }
+
+/* Searchable multi-select taxonomy filters */
+.taxonomy-filter-panel { grid-template-columns: repeat(2, minmax(0, 1fr)) auto auto; align-items: end; }
+.manage-taxonomy-filters { display: flex; align-items: end; gap: 12px; flex-wrap: wrap; margin-top: 16px; }
+.manage-taxonomy-filters .taxonomy-select { min-width: 220px; }
+.taxonomy-select { position: relative; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.taxonomy-select-label { font-size: 12px; font-weight: 600; color: #4a6572; }
+.taxonomy-control { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; padding: 5px 11px; border: 1px solid #dae5e8; border-radius: 8px; background: white; color: #4a6572; text-align: start; text-align-last: start; }
+.taxonomy-select-compact .taxonomy-control { min-height: 36px; }
+.taxonomy-control:hover { border-color: #b9cfd6; }
+.taxonomy-control.open, .taxonomy-control:focus-visible { outline: none; border-color: var(--cyan); box-shadow: 0 0 0 2px rgba(58, 160, 178, .16); }
+.taxonomy-control:disabled { opacity: .6; }
+.taxonomy-chips { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; }
+.taxonomy-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 6px 3px 9px; border-radius: 20px; background: #e6f3f5; color: #1f5d69; font-size: 11px; font-weight: 600; max-width: 100%; }
+.taxonomy-chip > span[role=button] { display: inline-flex; align-items: center; cursor: pointer; color: #4f8a95; }
+.taxonomy-chip > span[role=button]:hover { color: #a34545; }
+.taxonomy-placeholder { color: #93a6ae; font-size: 12px; }
+.taxonomy-caret { color: #93a6ae; font-size: 10px; }
+.taxonomy-menu { position: absolute; z-index: 40; top: calc(100% + 6px); inset-inline: 0; min-width: 220px; background: white; border: 1px solid #d7e3e7; border-radius: 9px; box-shadow: 0 12px 30px rgba(23, 55, 70, .14); padding: 8px; }
+.taxonomy-search { width: 100%; border: 1px solid #dae5e8; border-radius: 6px; padding: 8px 10px; font-size: 12px; margin-bottom: 6px; }
+.taxonomy-search:focus { outline: none; border-color: var(--cyan); }
+.taxonomy-menu-list { max-height: 230px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.taxonomy-menu-list > button { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: transparent; padding: 8px 9px; border-radius: 6px; color: #3c5866; font-size: 12px; text-align: start; }
+.taxonomy-menu-list > button:hover { background: #f1f7f8; }
+.taxonomy-menu-list > button.active { color: #1f5d69; font-weight: 600; }
+.taxonomy-menu-list > button small { margin-inline-start: auto; color: #8fa3ab; font-size: 10px; }
+.taxonomy-menu-list > button b { margin-inline-start: auto; color: #a5b7bd; font-size: 10px; font-weight: 600; }
+.taxonomy-check { width: 15px; color: var(--cyan); font-size: 12px; }
+.taxonomy-empty { margin: 6px; color: #93a6ae; font-size: 11px; }
+.taxonomy-create-option { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 4px; border: 1px dashed #b9d3da; background: #f4fafb; padding: 9px 10px; border-radius: 6px; color: #2c6c78; font-size: 12px; font-weight: 600; }
+.taxonomy-create-option:hover { background: #e9f5f7; }
+.taxonomy-create-option:disabled { opacity: .6; }
+
+/* Applied filter chips and load-more */
+.applied-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 14px 0; }
+.filter-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 9px 6px 11px; border: 1px solid #cfe1e5; border-radius: 20px; background: #f1f8f9; color: #2c6570; font-size: 11px; font-weight: 600; cursor: pointer; }
+.filter-chip:hover { border-color: #e0b6b6; background: #fdf1f1; color: #a34b4b; }
+.applied-filters .text-btn, .manage-taxonomy-filters .text-btn { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: #7c929d; }
+.load-more-row { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 38px; }
+.load-more-row small { color: #8ba0aa; font-size: 11px; }
+.load-more-row .btn { min-width: 220px; justify-content: center; }
+
+@media (max-width: 760px) {
+  .taxonomy-filter-panel { grid-template-columns: 1fr; }
+  .manage-taxonomy-filters { flex-direction: column; align-items: stretch; }
+  .manage-taxonomy-filters .taxonomy-select { min-width: 0; }
+  .taxonomy-menu { min-width: 0; }
+}

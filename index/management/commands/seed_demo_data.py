@@ -52,6 +52,7 @@ from store.models import (
     ProformaItem,
     Sale,
     SaleItem,
+    Wishlist,
     WishlistItem,
 )
 
@@ -94,6 +95,19 @@ DEMO_PRODUCT_CATEGORIES = {
     "Measurement": "القياس",
     "Prototyping supplies": "مستلزمات النماذج الأولية",
     "Learning kits": "حقائب التعلم",
+}
+DEMO_PRODUCT_CATEGORY_PARENTS = {
+    "Development boards": "Electronics",
+    "Sensors & modules": "Electronics",
+    "Tools": "Tools & equipment",
+    "Measurement": "Tools & equipment",
+    "Prototyping supplies": "Learning & prototyping",
+    "Learning kits": "Learning & prototyping",
+}
+DEMO_PRODUCT_PARENT_CATEGORY_NAMES = {
+    "Electronics": "الإلكترونيات",
+    "Tools & equipment": "الأدوات والمعدات",
+    "Learning & prototyping": "التعلم والنماذج الأولية",
 }
 DEMO_SALE_MARKER = "Demo seed"
 DEMO_PROFORMA_MARKER = "Demo seed"
@@ -344,6 +358,10 @@ class Command(BaseCommand):
             "store wishlist entries",
         )
         self._safe_delete(
+            Wishlist.objects.filter(customer__username__in=DEMO_CUSTOMERS),
+            "store wishlists",
+        )
+        self._safe_delete(
             CustomerAddress.objects.filter(customer__user__username__in=DEMO_CUSTOMERS),
             "customer addresses",
         )
@@ -366,12 +384,17 @@ class Command(BaseCommand):
             "products",
         )
         for category in ProductCategory.objects.filter(
-            name__in=DEMO_PRODUCT_CATEGORIES
-        ):
-            if category.products.exists():
+            name__in=list(DEMO_PRODUCT_CATEGORIES) + list(DEMO_PRODUCT_PARENT_CATEGORY_NAMES)
+        ).order_by("-parent_id"):
+            if category.products.exists() or category.products_as_subcategory.exists():
                 self.stderr.write(
                     f"  kept product category {category.name}: still used by "
                     "other products."
+                )
+                continue
+            if category.children.exists():
+                self.stderr.write(
+                    f"  kept product category {category.name}: still has subcategories."
                 )
                 continue
             category.delete()
@@ -653,11 +676,21 @@ class Command(BaseCommand):
                     {"name_ar": subblock_name},
                 )
 
+        product_parent_categories = {}
+        for name, name_ar in DEMO_PRODUCT_PARENT_CATEGORY_NAMES.items():
+            product_parent_categories[name], _ = self._first_or_create(
+                ProductCategory,
+                {"name": name, "parent": None},
+                {"name_ar": name_ar},
+            )
+
         product_categories = {}
         for name, name_ar in DEMO_PRODUCT_CATEGORIES.items():
+            parent_name = DEMO_PRODUCT_CATEGORY_PARENTS.get(name)
+            parent = product_parent_categories.get(parent_name)
             product_categories[name], _ = self._first_or_create(
                 ProductCategory,
-                {"name": name},
+                {"name": name, "parent": parent},
                 {"name_ar": name_ar},
             )
 
@@ -680,6 +713,7 @@ class Command(BaseCommand):
                 if value_name == subblock_name
             )
             category = product_categories[category_name]
+            parent_category = category.parent or category
             product, created = self._first_or_create(
                 Product,
                 {"reference": reference},
@@ -687,7 +721,8 @@ class Command(BaseCommand):
                     "name": name,
                     "name_ar": "",
                     "subblock": subblock,
-                    "category": category,
+                    "category": parent_category,
+                    "subcategory": category if category.parent_id else None,
                     "coordinate": index,
                     "description": description,
                     "quantity": 0,
@@ -696,9 +731,13 @@ class Command(BaseCommand):
                 },
             )
             products[reference] = product
-            if not product.category_id:
-                product.category = category
-                product.save(update_fields=["category"])
+            if (
+                product.category_id != parent_category.pk
+                or product.subcategory_id != (category.pk if category.parent_id else None)
+            ):
+                product.category = parent_category
+                product.subcategory = category if category.parent_id else None
+                product.save(update_fields=["category", "subcategory"])
             if created:
                 Stock_Update.objects.create(
                     product=product,
@@ -765,9 +804,15 @@ class Command(BaseCommand):
             },
         )
 
+        demo_wishlist, _ = self._first_or_create(
+            Wishlist,
+            {"customer": customer_one, "name": "Demo · Project ideas"},
+            {"is_public": True},
+        )
         self._first_or_create(
             WishlistItem,
-            {"customer": customer_one, "product": products["DEMO-ESP32"]},
+            {"wishlist": demo_wishlist, "product": products["DEMO-ESP32"]},
+            {"customer": customer_one, "quantity": 2},
         )
         cart, _ = self._first_or_create(
             Cart,

@@ -95,19 +95,52 @@ class CustomerAddress(models.Model):
             CustomerAddress.objects.filter(customer=self.customer).exclude(pk=self.pk).update(is_default=False)
 
 
+class Wishlist(models.Model):
+    customer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="store_wishlists",
+    )
+    name = models.CharField(max_length=120, default="My wishlist")
+    share_token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    is_public = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["customer", "name"],
+                name="store_unique_wishlist_name_per_customer",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.name} - {self.customer}"
+
+
 class WishlistItem(models.Model):
+    wishlist = models.ForeignKey(
+        Wishlist,
+        on_delete=models.CASCADE,
+        related_name="items",
+        null=True,
+        blank=True,
+    )
     customer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="store_wishlist_items")
     product = models.ForeignKey("stock.Product", on_delete=models.CASCADE, related_name="wishlist_entries")
+    quantity = models.PositiveIntegerField(default=1, validators=[MinValueValidator(1)])
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["-created_at"]
         constraints = [
-            models.UniqueConstraint(fields=["customer", "product"], name="store_unique_wishlist_product")
+            models.UniqueConstraint(fields=["wishlist", "product"], name="store_unique_wishlist_product")
         ]
 
     def __str__(self):
-        return f"{self.customer} - {self.product}"
+        return f"{self.wishlist or self.customer} - {self.product}"
 
 
 class Cart(models.Model):

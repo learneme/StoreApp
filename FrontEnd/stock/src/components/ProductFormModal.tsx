@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import type { Block, Product, ProductCategory, SubBlock } from "../types/stock";
-import { imageUrl } from "../lib/api";
+import { imageUrl, stockApi } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { localized } from "../../../shared/localizer";
 import SearchSelect from "./SearchSelect";
@@ -14,6 +14,7 @@ interface ProductFormModalProps {
   saving: boolean;
   onClose: () => void;
   onSave: (formData: FormData) => Promise<void>;
+  onRefresh: () => Promise<void>;
 }
 
 export default function ProductFormModal({
@@ -25,6 +26,7 @@ export default function ProductFormModal({
   saving,
   onClose,
   onSave,
+  onRefresh,
 }: ProductFormModalProps) {
   const { lang } = useI18n();
   const [initialQuantity, setInitialQuantity] = useState("0");
@@ -32,6 +34,7 @@ export default function ProductFormModal({
   const [nameAr, setNameAr] = useState("");
   const [reference, setReference] = useState("");
   const [categoryId, setCategoryId] = useState("");
+  const [subcategoryId, setSubcategoryId] = useState("");
   const [blockId, setBlockId] = useState("");
   const [subblockId, setSubblockId] = useState("");
   const [coordinate, setCoordinate] = useState("0");
@@ -44,53 +47,69 @@ export default function ProductFormModal({
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [formError, setFormError] = useState("");
 
+  const topCategories = useMemo(() => categories.filter((c) => !c.parent), [categories]);
+  const availableSubcategories = useMemo(
+    () => categories.filter((c) => String(c.parent) === categoryId),
+    [categories, categoryId]
+  );
   const availableSubblocks = useMemo(
     () => subblocks.filter((item) => String(item.block) === blockId),
     [subblocks, blockId]
   );
 
-  const blockOptions = useMemo(
-    () => blocks.map((item) => ({
+  const blockOptions = useMemo(() => blocks.map((item) => ({
+    value: String(item.id),
+    label: localized(item, "name", lang),
+    hint: `${item.subblock_count} subblock${item.subblock_count === 1 ? "" : "s"}`,
+  })), [blocks, lang]);
+
+  const subblockOptions = useMemo(() => availableSubblocks.map((item) => ({
+    value: String(item.id),
+    label: localized(item, "name", lang),
+    hint: `${item.product_count} product${item.product_count === 1 ? "" : "s"}`,
+  })), [availableSubblocks, lang]);
+
+  const categoryOptions = useMemo(() => [
+    { value: "", label: "No category" },
+    ...topCategories.map((item) => ({
       value: String(item.id),
       label: localized(item, "name", lang),
-      hint: `${item.subblock_count} subblock${item.subblock_count === 1 ? "" : "s"}`,
+      hint: `${item.subcategory_count ?? 0} subcategories`,
     })),
-    [blocks, lang]
-  );
+  ], [topCategories, lang]);
 
-  const subblockOptions = useMemo(
-    () => availableSubblocks.map((item) => ({
+  const subcategoryOptions = useMemo(() => [
+    { value: "", label: categoryId ? "No subcategory" : "Choose a category first" },
+    ...availableSubcategories.map((item) => ({
       value: String(item.id),
       label: localized(item, "name", lang),
       hint: `${item.product_count} product${item.product_count === 1 ? "" : "s"}`,
     })),
-    [availableSubblocks, lang]
-  );
-
-  const categoryOptions = useMemo(
-    () => [
-      { value: "", label: "No category" },
-      ...categories.map((item) => ({
-        value: String(item.id),
-        label: localized(item, "name", lang),
-        hint: `${item.product_count} product${item.product_count === 1 ? "" : "s"}`,
-      })),
-    ],
-    [categories, lang]
-  );
+  ], [availableSubcategories, categoryId, lang]);
 
   useEffect(() => {
     if (!open) return;
-    
-    const existingSubblock = product
-      ? subblocks.find((item) => item.id === product.subblock)
-      : undefined;
-    
+    const existingSubblock = product ? subblocks.find((item) => item.id === product.subblock) : undefined;
+    const productCategory = product?.category ? categories.find((c) => c.id === product.category) : undefined;
+    const productSubcategory = product?.subcategory ? categories.find((c) => c.id === product.subcategory) : undefined;
+    // If legacy data stored a subcategory as category, normalize.
+    const resolvedCategoryId = productSubcategory?.parent
+      ? String(productSubcategory.parent)
+      : productCategory?.parent
+        ? String(productCategory.parent)
+        : product?.category ? String(product.category) : "";
+    const resolvedSubcategoryId = productSubcategory
+      ? String(productSubcategory.id)
+      : productCategory?.parent
+        ? String(productCategory.id)
+        : product?.subcategory ? String(product.subcategory) : "";
+
     setInitialQuantity("0");
     setName(product?.name ?? "");
     setNameAr(product?.name_ar ?? "");
     setReference(product?.reference ?? "");
-    setCategoryId(product?.category ? String(product.category) : "");
+    setCategoryId(resolvedCategoryId);
+    setSubcategoryId(resolvedSubcategoryId);
     setBlockId(existingSubblock ? String(existingSubblock.block) : "");
     setSubblockId(product ? String(product.subblock) : "");
     setCoordinate(String(product?.coordinate ?? 0));
@@ -102,7 +121,7 @@ export default function ProductFormModal({
     setImageFile(null);
     setImagePreview(imageUrl(product?.image ?? null));
     setFormError("");
-  }, [open, product, subblocks]);
+  }, [open, product, subblocks, categories]);
 
   useEffect(() => {
     if (!imageFile) return;
@@ -111,34 +130,57 @@ export default function ProductFormModal({
     return () => URL.revokeObjectURL(objectUrl);
   }, [imageFile]);
 
+  // Keep subcategory valid when category changes.
+  useEffect(() => {
+    if (!subcategoryId) return;
+    const ok = categories.some((c) => String(c.id) === subcategoryId && String(c.parent) === categoryId);
+    if (!ok) setSubcategoryId("");
+  }, [categoryId, categories, subcategoryId]);
+
   if (!open) return null;
+
+  async function createBlock(nameValue: string) {
+    const created = await stockApi.saveBlock<Block>({ name: nameValue, name_ar: "" });
+    await onRefresh();
+    return String(created.id);
+  }
+  async function createSubblock(nameValue: string) {
+    if (!blockId) return null;
+    const created = await stockApi.saveSubblock<SubBlock>({ name: nameValue, name_ar: "", block: Number(blockId) });
+    await onRefresh();
+    return String(created.id);
+  }
+  async function createCategory(nameValue: string) {
+    const created = await stockApi.saveCategory<ProductCategory>({ name: nameValue, name_ar: "", parent: null });
+    await onRefresh();
+    return String(created.id);
+  }
+  async function createSubcategory(nameValue: string) {
+    if (!categoryId) return null;
+    const created = await stockApi.saveCategory<ProductCategory>({ name: nameValue, name_ar: "", parent: Number(categoryId) });
+    await onRefresh();
+    return String(created.id);
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError("");
-
-    if (!subblockId) {
-      setFormError("Choose a block and a subblock for this product.");
-      return;
-    }
-
+    if (!subblockId) { setFormError("Choose a block and a subblock for this product."); return; }
     const formData = new FormData();
     formData.append("name", name.trim());
     formData.append("name_ar", nameAr.trim());
     formData.append("reference", reference.trim());
     formData.append("category", categoryId);
+    formData.append("subcategory", subcategoryId);
     formData.append("subblock", subblockId);
     formData.append("coordinate", coordinate || "0");
-    if (!product) {
-      formData.append("initial_quantity", initialQuantity || "0");
-    }
+    if (!product) formData.append("initial_quantity", initialQuantity || "0");
     formData.append("price", price || "0.00");
     formData.append("description", description);
     formData.append("description_ar", descriptionAr);
     formData.append("note", note);
     formData.append("note_ar", noteAr);
     if (imageFile) formData.append("image", imageFile);
-
     try {
       await onSave(formData);
     } catch (error) {
@@ -147,9 +189,7 @@ export default function ProductFormModal({
   }
 
   return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={(event) => {
-      if (event.target === event.currentTarget && !saving) onClose();
-    }}>
+    <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onClose(); }}>
       <section className="product-modal" role="dialog" aria-modal="true" aria-labelledby="product-modal-title">
         <div className="modal-header">
           <div>
@@ -157,9 +197,7 @@ export default function ProductFormModal({
             <h2 id="product-modal-title">{product ? "Edit product" : "Add a product"}</h2>
             <p>Keep product details and storage location up to date.</p>
           </div>
-          <button className="icon-button modal-close" type="button" onClick={onClose} disabled={saving} aria-label="Close">
-            ×
-          </button>
+          <button className="icon-button modal-close" type="button" onClick={onClose} disabled={saving} aria-label="Close">×</button>
         </div>
 
         <form onSubmit={handleSubmit} className="product-form">
@@ -191,55 +229,35 @@ export default function ProductFormModal({
                       <span> DZD</span>
                     </div>
                   </label>
-                  <label className="field field-wide">
-                    <span>Product category (optional)</span>
-                    <SearchSelect
-                      label="Product category"
-                      value={categoryId}
-                      onChange={setCategoryId}
-                      options={categoryOptions}
-                      placeholder="No category"
-                    />
-                    <small>Category describes what the product is. It is separate from the storage location.</small>
+
+                  <label className="field">
+                    <span>Category (optional)</span>
+                    <SearchSelect label="Product category" value={categoryId} onChange={(v) => { setCategoryId(v); setSubcategoryId(""); }} options={categoryOptions} placeholder="No category" onCreate={createCategory} createLabel="Add category" />
                   </label>
                   <label className="field">
+                    <span>Subcategory (optional)</span>
+                    <SearchSelect label="Product subcategory" value={subcategoryId} onChange={setSubcategoryId} options={subcategoryOptions} placeholder={categoryId ? "No subcategory" : "Choose a category first"} disabled={!categoryId} onCreate={categoryId ? createSubcategory : undefined} createLabel="Add subcategory" />
+                  </label>
+
+                  <label className="field">
                     <span>Block <b>*</b></span>
-                    <SearchSelect
-                      label="Storage block"
-                      value={blockId}
-                      onChange={(value) => { setBlockId(value); setSubblockId(""); }}
-                      options={blockOptions}
-                      placeholder="Select a block"
-                    />
+                    <SearchSelect label="Storage block" value={blockId} onChange={(value) => { setBlockId(value); setSubblockId(""); }} options={blockOptions} placeholder="Select a block" onCreate={createBlock} createLabel="Add block" />
                   </label>
                   <label className="field">
                     <span>Subblock <b>*</b></span>
-                    <SearchSelect
-                      label="Storage subblock"
-                      value={subblockId}
-                      onChange={setSubblockId}
-                      options={subblockOptions}
-                      placeholder={blockId ? "Select a subblock" : "Choose a block first"}
-                      disabled={!blockId}
-                    />
+                    <SearchSelect label="Storage subblock" value={subblockId} onChange={setSubblockId} options={subblockOptions} placeholder={blockId ? "Select a subblock" : "Choose a block first"} disabled={!blockId} onCreate={blockId ? createSubblock : undefined} createLabel="Add subblock" />
                   </label>
+
                   <label className="field">
                     <span>Coordinate / shelf number</span>
                     <input type="number" min="0" step="1" value={coordinate} onChange={(e) => setCoordinate(e.target.value)} />
                   </label>
                   {!product && (
-                  <label className="field">
-                    <span>Initial quantity</span>
-                    <input
-                      type="number"
-                      min="0"
-                      step="1"
-                      value={initialQuantity}
-                      onChange={(e) => setInitialQuantity(e.target.value)}
-                      placeholder="Enter initial stock"
-                    />
-                  </label>
-                   )}
+                    <label className="field">
+                      <span>Initial quantity</span>
+                      <input type="number" min="0" step="1" value={initialQuantity} onChange={(e) => setInitialQuantity(e.target.value)} placeholder="Enter initial stock" />
+                    </label>
+                  )}
                 </div>
               </div>
 
@@ -274,11 +292,7 @@ export default function ProductFormModal({
                   <div><h3>Product image</h3><p>Upload a clear product photo.</p></div>
                 </div>
                 <label className="image-dropzone">
-                  {imagePreview ? (
-                    <img className="image-preview" src={imagePreview} alt="Product preview" />
-                  ) : (
-                    <span className="upload-placeholder"><span className="upload-symbol">↑</span><strong>Choose an image</strong><small>PNG, JPG or WEBP</small></span>
-                  )}
+                  {imagePreview ? <img className="image-preview" src={imagePreview} alt="Product preview" /> : <span className="upload-placeholder"><span className="upload-symbol">↑</span><strong>Choose an image</strong><small>PNG, JPG or WEBP</small></span>}
                   <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={(e) => setImageFile(e.target.files?.[0] ?? null)} />
                 </label>
                 {imageFile && <p className="selected-file">{imageFile.name}</p>}

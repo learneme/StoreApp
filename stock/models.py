@@ -34,18 +34,46 @@ class SubBlock(models.Model):
 
 
 class ProductCategory(models.Model):
-    """Catalogue grouping for products, independent of where they are stored."""
+    """Catalogue grouping for products, independent of where they are stored.
 
-    name = models.CharField(max_length=100, unique=True)
+    Top-level categories (``parent`` is null) optionally contain
+    subcategories. Products point at a top-level category and, optionally,
+    one of its subcategories.
+    """
+
+    name = models.CharField(max_length=100)
     name_ar = models.CharField(max_length=100, blank=True, verbose_name="Arabic name")
+    parent = models.ForeignKey(
+        "self",
+        on_delete=models.CASCADE,
+        related_name="children",
+        null=True,
+        blank=True,
+        help_text="Leave empty for a top-level category.",
+    )
 
     class Meta:
         ordering = ["name"]
         verbose_name = "product category"
         verbose_name_plural = "product categories"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["parent", "name"],
+                name="stock_unique_category_name_per_parent",
+            ),
+            models.UniqueConstraint(
+                fields=["name"],
+                condition=models.Q(parent__isnull=True),
+                name="stock_unique_root_category_name",
+            ),
+        ]
 
     def __str__(self):
-        return self.name
+        return f"{self.parent.name} / {self.name}" if self.parent_id else self.name
+
+    @property
+    def is_subcategory(self) -> bool:
+        return self.parent_id is not None
 
 
 class Product(models.Model):
@@ -87,12 +115,32 @@ class Product(models.Model):
         blank=True,
         help_text="Optional catalogue category. Storage placement stays in block/subblock.",
     )
+    subcategory = models.ForeignKey(
+        ProductCategory,
+        on_delete=models.SET_NULL,
+        related_name="products_as_subcategory",
+        null=True,
+        blank=True,
+        help_text="Optional subcategory that belongs to the selected category.",
+    )
 
     class Meta:
         ordering = ["name"]
 
     def __str__(self):
         return f"{self.reference} - {self.name} (Stock: {self.quantity})"
+
+    def clean(self):
+        super().clean()
+        if self.subcategory_id:
+            if self.subcategory.parent_id is None:
+                raise ValidationError(
+                    {"subcategory": "Choose a subcategory, not a top-level category."}
+                )
+            if self.category_id and self.subcategory.parent_id != self.category_id:
+                raise ValidationError(
+                    {"subcategory": "The subcategory must belong to the selected category."}
+                )
 
 # Use user
 #class Worker(models.Model):

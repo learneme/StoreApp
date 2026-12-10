@@ -1,6 +1,7 @@
 from rest_framework import viewsets, filters, mixins
 from rest_framework.permissions import BasePermission
 from rest_framework.exceptions import ValidationError
+from django.db import models
 from django.db.models.deletion import ProtectedError
 
 from .models import Block, ProductCategory, SubBlock, Product, Stock_Update
@@ -25,7 +26,9 @@ class IsStockStaff(BasePermission):
 
 class ProductCategoryViewSet(viewsets.ModelViewSet):
 
-    queryset = ProductCategory.objects.prefetch_related("products")
+    queryset = ProductCategory.objects.select_related("parent").prefetch_related(
+        "products", "children"
+    )
 
     serializer_class = ProductCategorySerializer
 
@@ -40,6 +43,17 @@ class ProductCategoryViewSet(viewsets.ModelViewSet):
     ordering = ["name"]
 
     pagination_class = None
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        parent = self.request.query_params.get("parent")
+        if parent == "root":
+            queryset = queryset.filter(parent__isnull=True)
+        elif parent == "all":
+            pass
+        elif parent:
+            queryset = queryset.filter(parent_id=parent)
+        return queryset
 
 
 # -------------------------
@@ -88,6 +102,7 @@ class ProductViewSet(viewsets.ModelViewSet):
         "subblock",
         "subblock__block",
         "category",
+        "subcategory",
     )
 
     serializer_class = ProductSerializer
@@ -113,6 +128,8 @@ class ProductViewSet(viewsets.ModelViewSet):
         "subblock__block__name_ar",
         "category__name",
         "category__name_ar",
+        "subcategory__name",
+        "subcategory__name_ar",
     ]
 
     ordering_fields = [
@@ -130,6 +147,7 @@ class ProductViewSet(viewsets.ModelViewSet):
         block_id = self.request.query_params.get("block")
         subblock_id = self.request.query_params.get("subblock")
         category_id = self.request.query_params.get("category")
+        subcategory_id = self.request.query_params.get("subcategory")
 
         if block_id:
             queryset = queryset.filter(subblock__block_id=block_id)
@@ -138,7 +156,13 @@ class ProductViewSet(viewsets.ModelViewSet):
             queryset = queryset.filter(subblock_id=subblock_id)
 
         if category_id:
-            queryset = queryset.filter(category_id=category_id)
+            queryset = queryset.filter(
+                models.Q(category_id=category_id)
+                | models.Q(subcategory_id=category_id)
+            )
+
+        if subcategory_id:
+            queryset = queryset.filter(subcategory_id=subcategory_id)
 
         return queryset
 

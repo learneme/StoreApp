@@ -8,7 +8,7 @@ from stock.models import Product
 from .models import (
     Cart, CartItem, CustomerAddress, CustomerContact, CustomerProfile,
     Delivery, Payment, ProductPriceHistory, Proforma, ProformaItem,
-    Sale, SaleItem, WishlistItem,
+    Sale, SaleItem, Wishlist, WishlistItem,
 )
 
 User = get_user_model()
@@ -111,6 +111,10 @@ class PublicProductSerializer(serializers.ModelSerializer):
     subblock_name_ar = serializers.CharField(source="subblock.name_ar", read_only=True)
     block_name = serializers.CharField(source="subblock.block.name", read_only=True)
     block_name_ar = serializers.CharField(source="subblock.block.name_ar", read_only=True)
+    category_name = serializers.CharField(source="category.name", read_only=True, default=None)
+    category_name_ar = serializers.CharField(source="category.name_ar", read_only=True, default=None)
+    subcategory_name = serializers.CharField(source="subcategory.name", read_only=True, default=None)
+    subcategory_name_ar = serializers.CharField(source="subcategory.name_ar", read_only=True, default=None)
     in_stock = serializers.SerializerMethodField()
     units_sold = serializers.SerializerMethodField()
 
@@ -119,7 +123,8 @@ class PublicProductSerializer(serializers.ModelSerializer):
         fields = [
             "id", "name", "name_ar", "reference", "image", "description", "description_ar",
             "quantity", "in_stock", "price", "subblock", "subblock_name", "subblock_name_ar",
-            "block_name", "block_name_ar", "units_sold",
+            "block_name", "block_name_ar", "category", "category_name", "category_name_ar",
+            "subcategory", "subcategory_name", "subcategory_name_ar", "units_sold",
         ]
         read_only_fields = fields
 
@@ -165,11 +170,73 @@ class StaffProductSerializer(serializers.ModelSerializer):
 class WishlistItemSerializer(serializers.ModelSerializer):
     product = PublicProductSerializer(read_only=True)
     product_id = serializers.PrimaryKeyRelatedField(source="product", queryset=Product.objects.all(), write_only=True)
+    line_total = serializers.SerializerMethodField()
 
     class Meta:
         model = WishlistItem
-        fields = ["id", "product", "product_id", "created_at"]
-        read_only_fields = ["id", "created_at"]
+        fields = ["id", "wishlist", "product", "product_id", "quantity", "line_total", "created_at"]
+        read_only_fields = ["id", "wishlist", "created_at"]
+
+    def get_line_total(self, obj):
+        return str(obj.product.price * obj.quantity)
+
+
+class WishlistSerializer(serializers.ModelSerializer):
+    items = WishlistItemSerializer(many=True, read_only=True)
+    item_count = serializers.SerializerMethodField()
+    subtotal = serializers.SerializerMethodField()
+    share_url = serializers.SerializerMethodField()
+    owner_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Wishlist
+        fields = [
+            "id", "name", "share_token", "share_url", "is_public", "items",
+            "item_count", "subtotal", "owner_name", "created_at", "updated_at",
+        ]
+        read_only_fields = ["id", "share_token", "share_url", "owner_name", "created_at", "updated_at"]
+
+    def validate_name(self, value):
+        request = self.context.get("request")
+        customer = getattr(self.instance, "customer", None)
+        if customer is None and request is not None and request.user.is_authenticated:
+            customer = request.user
+        if customer is not None:
+            duplicates = Wishlist.objects.filter(
+                customer=customer, name__iexact=value
+            ).exclude(pk=getattr(self.instance, "pk", None))
+            if duplicates.exists():
+                raise serializers.ValidationError(
+                    "You already have a wishlist with this name."
+                )
+        return value
+
+    def _share_path(self, obj):
+        return f"/store/wishlist/{obj.share_token}/"
+
+    def get_share_url(self, obj):
+        request = self.context.get("request")
+        path = self._share_path(obj)
+        return request.build_absolute_uri(path) if request else path
+
+    def get_item_count(self, obj):
+        return sum(item.quantity for item in obj.items.all())
+
+    def get_subtotal(self, obj):
+        return str(sum(item.product.price * item.quantity for item in obj.items.all()))
+
+    def get_owner_name(self, obj):
+        user = obj.customer
+        return user.get_full_name() or user.username
+
+
+class PublicWishlistSerializer(WishlistSerializer):
+    class Meta(WishlistSerializer.Meta):
+        fields = [
+            "id", "name", "share_token", "share_url", "items", "item_count",
+            "subtotal", "owner_name", "updated_at",
+        ]
+        read_only_fields = fields
 
 
 class CartItemSerializer(serializers.ModelSerializer):

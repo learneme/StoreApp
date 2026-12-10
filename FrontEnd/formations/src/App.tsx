@@ -6,7 +6,7 @@ import {
   ChevronDown, ChevronRight, CircleHelp, Clock3, Cpu, Download, Filter, GraduationCap, Grid2X2,
   Layers3, LayoutDashboard, Mail, Menu, Phone, Play, Plus, Search,
   Users, X, ClipboardCheck, BookMarked, CalendarCheck,
-  ChartNoAxesCombined, Edit3, Bot, Code2, Laptop,
+  ChartNoAxesCombined, Edit3, Bot, Code2, Laptop, Share2,
 } from "lucide-react";
 import { useI18n } from "./lib/i18n";
 import { SiteHeader, SiteFooter } from "../../shared/SiteChrome";
@@ -304,6 +304,20 @@ const dateTimeLabel = (value: string | null | undefined) => {
 const slugify = (value: string) => value.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
 const categoryIcon = (index: number) => [Grid2X2, Cpu, Bot, Code2, Laptop][index % 5];
 
+function shareLink(path: string): string {
+  return new URL(path, window.location.origin).href;
+}
+async function copyToClipboard(value: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+const formationShareHref = (slug: string) => `/formations/formation/${slug}/`;
+const programShareHref = (slug: string) => `/formations/program/${slug}/`;
+
 function videoEmbedUrl(value: string): string | null {
   if (!value) return null;
   try {
@@ -370,6 +384,8 @@ function App() {
   const [sort, setSort] = useState("title");
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState("Overview");
+  const [highlightProgram, setHighlightProgram] = useState<number | null>(null);
+  const deepLinkDone = useRef(false);
 
   const [wishlist, setWishlist] = useState<WishlistEntry[]>([]);
   const [myEnrollments, setMyEnrollments] = useState<Enrollment[]>([]);
@@ -476,6 +492,32 @@ function App() {
     if (role === "worker") void loadWorkerData();
   }, [role, loadStudentData, loadWorkerData]);
 
+  useEffect(() => {
+    if (deepLinkDone.current || loading || !formations.length) return;
+    const query = new URLSearchParams(window.location.search);
+    const formationSlug = window.location.pathname.match(/\/formations\/formation\/([^/]+)\/?$/)?.[1] || query.get("formation");
+    const programSlug = window.location.pathname.match(/\/formations\/program\/([^/]+)\/?$/)?.[1] || query.get("program");
+    if (formationSlug) {
+      const match = formations.find((item) => item.slug === decodeURIComponent(formationSlug));
+      if (match) {
+        deepLinkDone.current = true;
+        setSelectedId(match.id);
+        setActiveTab("Overview");
+        setView("detail");
+      }
+      return;
+    }
+    if (programSlug) {
+      const match = programs.find((item) => item.slug === decodeURIComponent(programSlug));
+      if (match) {
+        deepLinkDone.current = true;
+        setView("programs");
+        setHighlightProgram(match.id);
+        window.setTimeout(() => document.getElementById(`program-${match.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 120);
+      }
+    }
+  }, [loading, formations, programs]);
+
   const visibleFormations = useMemo(() => {
     const term = search.trim().toLowerCase();
     return formations.filter((formation) => {
@@ -499,6 +541,18 @@ function App() {
     setSelectedId(formation.id);
     setActiveTab("Overview");
     go("detail");
+  };
+
+  const shareFormation = async (formation: Formation) => {
+    const url = shareLink(formationShareHref(formation.slug));
+    const copied = await copyToClipboard(url);
+    notify(copied ? "success" : "info", copied ? "Formation link copied to your clipboard." : `Formation link: ${url}`);
+  };
+
+  const shareProgram = async (program: Program) => {
+    const url = shareLink(programShareHref(program.slug));
+    const copied = await copyToClipboard(url);
+    notify(copied ? "success" : "info", copied ? "Program link copied to your clipboard." : `Program link: ${url}`);
   };
 
   const runMutation = async (work: () => Promise<unknown>, success: string) => {
@@ -628,7 +682,7 @@ function App() {
           <div className="category-row">{categoryChoices.map((item, index) => { const Icon = categoryIcon(index); return <button key={item.id || "all"} className={`category-pill ${categoryFilter === item.id ? "active" : ""}`} onClick={() => setCategoryFilter(item.id)}><Icon size={15} /> {item.name}</button>; })}</div>
           {error && <div className="inline-error">{error}</div>}
           <div className="results-meta"><span><b>{loading ? "…" : visibleFormations.length}</b> formations</span></div>
-          {visibleFormations.length ? <div className="formation-grid">{visibleFormations.map((formation) => <FormationCard key={formation.id} formation={formation} canSave={role === "student"} saved={wishlist.some((item) => item.formation === formation.id)} onOpen={() => openFormation(formation)} onSave={() => void toggleWishlist(formation)} />)}</div> : !loading && <EmptyState title="No formations found" body="Try a different search or clear your filters." action={() => { setSearch(""); setCategoryFilter(""); setLevelFilter(""); setTagFilter(""); }} />}
+          {visibleFormations.length ? <div className="formation-grid">{visibleFormations.map((formation) => <FormationCard key={formation.id} formation={formation} canSave={role === "student"} saved={wishlist.some((item) => item.formation === formation.id)} onOpen={() => openFormation(formation)} onSave={() => void toggleWishlist(formation)} onShare={() => void shareFormation(formation)} />)}</div> : !loading && <EmptyState title="No formations found" body="Try a different search or clear your filters." action={() => { setSearch(""); setCategoryFilter(""); setLevelFilter(""); setTagFilter(""); }} />}
         </section>
         <section className="formation-program-note section-wrap"><div><h2>Looking for a longer learning path?</h2><p>Programs bring related formations together in a structured sequence.</p></div><button className="outline-btn" onClick={() => go("programs")}>View programs <ArrowRight size={16} /></button></section>
         <section className="why-section section-wrap" id="why"><div className="section-heading"><div><div className="eyebrow">THE LEARN ME WAY</div><h2>Knowledge is good.<br /><span>Knowing how is better.</span></h2></div><p className="heading-side">We believe the best way to learn is to get your hands busy, ask better questions, and turn ideas into things that work.</p></div><div className="why-grid"><WhyCard icon={<Cpu />} number="01" title="Learn by doing" text="Work with real tools, components and technology—not just slides." /><WhyCard icon={<Users />} number="02" title="Learn together" text="Grow with supportive instructors and a community of curious minds." /><WhyCard icon={<Award />} number="03" title="Build confidence" text="Finish with practical projects that show what you can do." /></div></section>
@@ -637,7 +691,7 @@ function App() {
       {view === "programs" && <main className="inner-page section-wrap">
         <div className="breadcrumb"><button onClick={() => go("discover")}>Home</button><ChevronRight size={14} /> Programs</div>
         <div className="page-intro"><div className="eyebrow">LEARNING JOURNEYS</div><h1>Go beyond a single <span>formation.</span></h1><p>Programs connect formations into a clear path, so every new skill builds on the last.</p></div>
-            {programs.some(program => program.is_published) ? <div className="program-grid">{programs.filter(program => program.is_published).map((program) => <ProgramCard key={program.id} program={program} formations={formations} onOpen={openFormation} />)}</div> : <EmptyState title="No published programs yet" body="Learning programs will appear here when the school publishes them." action={() => go("discover")} />}
+            {programs.some(program => program.is_published) ? <div className="program-grid">{programs.filter(program => program.is_published).map((program) => <ProgramCard key={program.id} program={program} formations={formations} onOpen={openFormation} onShare={() => void shareProgram(program)} highlighted={highlightProgram === program.id} />)}</div> : <EmptyState title="No published programs yet" body="Learning programs will appear here when the school publishes them." action={() => go("discover")} />}
       </main>}
 
       {view === "detail" && selected && <FormationDetail
@@ -650,6 +704,7 @@ function App() {
         onBack={() => go("discover")}
         onApply={() => setApplyFormation(selected)}
         onSave={() => void toggleWishlist(selected)}
+        onShare={() => void shareFormation(selected)}
         canSave={role === "student"}
       />}
 
@@ -681,7 +736,7 @@ function App() {
   </div>;
 }
 
-function FormationCard({ formation, saved, onOpen, onSave, canSave = false }: { formation: Formation; saved: boolean; onOpen: () => void; onSave: () => void; canSave?: boolean }) {
+function FormationCard({ formation, saved, onOpen, onSave, onShare, canSave = false }: { formation: Formation; saved: boolean; onOpen: () => void; onSave: () => void; onShare: () => void; canSave?: boolean }) {
   const category = localized(formation.categories[0], "name") || "Formation";
   return <article className={`formation-card ${!formation.image ? "formation-text-card" : ""}`}>
     <div className={`card-image ${!formation.image ? "no-photo" : ""}`}>
@@ -695,13 +750,13 @@ function FormationCard({ formation, saved, onOpen, onSave, canSave = false }: { 
       <p>{localized(formation, "short_description") || localized(formation, "description")}</p>
       <div className="tag-row">{formation.tags.slice(0, 3).map((tag) => <span key={tag.id}>#{localized(tag, "name")}</span>)}</div>
       {formation.teacher_name && <p><span>Teacher</span>: <span data-no-translate>{formation.teacher_name}</span></p>}
-      <div className="card-footer"><div><small>FORMATION PRICE</small><strong>{money(formation.price)}</strong>{Number(formation.entrance_fee) > 0 && <small>Entrance {money(formation.entrance_fee)}</small>}</div><button className="card-arrow" onClick={onOpen} aria-label={`View ${localized(formation, "title")}`}><ArrowUpRight size={19} /></button></div>
+      <div className="card-footer"><div><small>FORMATION PRICE</small><strong>{money(formation.price)}</strong>{Number(formation.entrance_fee) > 0 && <small>Entrance {money(formation.entrance_fee)}</small>}</div><div className="card-footer-actions"><button className="card-share" type="button" onClick={onShare} aria-label={`Share ${localized(formation, "title")}`} title="Copy shareable link"><Share2 size={16} /></button><button className="card-arrow" onClick={onOpen} aria-label={`View ${localized(formation, "title")}`}><ArrowUpRight size={19} /></button></div></div>
     </div>
   </article>;
 }
 
-function ProgramCard({ program, formations, onOpen }: { program: Program; formations: Formation[]; onOpen: (formation: Formation) => void }) {
-  return <article className={`program-card ${!program.image ? "program-text-card" : ""}`}>
+function ProgramCard({ program, formations, onOpen, onShare, highlighted = false }: { program: Program; formations: Formation[]; onOpen: (formation: Formation) => void; onShare: () => void; highlighted?: boolean }) {
+  return <article id={`program-${program.id}`} className={`program-card ${!program.image ? "program-text-card" : ""} ${highlighted ? "program-highlighted" : ""}`}>
     {program.image && <div className="program-image"><img src={mediaUrl(program.image)} alt={localized(program, "title")} loading="lazy" /></div>}
     <div className="program-body">
       <div className="program-level">{program.formations.length} formations</div>
@@ -709,14 +764,14 @@ function ProgramCard({ program, formations, onOpen }: { program: Program; format
       <h4>{money(program.price)}</h4>
       <p>{localized(program, "description") || "A structured path built from related formations."}</p>
       <div className="program-members">{program.formations.map((item, index) => <button key={item.id} onClick={() => { const match = formations.find((formation) => formation.id === item.id); if (match) onOpen(match); }}><span>0{index + 1}</span>{localized(item, "title")}<ArrowUpRight size={14} /></button>)}</div>
-      <div className="program-price"><div><small>PROGRAM PRICE</small><strong>{money(program.price)}</strong></div><span>{program.formations.length} formations</span></div>
+      <div className="program-price"><div><small>PROGRAM PRICE</small><strong>{money(program.price)}</strong></div><button className="card-share" type="button" onClick={onShare} aria-label={`Share ${localized(program, "title")}`} title="Copy shareable link"><Share2 size={15} /> Share</button></div>
     </div>
   </article>;
 }
 
-function FormationDetail({ formation, seasons, programs, activeTab, setActiveTab, onBack, onApply, onSave, saved, canSave }: {
+function FormationDetail({ formation, seasons, programs, activeTab, setActiveTab, onBack, onApply, onSave, onShare, saved, canSave }: {
   formation: Formation; seasons: Season[]; programs: Program[]; activeTab: string; setActiveTab: (value: string) => void;
-  onBack: () => void; onApply: () => void; onSave: () => void; saved: boolean; canSave: boolean;
+  onBack: () => void; onApply: () => void; onSave: () => void; onShare: () => void; saved: boolean; canSave: boolean;
 }) {
   const program = programs.find((item) => item.formations.some((link) => link.id === formation.id));
   const embed = videoEmbedUrl(formation.video_url);
@@ -728,7 +783,7 @@ function FormationDetail({ formation, seasons, programs, activeTab, setActiveTab
         <h1>{localized(formation, "title")}</h1>
         <p>{localized(formation, "description")}</p>
         <div className="detail-stats"><span><Clock3 />{formation.duration_hours} total hours</span><span><CalendarDays />{formation.duration_weeks ? `${formation.duration_weeks} weeks` : "Flexible weeks"}</span><span><GraduationCap />Practical projects</span></div>
-        <div className="detail-cta"><button className="btn btn-primary" onClick={onApply}>Apply for this formation <ArrowRight size={17} /></button>{canSave && <button className={`outline-btn ${saved ? "saved-outline" : ""}`} onClick={onSave}><BookMarked size={16} />{saved ? "Saved" : "Save for later"}</button>}</div>
+        <div className="detail-cta"><button className="btn btn-primary" onClick={onApply}>Apply for this formation <ArrowRight size={17} /></button>{canSave && <button className={`outline-btn ${saved ? "saved-outline" : ""}`} onClick={onSave}><BookMarked size={16} />{saved ? "Saved" : "Save for later"}</button>}<button className="outline-btn" onClick={onShare}><Share2 size={16} /> Share</button></div>
       </div>
       <div className={`detail-visual ${!formation.image ? "detail-no-photo" : ""}`}>
         {formation.image && <img src={mediaUrl(formation.image)} alt={localized(formation, "title")} />}

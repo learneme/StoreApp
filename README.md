@@ -10,6 +10,8 @@ Staff are Django users with the staff flag. Students and shop customers are norm
 
 - As a visitor, I want to browse formations and programs, so I can see what the school teaches and what it costs.
 - As a visitor, I want to open one formation or program, so I can read the description, the price, and the entrance fee before I apply.
+- As a visitor, I want a stable share link for every article, product, formation and program, so I can send one item to someone else.
+- As a visitor, I want to switch between a light and dark interface, so the site is comfortable day or night.
 
 ### Student
 
@@ -31,6 +33,8 @@ Staff are Django users with the staff flag. Students and shop customers are norm
 ### Shop customer
 
 - As a customer, I want to register as a person or a company, so the shop has my phone and address.
+- As a customer, I want several named wishlists with product quantities, so I can plan different projects separately.
+- As a customer, I want a public link to a wishlist, so anyone can see the products, quantities, prices and total without an account.
 - As a customer, I want to browse products, save a wishlist, and check out a cart, so I can buy components.
 - As a customer, I want to see my orders, payments, and deliveries, so I know what is still open.
 
@@ -98,6 +102,28 @@ native language support.
 After upgrading, run `python manage.py migrate` for the teacher/session fields.
 Build each frontend with `npm ci && npm run build` from its directory, then run
 `python manage.py collectstatic --noinput`. Backend checks: `python manage.py test`.
+
+## Sharing, filters and appearance
+
+- **Share links**: every article (`/articles/<slug>/`), product
+  (`/store/product/<id>/`), formation (`/formations/formation/<slug>/`) and
+  program (`/formations/program/<slug>/`) has a permanent public address. The
+  cards and detail pages include a share button that copies the link.
+- **Wishlist sharing**: each customer can keep several named wishlists. The
+  share button creates a public address
+  (`/store/wishlist/<token>/`) that shows products, quantities, prices and the
+  total to anyone, even without an account. Wishlists can also be marked private.
+- **Article discovery**: the library loads a first page of articles, then offers
+  “load more”. Category and tag filters are searchable multi-selects, support
+  inline creation in the editor, and the manager can filter by the same values.
+- **Shop and warehouse filters**: products carry a top-level category and an
+  optional subcategory; visitors can filter the shop by either. Staff create,
+  edit and delete blocks, sub-blocks, categories, subcategories and products in
+  modal dialogs, and can filter products by block/sub-block as well.
+- **Dark mode**: the header toggle switches between light and dark, remembers the
+  choice in `localStorage` (`learnme:theme`), and applies the same theme across
+  all seven apps. Visitors who never choose a theme follow their operating
+  system preference.
 
 ## App guides
 

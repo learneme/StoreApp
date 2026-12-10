@@ -38,5 +38,8 @@ urlpatterns = [
     path("api/students/register/", StudentRegistrationView.as_view(), name="student-register"),
     path("api/students/me/", StudentMeView.as_view(), name="student-me"),
     path("api/", include(router.urls)),
+    # Friendly deep links for sharing a formation or program; rendered by the SPA.
+    path("formation/<slug:slug>/", views.index, name="formation-detail"),
+    path("program/<slug:slug>/", views.index, name="program-detail"),
     path('', views.index, name='index'),
 ]

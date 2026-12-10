@@ -7,6 +7,7 @@ import { SiteHeader, SiteFooter } from '../../shared/SiteChrome'
 import { allPages, api, articleHref, editHref, errorMessage, home } from './lib/api'
 import type { Article, Page, Stats, Taxonomy, User } from './types'
 import ArticleCard, { Cover } from './components/ArticleCard'
+import TaxonomySelect from './components/TaxonomySelect'
 import { articleLanguage, articleText, dateLabel } from './lib/article'
 import './App.css'
 
@@ -37,46 +38,82 @@ function Library({ categories, tags }: { categories: Taxonomy[]; tags: Taxonomy[
   const tr = (en: string, ar: string) => lang === 'ar' ? ar : translate(en, lang)
   const [search, setSearch] = useState(params.get('q') || '')
   const [query, setQuery] = useState(search)
-  const [category, setCategory] = useState(params.get('category') || '')
-  const [tag, setTag] = useState(params.get('tag') || '')
+  const [categorySlugs, setCategorySlugs] = useState<string[]>(() => (params.get('category') || '').split(',').filter(Boolean))
+  const [tagSlugs, setTagSlugs] = useState<string[]>(() => (params.get('tag') || '').split(',').filter(Boolean))
   const [language, setLanguage] = useState(params.get('language') || '')
   const [ordering, setOrdering] = useState(params.get('ordering') || '-published_at')
-  const [page, setPage] = useState(Number(params.get('page')) > 0 ? Number(params.get('page')) : 1)
-  const [result, setResult] = useState<Remote<Page<Article>> | null>(null)
-  const [featured, setFeatured] = useState<Article | null>(null)
+  const [page, setPage] = useState(1)
+  const [articles, setArticles] = useState<Article[]>([])
+  const [total, setTotal] = useState(0)
+  const [hasMore, setHasMore] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
+  const [featured, setFeatured] = useState<Article | null>(null)
   const [showFilters, setShowFilters] = useState(false)
-  const requestKey = JSON.stringify([query, category, tag, language, ordering, page, retry])
-  const loading = result?.key !== requestKey
-  const data = loading ? null : result?.value
-  const error = loading ? '' : result?.error
+  const categoryKey = categorySlugs.join(',')
+  const tagKey = tagSlugs.join(',')
+  const filtered = Boolean(query || categorySlugs.length || tagSlugs.length || language)
+
   useEffect(() => {
     const timeout = window.setTimeout(() => {
-      setQuery(search)
-      if (query !== search) setPage(1)
+      if (search !== query) {
+        setQuery(search)
+        setPage(1)
+        setArticles([])
+      }
     }, 300)
     return () => window.clearTimeout(timeout)
   }, [search, query])
+
   useEffect(() => {
     const controller = new AbortController()
-    const queryParams = new URLSearchParams({ q: query, category, tag, language, ordering, page: String(page), status: 'live' })
+    const first = page === 1
+    if (first) setLoading(true)
+    else setLoadingMore(true)
+    setError('')
+    const queryParams = new URLSearchParams({ q: query, language, ordering, page: String(page), status: 'live' })
+    if (categoryKey) queryParams.set('category', categoryKey)
+    if (tagKey) queryParams.set('tag', tagKey)
     const visibleParams = new URLSearchParams(queryParams)
     visibleParams.delete('status')
     for (const [key, value] of [...visibleParams.entries()]) if (!value || (key === 'page' && value === '1')) visibleParams.delete(key)
     window.history.replaceState(null, '', `${home}?${visibleParams}`)
     api<Page<Article>>(`/articles/?${queryParams}`, { signal: controller.signal })
-      .then(value => setResult({ key: requestKey, value, error: '' }))
-      .catch(err => { if (!controller.signal.aborted) setResult({ key: requestKey, value: null, error: errorMessage(err) }) })
+      .then(value => {
+        if (controller.signal.aborted) return
+        setArticles(current => first ? value.results : [...current, ...value.results])
+        setTotal(value.count)
+        setHasMore(Boolean(value.next))
+      })
+      .catch(err => { if (!controller.signal.aborted) setError(errorMessage(err)) })
+      .finally(() => { if (!controller.signal.aborted) { setLoading(false); setLoadingMore(false) } })
     return () => controller.abort()
-  }, [query, category, tag, language, ordering, page, requestKey])
+  }, [query, categoryKey, tagKey, language, ordering, page, retry])
+
   useEffect(() => {
     const controller = new AbortController()
     api<Article | null>('/articles/featured/', { signal: controller.signal }).then(setFeatured).catch(() => {})
     return () => controller.abort()
   }, [])
-  const filtered = Boolean(query || category || tag || language)
-  const reset = () => { setSearch(''); setQuery(''); setCategory(''); setTag(''); setLanguage(''); setPage(1) }
-  const changeFilter = (setter: (value: string) => void, value: string) => { setter(value); setPage(1) }
+
+  function changeCategories(values: string[]) {
+    setCategorySlugs(values)
+    setPage(1)
+    setArticles([])
+  }
+  function changeTags(values: string[]) {
+    setTagSlugs(values)
+    setPage(1)
+    setArticles([])
+  }
+  const reset = () => {
+    setSearch(''); setQuery(''); setCategorySlugs([]); setTagSlugs([]); setLanguage(''); setPage(1); setArticles([])
+  }
+  const selectedCategories = categories.filter(item => categorySlugs.includes(item.slug))
+  const selectedTags = tags.filter(item => tagSlugs.includes(item.slug))
+
   return <main data-no-translate>
     <section className="blog-hero">
       <div className="lm-wrap">
@@ -88,29 +125,56 @@ function Library({ categories, tags }: { categories: Taxonomy[]; tags: Taxonomy[
     <section className="lm-wrap library-section" id="library">
       <div className="library-heading"><div><h2>{tr('All articles', 'كل المقالات')}</h2></div>
         <div className="search-box"><Search size={19} /><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder={tr('Search ideas, topics, articles…', 'ابحث عن أفكار، مواضيع، مقالات…')} aria-label={tr('Search articles', 'البحث عن مقالات')} /></div></div>
+
       <div className="category-bar">
         <div className="category-pills">
-          <button className={!category ? 'active' : ''} onClick={() => changeFilter(setCategory, '')}>{tr('All stories', 'كل المقالات')}</button>
-          {categories.map(item => <button key={item.id} className={category === item.slug ? 'active' : ''} onClick={() => changeFilter(setCategory, item.slug)}>{lang === 'ar' ? item.name_ar || item.name : item.name} <small>{item.article_count || 0}</small></button>)}
+          <button className={!filtered ? 'active' : ''} onClick={reset}>{tr('All stories', 'كل المقالات')}</button>
         </div>
-        <button className={`filter-toggle ${showFilters || tag || language ? 'active' : ''}`} aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}><SlidersHorizontal size={16} />{tr('Filters', 'تصفية')}</button>
+        <button className={`filter-toggle ${showFilters || filtered ? 'active' : ''}`} aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}><SlidersHorizontal size={16} />{tr('Filters', 'تصفية')}</button>
       </div>
-      {showFilters && <div className="filter-panel">
-        <label>{tr('Language', 'اللغة')}<select value={language} onChange={event => changeFilter(setLanguage, event.target.value)}>
+
+      {showFilters && <div className="filter-panel taxonomy-filter-panel">
+        <TaxonomySelect
+          compact
+          label={tr('Categories', 'التصنيفات')}
+          options={categories}
+          selected={categorySlugs}
+          onChange={changeCategories}
+          keyOf={item => item.slug}
+          placeholder={tr('All categories', 'كل التصنيفات')}
+        />
+        <TaxonomySelect
+          compact
+          label={tr('Tags', 'الوسوم')}
+          options={tags}
+          selected={tagSlugs}
+          onChange={changeTags}
+          keyOf={item => item.slug}
+          placeholder={tr('All tags', 'كل الوسوم')}
+        />
+        <label>{tr('Language', 'اللغة')}<select value={language} onChange={event => { setLanguage(event.target.value); setPage(1); setArticles([]) }}>
           <option value="">{tr('All languages', 'كل اللغات')}</option><option value="en">English</option><option value="ar">العربية</option><option value="both">{tr('Bilingual', 'ثنائي اللغة')}</option>
         </select></label>
-        <label>{tr('Tag', 'الوسم')}<select value={tag} onChange={event => changeFilter(setTag, event.target.value)}>
-          <option value="">{tr('All tags', 'كل الوسوم')}</option>{tags.map(item => <option key={item.id} value={item.slug}>{lang === 'ar' ? item.name_ar || item.name : item.name}</option>)}
-        </select></label>
-        <label>{tr('Sort by', 'ترتيب حسب')}<select value={ordering} onChange={event => changeFilter(setOrdering, event.target.value)}>
+        <label>{tr('Sort by', 'ترتيب حسب')}<select value={ordering} onChange={event => { setOrdering(event.target.value); setPage(1); setArticles([]) }}>
           <option value="-published_at">{tr('Newest first', 'الأحدث أولاً')}</option><option value="published_at">{tr('Oldest first', 'الأقدم أولاً')}</option><option value="title">{tr('Title', 'العنوان')}</option>
         </select></label>
       </div>}
-      <div className="results-heading"><span aria-live="polite">{loading ? tr('Finding stories…', 'جارٍ البحث…') : `${data?.count || 0} ${tr('articles to explore', 'مقال للاستكشاف')}`}</span>
-        {filtered && <button className="text-btn" onClick={reset}><X size={14} /> {tr('Clear filters', 'مسح التصفية')}</button>}</div>
-      {error ? <ErrorNotice message={error} retry={() => setRetry(value => value + 1)} /> : loading ? <Loading /> : data?.results.length
-        ? <><div className="article-grid">{data.results.map(article => <ArticleCard key={article.id} article={article} />)}</div>
-          <Pagination page={page} count={data.count} next={Boolean(data.next)} onPage={value => { setPage(value); document.getElementById('library')?.scrollIntoView() }} /></>
+
+      {filtered && <div className="applied-filters">
+        {selectedCategories.map(item => <button className="filter-chip" key={item.id} onClick={() => changeCategories(categorySlugs.filter(slug => slug !== item.slug))}>{lang === 'ar' ? item.name_ar || item.name : item.name}<X size={13} /></button>)}
+        {selectedTags.map(item => <button className="filter-chip" key={item.id} onClick={() => changeTags(tagSlugs.filter(slug => slug !== item.slug))}>#{lang === 'ar' ? item.name_ar || item.name : item.name}<X size={13} /></button>)}
+        {language && <button className="filter-chip" onClick={() => { setLanguage(''); setPage(1); setArticles([]) }}>{language === 'both' ? tr('Bilingual', 'ثنائي اللغة') : language.toUpperCase()}<X size={13} /></button>}
+        {query && <button className="filter-chip" onClick={() => { setSearch(''); setQuery(''); setPage(1); setArticles([]) }}>“{query}”<X size={13} /></button>}
+        <button className="text-btn" onClick={reset}><X size={14} /> {tr('Clear filters', 'مسح التصفية')}</button>
+      </div>}
+
+      <div className="results-heading"><span aria-live="polite">{loading ? tr('Finding stories…', 'جارٍ البحث…') : `${total} ${tr('articles to explore', 'مقال للاستكشاف')}`}</span></div>
+      {error ? <ErrorNotice message={error} retry={() => setRetry(value => value + 1)} /> : loading ? <Loading /> : articles.length
+        ? <><div className="article-grid">{articles.map(article => <ArticleCard key={article.id} article={article} showTaxonomy={Boolean(categorySlugs.length)} />)}</div>
+          <div className="load-more-row">
+            <small>{tr('Showing', 'عرض')} {articles.length} / {total}</small>
+            {hasMore && <button className="btn btn-outline" disabled={loadingMore} onClick={() => setPage(value => value + 1)}>{loadingMore ? tr('Loading…', 'جارٍ التحميل…') : tr('Load more articles', 'تحميل المزيد من المقالات')}</button>}
+          </div></>
         : <div className="empty-state"><BookOpen size={38} /><h3>{filtered ? tr('No stories found.', 'لم نجد مقالات.') : tr('The next chapter is coming.', 'الفصل القادم قريباً.')}</h3>
           <p>{filtered ? tr('Try another search or explore a different topic.', 'جرّب بحثاً آخر أو استكشف موضوعاً مختلفاً.') : tr('New guides and stories will appear here as they are published.', 'ستظهر الأدلة والمقالات الجديدة هنا عند نشرها.')}</p>
           {filtered && <button className="btn btn-outline btn-small" onClick={reset}>{tr('Show all articles', 'عرض كل المقالات')}</button>}</div>}
@@ -191,20 +255,24 @@ function Reader({ article, canEdit }: { article: Article; canEdit: boolean }) {
   </main>
 }
 
-function Manage() {
+function Manage({ categories, tags }: { categories: Taxonomy[]; tags: Taxonomy[] }) {
   const { lang } = useI18n()
   const tr = (en: string, ar: string) => lang === 'ar' ? ar : translate(en, lang)
   const [status, setStatus] = useState('all')
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
+  const [categorySlugs, setCategorySlugs] = useState<string[]>([])
+  const [tagSlugs, setTagSlugs] = useState<string[]>([])
   const [result, setResult] = useState<Remote<{ articles: Page<Article>; stats: Stats }> | null>(null)
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
   const [busy, setBusy] = useState<number | null>(null)
   const [deleting, setDeleting] = useState<number | null>(null)
   const [now] = useState(() => Date.now())
-  const requestKey = JSON.stringify([status, query, page, revision])
+  const categoryKey = categorySlugs.join(',')
+  const tagKey = tagSlugs.join(',')
+  const requestKey = JSON.stringify([status, query, page, categoryKey, tagKey, revision])
   const loading = result?.key !== requestKey
   const data = loading ? null : result?.value?.articles
   const stats = result?.value?.stats
@@ -214,13 +282,16 @@ function Manage() {
   }, [search])
   useEffect(() => {
     const controller = new AbortController()
+    const queryParams = new URLSearchParams({ status, q: query, page: String(page), ordering: '-updated_at' })
+    if (categoryKey) queryParams.set('category', categoryKey)
+    if (tagKey) queryParams.set('tag', tagKey)
     Promise.all([
-      api<Page<Article>>(`/articles/?${new URLSearchParams({ status, q: query, page: String(page), ordering: '-updated_at' })}`, { signal: controller.signal }),
+      api<Page<Article>>(`/articles/?${queryParams}`, { signal: controller.signal }),
       api<Stats>('/articles/meta/', { signal: controller.signal }),
     ]).then(([articles, summary]) => setResult({ key: requestKey, value: { articles, stats: summary }, error: '' }))
       .catch(err => { if (!controller.signal.aborted) setResult({ key: requestKey, value: null, error: errorMessage(err) }) })
     return () => controller.abort()
-  }, [status, query, page, requestKey])
+  }, [status, query, page, categoryKey, tagKey, requestKey])
   async function mutate(article: Article, action: 'feature' | 'delete') {
     setBusy(article.id); setError('')
     try {
@@ -241,6 +312,11 @@ function Manage() {
     <div className="manage-filters"><div className="category-pills">{[['all', tr('All', 'الكل')], ['live', tr('Published', 'منشور')], ['draft', tr('Drafts', 'مسودات')], ['scheduled', tr('Scheduled', 'مجدول')]].map(([value, label]) =>
       <button key={value} className={status === value ? 'active' : ''} onClick={() => { setStatus(value); setPage(1) }}>{label}</button>)}</div>
       <div className="search-box"><Search size={18} /><input type="search" aria-label="Search your articles" placeholder={tr('Search your articles…', 'ابحث في مقالاتك…')} value={search} onChange={event => setSearch(event.target.value)} /></div></div>
+    <div className="manage-taxonomy-filters">
+      <TaxonomySelect compact label={tr('Filter by category', 'تصفية حسب التصنيف')} options={categories} selected={categorySlugs} onChange={values => { setCategorySlugs(values); setPage(1) }} keyOf={item => item.slug} placeholder={tr('All categories', 'كل التصنيفات')} />
+      <TaxonomySelect compact label={tr('Filter by tag', 'تصفية حسب الوسم')} options={tags} selected={tagSlugs} onChange={values => { setTagSlugs(values); setPage(1) }} keyOf={item => item.slug} placeholder={tr('All tags', 'كل الوسوم')} />
+      {(categorySlugs.length > 0 || tagSlugs.length > 0) && <button className="text-btn" onClick={() => { setCategorySlugs([]); setTagSlugs([]); setPage(1) }}><X size={14} /> {tr('Clear taxonomy filters', 'مسح تصفية التصنيفات')}</button>}
+    </div>
     {(error || (!loading && result?.error)) && <ErrorNotice message={error || result?.error || ''} retry={() => { setError(''); setRevision(value => value + 1) }} />}
     {loading ? <Loading /> : <div className="manage-list">
       {data?.results.map(article => {
@@ -313,7 +389,7 @@ export default function App() {
   else if (editing) body = !taxonomiesReady
     ? taxonomyError ? <div className="lm-wrap error-page"><ErrorNotice message={taxonomyError} retry={() => setRevision(value => value + 1)} /></div> : <Loading />
     : <Suspense fallback={<Loading />}><ArticleEditor article={article || undefined} categories={categories} tags={tags} /></Suspense>
-  else if (view === 'manage') body = <Manage />
+  else if (view === 'manage') body = <Manage categories={categories} tags={tags} />
   else if (article) body = <Reader article={article} canEdit={canEdit} />
   else body = <>{taxonomyError && <div className="lm-wrap"><ErrorNotice message={taxonomyError} retry={() => setRevision(value => value + 1)} /></div>}<Library categories={categories} tags={tags} /></>
   return <div className="lm-page blog-page" id="top">

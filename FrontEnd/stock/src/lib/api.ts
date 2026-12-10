@@ -110,6 +110,12 @@ export const stockApi = {
       body: JSON.stringify(data),
     });
   },
+  saveSubblock<T>(data: Record<string, unknown>, id?: number): Promise<T> {
+    return this.saveLocation<T>("subblocks", data, id);
+  },
+  saveBlock<T>(data: Record<string, unknown>, id?: number): Promise<T> {
+    return this.saveLocation<T>("blocks", data, id);
+  },
   deleteCategory(id: number) {
     return request(`${API_ROOT}/product-categories/${id}/`, { method: "DELETE" });
   },

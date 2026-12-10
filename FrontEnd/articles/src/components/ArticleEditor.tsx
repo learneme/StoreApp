@@ -7,6 +7,7 @@ import { api, articleHref, errorMessage, home } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { translate } from '../../../shared/localizer'
 import RichTextEditor from './RichTextEditor'
+import TaxonomySelect from './TaxonomySelect'
 
 type Draft = {
   title: string; title_ar: string; summary: string; summary_ar: string
@@ -36,16 +37,12 @@ export default function ArticleEditor({ article, categories: initialCategories, 
   const [tab, setTab] = useState<'en' | 'ar'>(article?.language === 'ar' ? 'ar' : 'en')
   const [categories, setCategories] = useState(initialCategories)
   const [tags, setTags] = useState(initialTags)
-  const [taxonomyKind, setTaxonomyKind] = useState<'categories' | 'tags' | null>(null)
-  const [taxonomyName, setTaxonomyName] = useState('')
-  const [taxonomyArabic, setTaxonomyArabic] = useState('')
   const [image, setImage] = useState<File | null>(null)
   const [removeImage, setRemoveImage] = useState(false)
   const [uploadedPreview, setUploadedPreview] = useState('')
   const imagePreview = uploadedPreview || (removeImage ? '' : article?.image || '')
   const [preview, setPreview] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [taxonomyBusy, setTaxonomyBusy] = useState(false)
   const [error, setError] = useState('')
   const dirty = useRef(false)
   const saved = useRef(false)
@@ -64,20 +61,16 @@ export default function ArticleEditor({ article, categories: initialCategories, 
     return () => { if (uploadedPreview) URL.revokeObjectURL(uploadedPreview) }
   }, [uploadedPreview])
 
-  const toggle = (key: 'category_ids' | 'tag_ids', id: number) => field(key,
-    draft[key].includes(id) ? draft[key].filter(value => value !== id) : [...draft[key], id])
-
-  async function createTaxonomy() {
-    if (!taxonomyKind || !taxonomyName.trim()) return
-    setTaxonomyBusy(true); setError('')
+  async function createTaxonomy(kind: 'categories' | 'tags', name: string) {
+    setError('')
     try {
-      const item = await api<Taxonomy>(`/${taxonomyKind}/`, {
-        method: 'POST', body: JSON.stringify({ name: taxonomyName.trim(), name_ar: taxonomyArabic.trim() }),
+      const item = await api<Taxonomy>(`/${kind}/`, {
+        method: 'POST', body: JSON.stringify({ name, name_ar: '' }),
       })
-      if (taxonomyKind === 'categories') { setCategories(current => [...current, item]); field('category_ids', [...draft.category_ids, item.id]) }
-      else { setTags(current => [...current, item]); field('tag_ids', [...draft.tag_ids, item.id]) }
-      setTaxonomyKind(null); setTaxonomyName(''); setTaxonomyArabic('')
-    } catch (err) { setError(errorMessage(err)) } finally { setTaxonomyBusy(false) }
+      if (kind === 'categories') setCategories(current => [...current, item])
+      else setTags(current => [...current, item])
+      return item
+    } catch (err) { setError(errorMessage(err)); return null }
   }
 
   async function save(publish: boolean) {
@@ -180,29 +173,30 @@ export default function ArticleEditor({ article, categories: initialCategories, 
               <small className="help-text">{translate('JPG, PNG, WebP, GIF · 8 MB', lang)}</small>
               <label>{tr('Image description', 'وصف الصورة')} ({tab.toUpperCase()})<input maxLength={240} dir={tab === 'ar' ? 'rtl' : 'ltr'} value={draft[altKey]} onChange={event => field(altKey, event.target.value)} /></label>
             </section>
-            {(['categories', 'tags'] as const).map(kind => <section className="panel" key={kind}>
-              <div className="panel-heading"><h2>{kind === 'categories' ? tr('Categories', 'التصنيفات') : tr('Tags', 'الوسوم')}</h2>
-                <button type="button" className="text-btn" onClick={() => { setTaxonomyKind(kind); setTaxonomyName(''); setTaxonomyArabic('') }}>+ {tr('New', 'جديد')}</button></div>
-              <div className="taxonomy-options">
-                {(kind === 'categories' ? categories : tags).map(item =>
-                  <label className="check-label" key={item.id}><input type="checkbox"
-                    checked={draft[kind === 'categories' ? 'category_ids' : 'tag_ids'].includes(item.id)}
-                    onChange={() => toggle(kind === 'categories' ? 'category_ids' : 'tag_ids', item.id)} />
-                    {lang === 'ar' ? item.name_ar || item.name : item.name}</label>)}
-                {!(kind === 'categories' ? categories : tags).length && <p className="help-text">{tr('Add your first one above.', 'أضف أول عنصر من الزر أعلاه.')}</p>}
-              </div>
-              {taxonomyKind === kind && <div className="taxonomy-create" onKeyDown={event => {
-                if (event.key === 'Enter' && (event.target as HTMLElement).tagName === 'INPUT') {
-                  event.preventDefault()
-                  if (!taxonomyBusy) void createTaxonomy()
-                }
-              }}>
-                <label>{tr('Name', 'الاسم')}<input value={taxonomyName} maxLength={kind === 'tags' ? 80 : 120} onChange={event => setTaxonomyName(event.target.value)} /></label>
-                <label>{tr('Arabic name (optional)', 'الاسم بالعربية (اختياري)')}<input dir="rtl" value={taxonomyArabic} maxLength={kind === 'tags' ? 80 : 120} onChange={event => setTaxonomyArabic(event.target.value)} /></label>
-                <div className="button-row"><button type="button" className="btn btn-primary btn-small" disabled={taxonomyBusy || !taxonomyName.trim()} onClick={() => void createTaxonomy()}>{tr('Add', 'إضافة')}</button>
-                  <button type="button" className="text-btn" onClick={() => setTaxonomyKind(null)}>{tr('Cancel', 'إلغاء')}</button></div>
-              </div>}
-            </section>)}
+            <section className="panel">
+              <TaxonomySelect
+                label={tr('Categories', 'التصنيفات')}
+                options={categories}
+                selected={draft.category_ids.map(String)}
+                onChange={values => field('category_ids', values.map(Number))}
+                keyOf={item => String(item.id)}
+                onCreate={(name) => createTaxonomy('categories', name)}
+                createLabel={tr('Create', 'إنشاء')}
+                placeholder={tr('Choose categories', 'اختر التصنيفات')}
+              />
+            </section>
+            <section className="panel">
+              <TaxonomySelect
+                label={tr('Tags', 'الوسوم')}
+                options={tags}
+                selected={draft.tag_ids.map(String)}
+                onChange={values => field('tag_ids', values.map(Number))}
+                keyOf={item => String(item.id)}
+                onCreate={(name) => createTaxonomy('tags', name)}
+                createLabel={tr('Create', 'إنشاء')}
+                placeholder={tr('Choose tags', 'اختر الوسوم')}
+              />
+            </section>
           </aside>
         </div>
       </fieldset>

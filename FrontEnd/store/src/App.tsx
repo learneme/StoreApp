@@ -7,8 +7,8 @@ import { getAccount, signOut } from '../../shared/account'
 import { currentLanguage, localized, translate } from '../../shared/localizer'
 import { api, apiList, apiPage, downloadFile, imageUrl, login, paths } from './lib/api'
 import type {
-  Cart, Customer, CustomerHistory, FacetBlock, Formation,
-  Product, ProductHistory, Proforma, Role, Sale, Season, SeasonKit,
+  Cart, Customer, CustomerHistory, FacetBlock, FacetCategory, Formation,
+  Product, ProductHistory, Proforma, PublicWishlist, Role, Sale, Season, SeasonKit, Wishlist,
 } from './types'
 import './App.css'
 
@@ -18,6 +18,29 @@ type AuthMode = 'login' | 'register'
 type SaleLine = { product: Product; quantity: number; finalPrice: string; discountReason: string }
 
 const homeHref = '/'
+
+function sharedWishlistToken(): string | null {
+  const match = window.location.pathname.match(/\/store\/wishlist\/([^/]+)\/?$/)
+  return match ? decodeURIComponent(match[1]) : null
+}
+
+function productIdFromPath(): number | null {
+  const match = window.location.pathname.match(/\/store\/product\/(\d+)\/?$/)
+  return match ? Number(match[1]) : null
+}
+
+function shareUrl(path: string): string {
+  return new URL(path, window.location.origin).href
+}
+
+async function copyText(value: string) {
+  try {
+    await navigator.clipboard.writeText(value)
+    return true
+  } catch {
+    return false
+  }
+}
 
 const contacts = {
   phone: '0540 17 50 75',
@@ -96,6 +119,7 @@ function EmptyState({ title, detail, action }: { title: string; detail: string; 
 
 function App() {
   const { lang, setLanguage } = useI18n()
+  const wishlistToken = sharedWishlistToken()
   const [workspace, setWorkspace] = useState(() => new URLSearchParams(window.location.search).has('workspace'))
   const [role, setRole] = useState<Role>('guest')
   const [customerProfile, setCustomerProfile] = useState<Customer | null>(null)
@@ -104,9 +128,13 @@ function App() {
   const [authOpen, setAuthOpen] = useState(false)
   const [authMode, setAuthMode] = useState<AuthMode>('login')
   const [cart, setCart] = useState<Cart | null>(null)
-  const [wishlist, setWishlist] = useState<Array<{ id: number; product: Product }>>([])
+  const [wishlists, setWishlists] = useState<Wishlist[]>([])
+  const [activeWishlistId, setActiveWishlistId] = useState<number | null>(null)
+  const [publicWishlist, setPublicWishlist] = useState<PublicWishlist | null>(null)
+  const [publicWishlistError, setPublicWishlistError] = useState('')
   const [products, setProducts] = useState<Product[]>([])
   const [facets, setFacets] = useState<FacetBlock[]>([])
+  const [facetCategories, setFacetCategories] = useState<FacetCategory[]>([])
   const [sales, setSales] = useState<Sale[]>([])
   const [customerSales, setCustomerSales] = useState<Sale[]>([])
   const [customerQuotes, setCustomerQuotes] = useState<Proforma[]>([])
@@ -118,6 +146,8 @@ function App() {
   const [shopQuery, setShopQuery] = useState('')
   const [shopBlock, setShopBlock] = useState('')
   const [shopSubblock, setShopSubblock] = useState('')
+  const [shopCategory, setShopCategory] = useState('')
+  const [shopSubcategory, setShopSubcategory] = useState('')
   const [shopSort, setShopSort] = useState('name')
   const [shopMin, setShopMin] = useState('')
   const [shopMax, setShopMax] = useState('')
@@ -127,6 +157,10 @@ function App() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [productEditor, setProductEditor] = useState<Product | null>(null)
+  const [productFocus, setProductFocus] = useState<Product | null>(null)
+  const [newWishlistName, setNewWishlistName] = useState('')
+  const [wishlistBusy, setWishlistBusy] = useState(false)
+  const [publicWishlistLoading, setPublicWishlistLoading] = useState(Boolean(sharedWishlistToken()))
   const [productHistory, setProductHistory] = useState<ProductHistory | null>(null)
   const [customerHistory, setCustomerHistory] = useState<{ customer: Customer; history: CustomerHistory } | null>(null)
   const [saleFocus, setSaleFocus] = useState<Sale | null>(null)
@@ -157,6 +191,8 @@ function App() {
     if (term.trim()) params.set('search', term.trim())
     if (shopBlock) params.set('block', shopBlock)
     if (shopSubblock) params.set('subblock', shopSubblock)
+    if (shopCategory) params.set('category', shopCategory)
+    if (shopSubcategory) params.set('subcategory', shopSubcategory)
     if (shopMin) params.set('min_price', shopMin)
     if (shopMax) params.set('max_price', shopMax)
     if (inStockOnly) params.set('in_stock', 'true')
@@ -164,7 +200,7 @@ function App() {
     const qs = params.toString()
     const page = await apiPage<Product>(`${paths.store('/products/')}${qs ? `?${qs}` : ''}`)
     setProducts(page.items)
-  }, [inStockOnly, shopBlock, shopMax, shopMin, shopQuery, shopSort, shopSubblock])
+  }, [inStockOnly, shopBlock, shopCategory, shopMax, shopMin, shopQuery, shopSort, shopSubblock, shopSubcategory])
 
   const refreshCustomers = useCallback(async (search = customerSearch) => {
     const query = search.trim() ? `?search=${encodeURIComponent(search.trim())}` : ''
@@ -182,16 +218,19 @@ function App() {
     setCart(result)
   }, [])
 
-  const refreshWishlist = useCallback(async () => {
-    const result = await apiPage<{ id: number; product: Product }>(paths.store('/wishlist/'))
-    setWishlist(result.items)
+  const refreshWishlists = useCallback(async () => {
+    const result = await apiPage<Wishlist>(paths.store('/wishlist/'))
+    setWishlists(result.items)
+    setActiveWishlistId((current) => result.items.some((item) => item.id === current)
+      ? current
+      : result.items[0]?.id ?? null)
   }, [])
 
   const refreshCustomerContent = useCallback(async () => {
-    const results = await Promise.allSettled([refreshProducts(), refreshCart(), refreshWishlist()])
+    const results = await Promise.allSettled([refreshProducts(), refreshCart(), refreshWishlists()])
     const failures = results.filter((result) => result.status === 'rejected')
     if (failures.length) setError('Some customer information could not be refreshed. Please try again.')
-  }, [refreshCart, refreshProducts, refreshWishlist])
+  }, [refreshCart, refreshProducts, refreshWishlists])
 
   const refreshStaffWorkspace = useCallback(async () => {
     setRefreshing(true)
@@ -201,12 +240,15 @@ function App() {
       apiList<Proforma>(paths.store('/proformas/')),
       apiList<Sale>(paths.store('/sales/awaiting-delivery/')),
       apiList<{ product_name: string; product_reference: string; units_sold: number; revenue: string | number }>(paths.store('/sales/most-sold/')),
-      api<{ blocks: FacetBlock[] }>(paths.store('/products/facets/')),
+      api<{ blocks: FacetBlock[]; categories: FacetCategory[] }>(paths.store('/products/facets/')),
     ])
     if (results[3].status === 'fulfilled') setProformas(results[3].value)
     if (results[4].status === 'fulfilled') setDeliveries(results[4].value)
     if (results[5].status === 'fulfilled') setBestSellers(results[5].value)
-    if (results[6].status === 'fulfilled') setFacets(results[6].value.blocks ?? [])
+    if (results[6].status === 'fulfilled') {
+      setFacets(results[6].value.blocks ?? [])
+      setFacetCategories(results[6].value.categories ?? [])
+    }
     const failures = results.filter((result) => result.status === 'rejected')
     if (failures.length) setError('Some dashboard data could not be loaded. Check your access and API availability.')
     setRefreshing(false)
@@ -218,7 +260,8 @@ function App() {
       setRole('guest')
       setCustomerProfile(null)
       setCart(null)
-      setWishlist([])
+      setWishlists([])
+      setActiveWishlistId(null)
       return
     }
     if (account.is_staff) {
@@ -245,11 +288,12 @@ function App() {
       try {
         const [productPage, facetData, featured] = await Promise.all([
           apiPage<Product>(paths.store('/products/?in_stock=true&ordering=name')),
-          api<{ blocks: FacetBlock[] }>(paths.store('/products/facets/')),
+          api<{ blocks: FacetBlock[]; categories: FacetCategory[] }>(paths.store('/products/facets/')),
           apiList<Product>(paths.store('/products/best-sellers/?limit=6')),
         ])
         setProducts(productPage.items)
         setFacets(facetData.blocks ?? [])
+        setFacetCategories(facetData.categories ?? [])
         setProducts((current) => current.length ? current : featured)
       } catch (loadError) {
         setError(getError(loadError))
@@ -315,6 +359,28 @@ function App() {
     return () => window.clearTimeout(timer)
   }, [notice])
 
+  useEffect(() => {
+    if (!wishlistToken) return
+    let active = true
+    setPublicWishlistLoading(true)
+    setPublicWishlistError('')
+    api<PublicWishlist>(paths.store(`/public-wishlists/${wishlistToken}/`))
+      .then((data) => { if (active) setPublicWishlist(data) })
+      .catch((caught) => { if (active) setPublicWishlistError(getError(caught)) })
+      .finally(() => { if (active) setPublicWishlistLoading(false) })
+    return () => { active = false }
+  }, [wishlistToken])
+
+  useEffect(() => {
+    const productId = productIdFromPath()
+    if (!productId) return
+    let active = true
+    api<Product>(paths.store(`/products/${productId}/?in_stock=false`))
+      .then((product) => { if (active) setProductFocus(product) })
+      .catch((caught) => { if (active) setError(getError(caught)) })
+    return () => { active = false }
+  }, [])
+
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
@@ -357,6 +423,8 @@ function App() {
     setShopQuery('')
     setShopBlock('')
     setShopSubblock('')
+    setShopCategory('')
+    setShopSubcategory('')
     setShopMin('')
     setShopMax('')
     setInStockOnly(true)
@@ -391,14 +459,129 @@ function App() {
       return
     }
     try {
-      const existing = wishlist.find((item) => item.product.id === product.id)
-      if (existing) await api(paths.store(`/wishlist/${existing.id}/`), { method: 'DELETE' })
-      else await api(paths.store('/wishlist/'), { method: 'POST', body: JSON.stringify({ product_id: product.id }) })
-      await refreshWishlist()
-      setNotice(existing ? 'Product removed from your wishlist.' : 'Product saved to your wishlist.')
+      const target = activeWishlist ?? wishlists[0]
+      if (!target) {
+        setError('Your wishlist is still loading. Please try again in a moment.')
+        return
+      }
+      const existing = target.items.find((item) => item.product.id === product.id)
+      if (existing) await removeWishlistItem(target.id, existing.id)
+      else await addToWishlist(target.id, product)
     } catch (wishlistError) {
       setError(getError(wishlistError))
     }
+  }
+
+  async function createWishlist(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const name = newWishlistName.trim()
+    if (!name) return
+    setWishlistBusy(true)
+    try {
+      const created = await api<Wishlist>(paths.store('/wishlist/'), { method: 'POST', body: JSON.stringify({ name }) })
+      setNewWishlistName('')
+      await refreshWishlists()
+      setActiveWishlistId(created.id)
+      setNotice(`Wishlist “${created.name}” created.`)
+    } catch (wishlistError) {
+      setError(getError(wishlistError))
+    } finally {
+      setWishlistBusy(false)
+    }
+  }
+
+  async function addToWishlist(wishlistId: number, product: Product, quantity = 1) {
+    setWishlistBusy(true)
+    try {
+      await api(paths.store(`/wishlist/${wishlistId}/items/`), {
+        method: 'POST',
+        body: JSON.stringify({ product_id: product.id, quantity }),
+      })
+      await refreshWishlists()
+      setNotice(`${localized(product, 'name', lang)} saved to your wishlist.`)
+    } finally {
+      setWishlistBusy(false)
+    }
+  }
+
+  async function updateWishlistItem(wishlistId: number, itemId: number, quantity: number) {
+    if (quantity < 1) return
+    setWishlistBusy(true)
+    try {
+      await api(paths.store(`/wishlist/${wishlistId}/items/${itemId}/`), {
+        method: 'PATCH',
+        body: JSON.stringify({ quantity }),
+      })
+      await refreshWishlists()
+    } catch (wishlistError) {
+      setError(getError(wishlistError))
+    } finally {
+      setWishlistBusy(false)
+    }
+  }
+
+  async function removeWishlistItem(wishlistId: number, itemId: number) {
+    setWishlistBusy(true)
+    try {
+      await api(paths.store(`/wishlist/${wishlistId}/items/${itemId}/`), { method: 'DELETE' })
+      await refreshWishlists()
+      setNotice('Product removed from the wishlist.')
+    } catch (wishlistError) {
+      setError(getError(wishlistError))
+    } finally {
+      setWishlistBusy(false)
+    }
+  }
+
+  async function renameWishlist(wishlist: Wishlist) {
+    const name = window.prompt('Rename this wishlist', wishlist.name)
+    if (!name || !name.trim() || name.trim() === wishlist.name) return
+    setWishlistBusy(true)
+    try {
+      await api(paths.store(`/wishlist/${wishlist.id}/`), { method: 'PATCH', body: JSON.stringify({ name: name.trim() }) })
+      await refreshWishlists()
+      setNotice('Wishlist renamed.')
+    } catch (wishlistError) {
+      setError(getError(wishlistError))
+    } finally {
+      setWishlistBusy(false)
+    }
+  }
+
+  async function deleteWishlist(wishlist: Wishlist) {
+    if (!window.confirm(`Delete the wishlist “${wishlist.name}”? This cannot be undone.`)) return
+    setWishlistBusy(true)
+    try {
+      await api(paths.store(`/wishlist/${wishlist.id}/`), { method: 'DELETE' })
+      await refreshWishlists()
+      setNotice('Wishlist deleted.')
+    } catch (wishlistError) {
+      setError(getError(wishlistError))
+    } finally {
+      setWishlistBusy(false)
+    }
+  }
+
+  async function shareWishlist(wishlist: Wishlist) {
+    setWishlistBusy(true)
+    try {
+      const shared = await api<Wishlist>(paths.store(`/wishlist/${wishlist.id}/share/`), { method: 'POST' })
+      const url = shared.share_url || shareUrl(`/store/wishlist/${shared.share_token}/`)
+      const copied = await copyText(url)
+      setWishlists((current) => current.map((item) => item.id === shared.id ? shared : item))
+      setNotice(copied ? `Share link copied: ${url}` : `Share link ready: ${url}`)
+    } catch (wishlistError) {
+      setError(getError(wishlistError))
+    } finally {
+      setWishlistBusy(false)
+    }
+  }
+
+  function copyProductLink(product: Product) {
+    void (async () => {
+      const copied = await copyText(shareUrl(`/store/product/${product.id}/`))
+      setNotice(copied ? 'Product link copied. Share it with anyone.' : `Product link: ${shareUrl(`/store/product/${product.id}/`)}`)
+    })()
   }
 
   async function removeCartItem(item: number) {
@@ -635,6 +818,12 @@ function App() {
   const filteredCustomers = useMemo(() => customers.filter((customer) => !customerSearch.trim() || `${normalName(customer)} ${customer.username} ${customer.email} ${customer.phone}`.toLowerCase().includes(customerSearch.toLowerCase())), [customers, customerSearch])
   const selectedBlockData = facets.find((block) => String(block.id) === shopBlock)
   const cartSubtotal = cart?.items.reduce((sum, item) => sum + Number(item.line_total), 0) ?? 0
+  const activeWishlist = wishlists.find((list) => list.id === activeWishlistId) ?? wishlists[0] ?? null
+  const activeWishlistItems = activeWishlist?.items ?? []
+  const savedProductIds = new Set(activeWishlistItems.map((item) => item.product.id))
+  const totalWishlistItems = wishlists.reduce((sum, list) => sum + list.item_count, 0)
+  const selectedShopCategory = facetCategories.find((category) => String(category.id) === shopCategory)
+  const shopSubcategoryOptions = selectedShopCategory?.subcategories ?? []
 
   const staffProducts = products.filter((product) => `${product.name} ${product.name_ar ?? ''} ${product.reference}`.toLowerCase().includes(posSearch.toLowerCase()))
   const staffPosTotal = posLines.reduce((sum, line) => sum + Number(line.finalPrice || 0) * line.quantity, 0) + (posFulfillment === 'DELIVERY' ? Number(posShipping || 0) : 0)
@@ -648,11 +837,45 @@ function App() {
   }
 
   function ShopProductCard({ product, mode = 'shop' }: { product: Product; mode?: 'shop' | 'pos' }) {
-    const saved = wishlist.some((item) => item.product.id === product.id)
+    const saved = savedProductIds.has(product.id)
+    const categoryLabel = localized(product, 'subcategory_name', lang) || localized(product, 'category_name', lang)
     return (
-      <article key={product.id} className={`product-card ${!product.image ? 'product-text-card' : ''} ${mode === 'pos' ? 'product-card-pos' : ''}`}>
-        <div className="product-card-visual"><ProductVisual product={product} />{product.quantity <= 0 && <span className="stock-ribbon">Out of stock</span>}{mode === 'shop' && role === 'customer' && <button className={`wishlist-toggle ${saved ? 'wishlist-saved' : ''}`} type="button" aria-label={saved ? 'Remove from wishlist' : 'Save to wishlist'} onClick={() => void toggleWishlist(product)}>{saved ? '♥' : '♡'}</button>}</div>
-        <div className="product-card-body"><div className="product-reference">{product.reference}</div><h3>{localized(product, 'name', lang)}</h3><div className="product-meta"><span>{localized(product, 'subblock_name', lang) || localized(product, 'block_name', lang) || 'Electronics'}</span><span className={product.quantity > 0 ? 'stock-available' : 'stock-empty'}>{product.quantity > 0 ? 'In stock' : 'Unavailable'}</span></div><div className="product-card-bottom"><strong>{money(product.price)}</strong>{mode === 'pos' ? <button className="small-add-button" type="button" disabled={product.quantity < 1} onClick={() => addPosLine(product)}>Add <span>＋</span></button> : <button className="small-add-button" type="button" disabled={product.quantity < 1} onClick={() => void addToCart(product)}>Add to cart <span>＋</span></button>}</div></div>
+      <article className={`product-card ${!product.image ? 'product-text-card' : ''} ${mode === 'pos' ? 'product-card-pos' : ''}`}>
+        <div className="product-card-visual">
+          <button type="button" className="product-visual-button" onClick={() => setProductFocus(product)} aria-label={`View ${localized(product, 'name', lang)}`}>
+            <ProductVisual product={product} />
+          </button>
+          {product.quantity <= 0 && <span className="stock-ribbon">Out of stock</span>}
+          {mode === 'shop' && (
+            <div className="product-card-floating">
+              <button type="button" className="product-icon-button" onClick={() => copyProductLink(product)} aria-label="Copy product link" title="Copy shareable link">🔗</button>
+              {role === 'customer' && (
+                <button
+                  className={`wishlist-toggle ${saved ? 'wishlist-saved' : ''}`}
+                  type="button"
+                  aria-label={saved ? 'Remove from wishlist' : 'Save to wishlist'}
+                  onClick={() => void toggleWishlist(product)}
+                >
+                  {saved ? '♥' : '♡'}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+        <div className="product-card-body">
+          <div className="product-reference">{product.reference}</div>
+          <h3><button type="button" className="product-title-button" onClick={() => setProductFocus(product)}>{localized(product, 'name', lang)}</button></h3>
+          <div className="product-meta">
+            <span>{categoryLabel || localized(product, 'subblock_name', lang) || localized(product, 'block_name', lang) || 'Electronics'}</span>
+            <span className={product.quantity > 0 ? 'stock-available' : 'stock-empty'}>{product.quantity > 0 ? 'In stock' : 'Unavailable'}</span>
+          </div>
+          <div className="product-card-bottom">
+            <strong>{money(product.price)}</strong>
+            {mode === 'pos'
+              ? <button className="small-add-button" type="button" disabled={product.quantity < 1} onClick={() => addPosLine(product)}>Add <span>＋</span></button>
+              : <button className="small-add-button" type="button" disabled={product.quantity < 1} onClick={() => void addToCart(product)}>Add to cart <span>＋</span></button>}
+          </div>
+        </div>
       </article>
     )
   }
@@ -660,9 +883,74 @@ function App() {
   function ShopGrid() {
     return (
       <>
-        <section className="shop-intro lm-page-intro" data-no-translate><div><small>{lang === 'ar' ? 'Learn Me / المتجر' : translate('Learn Me / Store', lang)}</small><h1>{lang === 'ar' ? 'إلكترونيات ومعدات المشاريع' : translate('Electronics & project supplies', lang)}</h1><p>{lang === 'ar' ? 'مكونات ولوحات وحساسات ومعدات للتعلّم والعمل على مشاريعك.' : translate('Components, boards, sensors, and equipment for learning and building.', lang)}</p></div></section>
-        <div className="shop-layout"><aside className="filter-panel"><div className="filter-heading"><h3>Filter products</h3><button type="button" onClick={() => void resetShopFilters()}>Reset</button></div><label className="check-row"><input type="checkbox" checked={inStockOnly} onChange={(event) => setInStockOnly(event.target.checked)} /> Available products only</label><label className="field-label">Storage category<select value={shopBlock} onChange={(event) => { setShopBlock(event.target.value); setShopSubblock('') }}><option value="">All categories</option>{facets.map((block) => <option key={block.id} value={block.id}>{localized(block, 'name', lang)}</option>)}</select></label><label className="field-label">Subcategory<select value={shopSubblock} onChange={(event) => setShopSubblock(event.target.value)} disabled={!selectedBlockData}><option value="">All subcategories</option>{selectedBlockData?.subblocks.map((sub) => <option key={sub.id} value={sub.id}>{localized(sub, 'name', lang)}</option>)}</select></label><div className="field-label">Price range<div className="price-range-fields"><input type="number" min="0" value={shopMin} onChange={(event) => setShopMin(event.target.value)} placeholder="Min" /><input type="number" min="0" value={shopMax} onChange={(event) => setShopMax(event.target.value)} placeholder="Max" /></div></div><button className="button button-dark filter-apply" type="button" onClick={() => void refreshProducts()}>Apply filters <span>→</span></button><div className="filter-note"><span>i</span><p>Payment is arranged directly with our team. No online payment is collected here.</p></div></aside>
-          <section className="catalogue-panel"><div className="catalogue-toolbar"><label className="search-box"><span>⌕</span><input value={shopQuery} onChange={(event) => setShopQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void refreshProducts() }} placeholder="Search by product or reference..." /><button type="button" onClick={() => void refreshProducts()}>Search</button></label><select className="sort-select" value={shopSort} onChange={(event) => { setShopSort(event.target.value); void refreshProducts(undefined, event.target.value) }}><option value="name">Name: A to Z</option><option value="-price">Price: high to low</option><option value="price">Price: low to high</option><option value="-units_sold">Most popular</option></select></div><div className="catalogue-caption"><span>{products.length} products displayed</span><span>Electronics · Accessories · Learning kits</span></div>{loading ? <div className="loading-state">Loading the catalogue…</div> : products.length ? <div className="product-grid">{products.map((product) => ShopProductCard({ product }))}</div> : <EmptyState title="No products found" detail="Try another search term or adjust your filters." />}</section>
+        <section className="shop-intro lm-page-intro" data-no-translate>
+          <div>
+            <small>{lang === 'ar' ? 'Learn Me / المتجر' : translate('Learn Me / Store', lang)}</small>
+            <h1>{lang === 'ar' ? 'إلكترونيات ومعدات المشاريع' : translate('Electronics & project supplies', lang)}</h1>
+            <p>{lang === 'ar' ? 'مكونات ولوحات وحساسات ومعدات للتعلّم والعمل على مشاريعك.' : translate('Components, boards, sensors, and equipment for learning and building.', lang)}</p>
+          </div>
+        </section>
+        <div className="shop-layout">
+          <aside className="filter-panel">
+            <div className="filter-heading"><h3>Filter products</h3><button type="button" onClick={() => void resetShopFilters()}>Reset</button></div>
+            <label className="check-row"><input type="checkbox" checked={inStockOnly} onChange={(event) => setInStockOnly(event.target.checked)} /> Available products only</label>
+
+            <label className="field-label">Product category
+              <select value={shopCategory} onChange={(event) => { setShopCategory(event.target.value); setShopSubcategory('') }}>
+                <option value="">All categories</option>
+                {facetCategories.map((category) => <option key={category.id} value={category.id}>{localized(category, 'name', lang)}</option>)}
+              </select>
+            </label>
+            <label className="field-label">Product subcategory
+              <select value={shopSubcategory} onChange={(event) => setShopSubcategory(event.target.value)} disabled={!selectedShopCategory}>
+                <option value="">All subcategories</option>
+                {shopSubcategoryOptions.map((subcategory) => <option key={subcategory.id} value={subcategory.id}>{localized(subcategory, 'name', lang)}</option>)}
+              </select>
+            </label>
+
+            <label className="field-label">Storage block
+              <select value={shopBlock} onChange={(event) => { setShopBlock(event.target.value); setShopSubblock('') }}>
+                <option value="">All blocks</option>
+                {facets.map((block) => <option key={block.id} value={block.id}>{localized(block, 'name', lang)}</option>)}
+              </select>
+            </label>
+            <label className="field-label">Storage subblock
+              <select value={shopSubblock} onChange={(event) => setShopSubblock(event.target.value)} disabled={!selectedBlockData}>
+                <option value="">All subblocks</option>
+                {selectedBlockData?.subblocks.map((sub) => <option key={sub.id} value={sub.id}>{localized(sub, 'name', lang)}</option>)}
+              </select>
+            </label>
+
+            <div className="field-label">Price range
+              <div className="price-range-fields">
+                <input type="number" min="0" value={shopMin} onChange={(event) => setShopMin(event.target.value)} placeholder="Min" />
+                <input type="number" min="0" value={shopMax} onChange={(event) => setShopMax(event.target.value)} placeholder="Max" />
+              </div>
+            </div>
+            <button className="button button-dark filter-apply" type="button" onClick={() => void refreshProducts()}>Apply filters <span>→</span></button>
+            <div className="filter-note"><span>i</span><p>Payment is arranged directly with our team. No online payment is collected here.</p></div>
+          </aside>
+          <section className="catalogue-panel">
+            <div className="catalogue-toolbar">
+              <label className="search-box">
+                <span>⌕</span>
+                <input value={shopQuery} onChange={(event) => setShopQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void refreshProducts() }} placeholder="Search by product or reference..." />
+                <button type="button" onClick={() => void refreshProducts()}>Search</button>
+              </label>
+              <select className="sort-select" value={shopSort} onChange={(event) => { setShopSort(event.target.value); void refreshProducts(undefined, event.target.value) }}>
+                <option value="name">Name: A to Z</option>
+                <option value="-price">Price: high to low</option>
+                <option value="price">Price: low to high</option>
+                <option value="-units_sold">Most popular</option>
+              </select>
+            </div>
+            <div className="catalogue-caption"><span>{products.length} products displayed</span><span>Electronics · Accessories · Learning kits</span></div>
+            {loading
+              ? <div className="loading-state">Loading the catalogue…</div>
+              : products.length
+                ? <div className="product-grid">{products.map((product) => <ShopProductCard key={product.id} product={product} />)}</div>
+                : <EmptyState title="No products found" detail="Try another search term or adjust your filters." />}
+          </section>
         </div>
       </>
     )
@@ -725,7 +1013,82 @@ function App() {
   }
 
   function CustomerWishlist() {
-    return <><div className="page-heading-row"><div><span className="page-kicker">SAVED FOR LATER</span><h1>Your wishlist</h1><p>Keep the products you are considering in one place.</p></div><button className="button button-secondary" type="button" onClick={() => setActiveCustomerView('shop')}>Explore products <span>↗</span></button></div>{wishlist.length ? <div className="product-grid">{wishlist.map((item) => <div key={item.id} className="wishlist-product-wrap">{ShopProductCard({ product: item.product })}<button className="wishlist-remove" type="button" onClick={() => void toggleWishlist(item.product)}>Remove from wishlist</button></div>)}</div> : <EmptyState title="Nothing saved yet" detail="Tap the heart on a product to add it to your wishlist." action={<button className="text-button" type="button" onClick={() => setActiveCustomerView('shop')}>Browse the store →</button>} />}</>
+    const list = activeWishlist
+    const items = activeWishlistItems
+    const publicLink = list ? (list.share_url || shareUrl(`/store/wishlist/${list.share_token}/`)) : ''
+
+    return (
+      <>
+        <div className="page-heading-row">
+          <div><span className="page-kicker">SAVED FOR LATER</span><h1>Your wishlists</h1><p>Create as many lists as you like, set quantities, and share a public link with anyone.</p></div>
+          <button className="button button-secondary" type="button" onClick={() => setActiveCustomerView('shop')}>Explore products <span>↗</span></button>
+        </div>
+        <div className="wishlist-workspace">
+          <aside className="panel-card wishlist-sidebar">
+            <div className="panel-title-row"><div><span className="panel-kicker">YOUR LISTS</span><h2>{wishlists.length} list{wishlists.length === 1 ? '' : 's'}</h2></div></div>
+            <form className="wishlist-create-form" onSubmit={(event) => void createWishlist(event)}>
+              <input value={newWishlistName} onChange={(event) => setNewWishlistName(event.target.value)} placeholder="New wishlist name" aria-label="New wishlist name" maxLength={80} />
+              <button className="button button-primary button-small" type="submit" disabled={wishlistBusy || !newWishlistName.trim()}>+ Create</button>
+            </form>
+            <div className="wishlist-list">
+              {wishlists.map((wishlist) => (
+                <div key={wishlist.id} className={`wishlist-list-row ${wishlist.id === list?.id ? 'active' : ''}`}>
+                  <button type="button" className="wishlist-select" onClick={() => setActiveWishlistId(wishlist.id)}>
+                    <strong>{wishlist.name}</strong>
+                    <small>{wishlist.item_count} item{wishlist.item_count === 1 ? '' : 's'} · {money(wishlist.subtotal)}</small>
+                  </button>
+                  <div className="wishlist-list-actions">
+                    <button type="button" onClick={() => void renameWishlist(wishlist)} title="Rename list" aria-label={`Rename ${wishlist.name}`}>✎</button>
+                    {wishlists.length > 1 && <button type="button" onClick={() => void deleteWishlist(wishlist)} title="Delete list" aria-label={`Delete ${wishlist.name}`}>🗑</button>}
+                  </div>
+                </div>
+              ))}
+              {!wishlists.length && <p className="muted-copy">Loading your wishlists…</p>}
+            </div>
+          </aside>
+
+          <section className="panel-card wishlist-detail">
+            {!list ? <EmptyState title="Create your first wishlist" detail="Use the form on the left to start a list of products you love." /> : (
+              <>
+                <div className="panel-title-row">
+                  <div><span className="panel-kicker">PUBLIC WISHLIST</span><h2>{list.name}</h2><p className="muted-copy">{list.item_count} item{list.item_count === 1 ? '' : 's'} in this list</p></div>
+                  <div className="wishlist-detail-actions">
+                    <button className="button button-secondary button-small" type="button" onClick={() => void shareWishlist(list)} disabled={wishlistBusy}>Share & copy link</button>
+                    <a className="button button-secondary button-small" href={publicLink} target="_blank" rel="noreferrer">Open public page ↗</a>
+                  </div>
+                </div>
+                <div className="wishlist-share-note"><span>Anyone with this link can view the list</span><code>{publicLink}</code></div>
+
+                {items.length ? (
+                  <>
+                    <div className="wishlist-item-list">
+                      {items.map((item) => (
+                        <div className="wishlist-item-row" key={item.id}>
+                          <div className="wishlist-item-product">
+                            <ProductVisual product={item.product} />
+                            <div><strong>{localized(item.product, 'name', lang)}</strong><small>{item.product.reference} · {money(item.product.price)} each</small></div>
+                          </div>
+                          <div className="quantity-control">
+                            <button type="button" onClick={() => void updateWishlistItem(list.id, item.id, item.quantity - 1)} disabled={wishlistBusy || item.quantity <= 1} aria-label="Decrease quantity">−</button>
+                            <span>{item.quantity}</span>
+                            <button type="button" onClick={() => void updateWishlistItem(list.id, item.id, item.quantity + 1)} disabled={wishlistBusy || item.quantity >= item.product.quantity} aria-label="Increase quantity">＋</button>
+                          </div>
+                          <strong className="wishlist-line-total">{money(item.line_total)}</strong>
+                          <button type="button" className="wishlist-remove" onClick={() => void removeWishlistItem(list.id, item.id)} disabled={wishlistBusy}>Remove</button>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="order-total"><span>Total for {list.item_count} item{list.item_count === 1 ? '' : 's'}</span><strong>{money(list.subtotal)}</strong></div>
+                  </>
+                ) : (
+                  <EmptyState title="This wishlist is empty" detail="Tap the heart on any product to add it to this list, then set the quantity." action={<button className="text-button" type="button" onClick={() => setActiveCustomerView('shop')}>Browse the store →</button>} />
+                )}
+              </>
+            )}
+          </section>
+        </div>
+      </>
+    )
   }
 
   function CustomerOrders() {
@@ -739,10 +1102,10 @@ function App() {
   function CustomerArea() {
     const items: Array<{ id: CustomerView; title: string; icon: string }> = [
       { id: 'shop', title: 'Shop', icon: '⌕' }, { id: 'cart', title: 'Cart', icon: '▱' },
-      { id: 'wishlist', title: 'Wishlist', icon: '♡' }, { id: 'orders', title: 'Orders', icon: '▤' },
+      { id: 'wishlist', title: 'Wishlists', icon: '♡' }, { id: 'orders', title: 'Orders', icon: '▤' },
       { id: 'account', title: 'Account', icon: '◎' },
     ]
-    return <div className="customer-workspace"><aside className="customer-subnav"><span className="customer-subnav-title">MY STORE</span>{items.map((item) => <button className={activeCustomerView === item.id ? 'customer-nav-active' : ''} key={item.id} type="button" onClick={() => setActiveCustomerView(item.id)}><span>{item.icon}</span>{item.title}{item.id === 'cart' && cart?.item_count ? <b>{cart.item_count}</b> : null}{item.id === 'wishlist' && wishlist.length ? <b>{wishlist.length}</b> : null}</button>)}</aside><section className="customer-main-content">{activeCustomerView === 'shop' && CustomerShop()}{activeCustomerView === 'cart' && CustomerCart()}{activeCustomerView === 'wishlist' && CustomerWishlist()}{activeCustomerView === 'orders' && CustomerOrders()}{activeCustomerView === 'account' && CustomerAccount()}</section></div>
+    return <div className="customer-workspace"><aside className="customer-subnav"><span className="customer-subnav-title">MY STORE</span>{items.map((item) => <button className={activeCustomerView === item.id ? 'customer-nav-active' : ''} key={item.id} type="button" onClick={() => setActiveCustomerView(item.id)}><span>{item.icon}</span>{item.title}{item.id === 'cart' && cart?.item_count ? <b>{cart.item_count}</b> : null}{item.id === 'wishlist' && totalWishlistItems ? <b>{totalWishlistItems}</b> : null}</button>)}</aside><section className="customer-main-content">{activeCustomerView === 'shop' && CustomerShop()}{activeCustomerView === 'cart' && CustomerCart()}{activeCustomerView === 'wishlist' && CustomerWishlist()}{activeCustomerView === 'orders' && CustomerOrders()}{activeCustomerView === 'account' && CustomerAccount()}</section></div>
   }
 
   function AuthDialog() {
@@ -750,6 +1113,56 @@ function App() {
       {authMode === 'login' ? <form className="stack-form" onSubmit={(event) => void handleLogin(event)}><label className="field-label">Username<input name="username" autoComplete="username" required /></label><label className="field-label">Password<input name="password" type="password" autoComplete="current-password" required /></label><button className="button button-primary full-button" type="submit" disabled={loading}>Sign in <span>→</span></button><p className="switch-auth">New to Learn Me? <button type="button" onClick={() => setAuthMode('register')}>Create an account</button></p></form> : <form className="stack-form" onSubmit={(event) => void handleRegister(event)}><div className="form-two-col"><label className="field-label">First name<input name="first_name" required /></label><label className="field-label">Last name<input name="last_name" required /></label></div><label className="field-label">Username<input name="username" autoComplete="username" required /></label><label className="field-label">Email<input name="email" type="email" required /></label><label className="field-label">Phone number<input name="phone" type="tel" required /></label><label className="field-label">Account type<select name="customer_type"><option value="INDIVIDUAL">Individual</option><option value="COMPANY">Company</option></select></label><label className="field-label">Company name (for business accounts)<input name="company_name" /></label><label className="field-label">Password<input name="password" type="password" minLength={8} autoComplete="new-password" required /></label><button className="button button-primary full-button" type="submit" disabled={loading}>Create account <span>→</span></button><p className="switch-auth">Already have an account? <button type="button" onClick={() => setAuthMode('login')}>Sign in</button></p></form>}
     </Modal>
   }
+
+  function PublicWishlistPage() {
+    return (
+      <div className="store-app-shell" data-lang={lang} id="top">
+        <SiteHeader current="store" lang={lang} onLanguage={setLanguage} />
+        <main className="public-store-main public-wishlist-page" id="main-content">
+          <div className="public-wishlist-card">
+            <div className="page-heading-row">
+              <div>
+                <span className="page-kicker">SHARED WISHLIST</span>
+                <h1>{publicWishlist?.name || 'Shared wishlist'}</h1>
+                {publicWishlist && <p>Curated by {publicWishlist.owner_name} · {publicWishlist.item_count} item{publicWishlist.item_count === 1 ? '' : 's'}</p>}
+              </div>
+              <a className="button button-secondary" href="/store/">Browse the store <span>↗</span></a>
+            </div>
+            {publicWishlistLoading ? (
+              <div className="loading-state">Loading the shared wishlist…</div>
+            ) : publicWishlistError ? (
+              <EmptyState title="Wishlist unavailable" detail={publicWishlistError} action={<a className="text-button" href="/store/">Go to the store →</a>} />
+            ) : publicWishlist ? (
+              <>
+                {publicWishlist.items.length ? (
+                  <div className="wishlist-item-list">
+                    {publicWishlist.items.map((item) => (
+                      <div className="wishlist-item-row" key={item.id}>
+                        <div className="wishlist-item-product">
+                          <ProductVisual product={item.product} />
+                          <div>
+                            <strong>{localized(item.product, 'name', lang)}</strong>
+                            <small>{item.product.reference} · {money(item.product.price)} each · {localized(item.product, 'category_name', lang) || localized(item.product, 'block_name', lang)}</small>
+                          </div>
+                        </div>
+                        <span className="wishlist-qty-label">× {item.quantity}</span>
+                        <strong className="wishlist-line-total">{money(item.line_total)}</strong>
+                      </div>
+                    ))}
+                  </div>
+                ) : <EmptyState title="This wishlist is empty" detail="The owner has not added any products yet." />}
+                <div className="order-total"><span>Total for {publicWishlist.item_count} item{publicWishlist.item_count === 1 ? '' : 's'}</span><strong>{money(publicWishlist.subtotal)}</strong></div>
+                <p className="muted-copy">Prices and availability are shown for reference. Contact the Learn Me team to place an order.</p>
+              </>
+            ) : null}
+          </div>
+        </main>
+        <SiteFooter lang={lang} />
+      </div>
+    )
+  }
+
+  if (wishlistToken) return PublicWishlistPage()
 
   return (
     <div className="store-app-shell" data-lang={lang} id="top">
@@ -769,6 +1182,29 @@ function App() {
       </div>
       <SiteFooter lang={lang} />
       {authOpen && AuthDialog()}
+      {productFocus && <Modal title={localized(productFocus, 'name', lang)} subtitle={`${productFocus.reference} · ${money(productFocus.price)}`} onClose={() => setProductFocus(null)} wide>
+        <div className="product-focus">
+          <div className="product-focus-media"><ProductVisual product={productFocus} /></div>
+          <div className="product-focus-body">
+            <div className="product-focus-badges">
+              {localized(productFocus, 'category_name', lang) && <span>{localized(productFocus, 'category_name', lang)}</span>}
+              {localized(productFocus, 'subcategory_name', lang) && <span>{localized(productFocus, 'subcategory_name', lang)}</span>}
+              <span className={productFocus.quantity > 0 ? 'stock-available' : 'stock-empty'}>{productFocus.quantity > 0 ? `${productFocus.quantity} in stock` : 'Out of stock'}</span>
+            </div>
+            <p>{localized(productFocus, 'description', lang) || 'Contact the Learn Me team for more details about this product.'}</p>
+            <dl className="product-focus-facts">
+              <div><dt>Reference</dt><dd>{productFocus.reference}</dd></div>
+              <div><dt>Storage</dt><dd>{[localized(productFocus, 'block_name', lang), localized(productFocus, 'subblock_name', lang)].filter(Boolean).join(' / ') || '—'}</dd></div>
+              <div><dt>Price</dt><dd>{money(productFocus.price)}</dd></div>
+            </dl>
+            <div className="product-focus-actions">
+              <button className="button button-primary" type="button" disabled={productFocus.quantity < 1} onClick={() => void addToCart(productFocus)}>Add to cart <span>＋</span></button>
+              {role === 'customer' && <button className="button button-secondary" type="button" onClick={() => void toggleWishlist(productFocus)}>{savedProductIds.has(productFocus.id) ? 'Saved ♥' : 'Save to wishlist ♡'}</button>}
+              <button className="button button-secondary" type="button" onClick={() => copyProductLink(productFocus)}>Copy share link 🔗</button>
+            </div>
+          </div>
+        </div>
+      </Modal>}
       {productEditor && <Modal title="Update product pricing" subtitle={`${localized(productEditor, 'name', lang)} · ${productEditor.reference}`} onClose={() => setProductEditor(null)}><form className="stack-form" onSubmit={(event) => void saveProductPrice(event)}><label className="field-label">Purchase price (DA)<input type="number" min="0" step="0.01" name="purchase_price" defaultValue={productEditor.purchase_price ?? 0} required /></label><label className="field-label">Selling price (DA)<input type="number" min="0" step="0.01" name="price" defaultValue={productEditor.price} required /></label><label className="field-label">Reason for price change<input name="price_change_reason" placeholder="Supplier update, promotion, correction..." /></label><button className="button button-primary full-button" type="submit">Save price changes <span>✓</span></button></form></Modal>}
       {productHistory && <Modal title="Product history" subtitle={`${localized(productHistory.product, 'name', lang)} · ${productHistory.product.reference}`} onClose={() => setProductHistory(null)} wide><div className="history-metrics"><div><small>Units sold</small><strong>{productHistory.summary.units_sold}</strong></div><div><small>Revenue</small><strong>{money(productHistory.summary.revenue)}</strong></div><div><small>Stock on hand</small><strong>{productHistory.summary.stock_on_hand}</strong></div></div><h3 className="modal-section-title">Recent sales</h3>{productHistory.sales.length ? productHistory.sales.slice(0, 8).map((item) => <div className="history-row" key={`${item.sale_id}-${item.quantity}`}><span><strong>{item.reference}</strong><small>{item.customer_name} · {dateLabel(item.created_at)}</small></span><span>{item.quantity} units · {money(item.line_total)}</span></div>) : <p className="muted-copy">No sales recorded for this product.</p>}<h3 className="modal-section-title">Price history</h3>{productHistory.price_history.length ? productHistory.price_history.slice(0, 6).map((item) => <div className="history-row" key={`${item.changed_at}-${item.reason}`}><span><strong>{money(item.old_selling_price)} → {money(item.new_selling_price)}</strong><small>{item.reason || 'No reason supplied'} · {item.changed_by_name}</small></span><span>{dateLabel(item.changed_at)}</span></div>) : <p className="muted-copy">No price changes recorded.</p>}<h3 className="modal-section-title">Stock movements</h3>{productHistory.stock_movements.slice(0, 6).map((item) => <div className="history-row" key={item.id}><span><strong>{item.action_type} · {item.quantity} units</strong><small>{item.note || 'No note'} · {item.user}</small></span><span>{dateLabel(item.update_date)}</span></div>)}</Modal>}
       {customerHistory && <Modal title="Customer history" subtitle={normalName(customerHistory.customer)} onClose={() => setCustomerHistory(null)} wide><div className="history-metrics"><div><small>Total purchases</small><strong>{customerHistory.history.summary.sale_count}</strong></div><div><small>Value</small><strong>{money(customerHistory.history.summary.total_value)}</strong></div><div><small>Outstanding</small><strong>{money(customerHistory.history.summary.outstanding)}</strong></div><div><small>Returned</small><strong>{customerHistory.history.summary.returned_count}</strong></div></div><div className="customer-history-contact"><span>{customerHistory.customer.email}</span><span>{customerHistory.customer.phone}</span><span>@{customerHistory.customer.username}</span></div><h3 className="modal-section-title">Purchase history</h3>{customerHistory.history.sales.length ? customerHistory.history.sales.slice(0, 12).map((sale) => <div className="history-row" key={sale.id}><span><strong>{sale.reference} · {money(sale.total)}</strong><small>{dateLabel(sale.created_at)} · {sale.items.map((item) => `${item.quantity}× ${localized(item, 'product_name', lang)}`).join(', ')}</small></span><StatusPill value={sale.status} /></div>) : <p className="muted-copy">No sales for this customer yet.</p>}<h3 className="modal-section-title">Frequently purchased</h3>{customerHistory.history.top_products.map((product) => <div className="history-row" key={product.product_reference}><span><strong>{localized(product, 'product_name', lang)}</strong><small>{product.product_reference}</small></span><span>{product.units} units · {money(product.spend)}</span></div>)}</Modal>}

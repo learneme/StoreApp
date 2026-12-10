@@ -9,7 +9,7 @@ export function Cover({ article, language }: { article: Article; language: strin
     ? <img className="article-cover" src={article.image} alt={articleText(article, 'image_alt', language)} loading="lazy" />
     : null
 }
-export default function ArticleCard({ article, featured = false }: { article: Article; featured?: boolean }) {
+export default function ArticleCard({ article, featured = false, showTaxonomy = true }: { article: Article; featured?: boolean; showTaxonomy?: boolean }) {
   const { lang } = useI18n()
   const language = articleLanguage(article, lang)
   return <article className={`blog-card ${featured ? 'featured-card' : ''} ${!article.image ? 'text-only-card' : ''}`} data-no-translate>
@@ -19,7 +19,7 @@ export default function ArticleCard({ article, featured = false }: { article: Ar
     <div className="card-copy" dir={language === 'ar' ? 'rtl' : 'ltr'} lang={language}>
       {featured && <span className="feature-label">{translate('Featured article', lang)}</span>}
       <div className="card-kicker">
-        <span>{article.categories[0] ? (language === 'ar' ? article.categories[0].name_ar || article.categories[0].name : article.categories[0].name) : 'Learn Me'}</span>
+        {showTaxonomy && <span>{article.categories[0] ? (language === 'ar' ? article.categories[0].name_ar || article.categories[0].name : article.categories[0].name) : 'Learn Me'}</span>}
         <span className="language-badge">{article.language === 'both' ? 'EN / ع' : article.language === 'ar' ? 'عربي' : 'EN'}</span>
       </div>
       <h2><a href={articleHref(article.slug)}>{articleText(article, 'title', language) || article.title || article.title_ar}</a></h2>

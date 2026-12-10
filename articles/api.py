@@ -27,6 +27,14 @@ def live_article_filter():
     )
 
 
+def _multi_values(params, key):
+    """Read repeated and comma-separated query values (e.g. ?category=a&category=b)."""
+    values = []
+    for raw in params.getlist(key):
+        values.extend(part.strip() for part in raw.split(",") if part.strip())
+    return values
+
+
 class IsStaffOrReadOnly(BasePermission):
     """Anyone can read; only staff members can create or change content."""
 
@@ -131,21 +139,25 @@ class ArticleViewSet(viewsets.ModelViewSet):
                 | Q(tags__name_ar__icontains=search)
             )
 
-        category = (params.get("category") or "").strip()
-        if category:
-            if category.isdigit():
-                queryset = queryset.filter(
-                    Q(categories__id=int(category)) | Q(categories__slug=category)
-                )
-            else:
-                queryset = queryset.filter(categories__slug=category)
+        category_values = _multi_values(params, "category")
+        if category_values:
+            category_q = Q()
+            for category in category_values:
+                if category.isdigit():
+                    category_q |= Q(categories__id=int(category)) | Q(categories__slug=category)
+                else:
+                    category_q |= Q(categories__slug=category)
+            queryset = queryset.filter(category_q)
 
-        tag = (params.get("tag") or "").strip()
-        if tag:
-            if tag.isdigit():
-                queryset = queryset.filter(Q(tags__id=int(tag)) | Q(tags__slug=tag))
-            else:
-                queryset = queryset.filter(tags__slug=tag)
+        tag_values = _multi_values(params, "tag")
+        if tag_values:
+            tag_q = Q()
+            for tag in tag_values:
+                if tag.isdigit():
+                    tag_q |= Q(tags__id=int(tag)) | Q(tags__slug=tag)
+                else:
+                    tag_q |= Q(tags__slug=tag)
+            queryset = queryset.filter(tag_q)
 
         language = (params.get("language") or "").strip().lower()
         if language in {"en", "ar"}:

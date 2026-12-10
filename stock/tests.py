@@ -1,4 +1,10 @@
 from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
+from io import BytesIO
+import tempfile
+
+from PIL import Image
 from rest_framework.test import APITestCase
 
 from .models import Block, ProductCategory, SubBlock, Product
@@ -114,3 +120,90 @@ class InventoryAccessTests(APITestCase):
         for url in (f"/stock/api/blocks/{self.block.pk}/", f"/stock/api/subblocks/{self.subblock.pk}/"):
             self.assertEqual(self.client.delete(url).status_code, 400)
         self.assertTrue(Product.objects.filter(pk=self.product.pk).exists())
+
+    def test_subcategories_validation_and_filtering(self):
+        self.client.force_authenticate(self.staff)
+        parent = self.client.post(
+            "/stock/api/product-categories/",
+            {"name": "Robotics", "name_ar": "الروبوتات"},
+            format="json",
+        )
+        self.assertEqual(parent.status_code, 201, parent.data)
+        child = self.client.post(
+            "/stock/api/product-categories/",
+            {"name": "Robot arms", "parent": parent.data["id"]},
+            format="json",
+        )
+        self.assertEqual(child.status_code, 201, child.data)
+
+        # A subcategory cannot itself have children (only one level is supported).
+        grandchild = self.client.post(
+            "/stock/api/product-categories/",
+            {"name": "Grippers", "parent": child.data["id"]},
+            format="json",
+        )
+        self.assertEqual(grandchild.status_code, 400, grandchild.data)
+
+        # The product cannot use a top-level category as its subcategory.
+        wrong_level = self.client.patch(
+            f"/stock/api/products/{self.product.pk}/",
+            {"category": parent.data["id"], "subcategory": parent.data["id"]},
+            format="json",
+        )
+        self.assertEqual(wrong_level.status_code, 400, wrong_level.data)
+
+        # A subcategory must belong to the selected category.
+        other_parent = self.client.post(
+            "/stock/api/product-categories/", {"name": "Audio"}, format="json"
+        )
+        mismatch = self.client.patch(
+            f"/stock/api/products/{self.product.pk}/",
+            {"category": other_parent.data["id"], "subcategory": child.data["id"]},
+            format="json",
+        )
+        self.assertEqual(mismatch.status_code, 400, mismatch.data)
+
+        assigned = self.client.patch(
+            f"/stock/api/products/{self.product.pk}/",
+            {"category": parent.data["id"], "subcategory": child.data["id"]},
+            format="json",
+        )
+        self.assertEqual(assigned.status_code, 200, assigned.data)
+        self.assertEqual(assigned.data["category_name"], "Robotics")
+        self.assertEqual(assigned.data["subcategory_name"], "Robot arms")
+
+        # Filtering by the parent category also matches products in its subcategories.
+        by_category = self.client.get(
+            f"/stock/api/products/?category={parent.data['id']}"
+        )
+        self.assertEqual(by_category.data["count"], 1)
+        by_subcategory = self.client.get(
+            f"/stock/api/products/?subcategory={child.data['id']}"
+        )
+        self.assertEqual(by_subcategory.data["count"], 1)
+        self.assertEqual(
+            self.client.get(
+                f"/stock/api/product-categories/?parent={parent.data['id']}"
+            ).data[0]["id"],
+            child.data["id"],
+        )
+
+    def test_staff_can_upload_a_product_image(self):
+        self.client.force_authenticate(user=self.staff)
+        buffer = BytesIO()
+        Image.new("RGB", (8, 8), "green").save(buffer, format="PNG")
+        image = SimpleUploadedFile(
+            "product.png", buffer.getvalue(), content_type="image/png"
+        )
+        with tempfile.TemporaryDirectory() as media_root, override_settings(
+            MEDIA_ROOT=media_root
+        ):
+            response = self.client.patch(
+                f"/stock/api/products/{self.product.pk}/",
+                {"image": image},
+                format="multipart",
+            )
+            self.assertEqual(response.status_code, 200, response.data)
+            self.assertTrue(response.data["image"].endswith(".png"))
+            self.product.refresh_from_db()
+            self.assertTrue(self.product.image.storage.exists(self.product.image.name))

@@ -138,3 +138,14 @@ class TeachingHoursTests(APITestCase):
         self.client.force_authenticate(self.staff)
         self.assertEqual(self.client.delete(f"/formations/api/categories/{slug}/").status_code, 204)
         self.assertTrue(Formation.objects.filter(pk=self.formation.pk).exists())
+
+
+class FormationDeepLinkTests(APITestCase):
+    def test_formation_and_program_pages_render_the_spa(self):
+        formation = self.client.get("/formations/formation/robotics/")
+        self.assertEqual(formation.status_code, 200)
+        self.assertContains(formation, "formations")
+
+        program = self.client.get("/formations/program/robotics-path/")
+        self.assertEqual(program.status_code, 200)
+        self.assertContains(program, "formations")

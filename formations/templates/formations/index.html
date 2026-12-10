@@ -24,9 +24,20 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
     <title>Learn Me | Formations &amp; Training</title>
-    <script type="module" crossorigin src="/static/formations/assets/app-exyupPZe.js"></script>
-    <link rel="stylesheet" crossorigin href="/static/formations/assets/index.css">
-  </head>
+      <script>
+      try {
+        var theme = localStorage.getItem('learnme:theme');
+        if (theme !== 'dark' && theme !== 'light') {
+          theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        document.documentElement.dataset.theme = theme;
+        document.documentElement.classList.toggle('lm-theme-dark', theme === 'dark');
+        document.documentElement.style.colorScheme = theme;
+      } catch (error) {}
+    </script>
+  <script type="module" crossorigin src="/static/formations/assets/app-ClL_nupw.js"></script>
+  <link rel="stylesheet" crossorigin href="/static/formations/assets/index.css">
+</head>
   <body>
     <div id="root"></div>
   </body>

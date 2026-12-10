@@ -21,7 +21,11 @@ export interface ProductCategory {
   id: number;
   name: string;
   name_ar?: string;
+  parent: number | null;
+  parent_name?: string | null;
+  parent_name_ar?: string | null;
   product_count: number;
+  subcategory_count?: number;
   [key: string]: unknown;
 }
 
@@ -46,6 +50,9 @@ export interface Product {
   category: number | null;
   category_name?: string | null;
   category_name_ar?: string | null;
+  subcategory: number | null;
+  subcategory_name?: string | null;
+  subcategory_name_ar?: string | null;
   [key: string]: unknown;
 }
 
@@ -68,5 +75,6 @@ export interface ProductPayload {
   price: string;
   subblock: number;
   category?: number | null;
+  subcategory?: number | null;
   image?: File;
 }

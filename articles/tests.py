@@ -116,6 +116,35 @@ class ArticleAPITests(APITestCase):
         slugs = {item["slug"] for item in response.data["results"]}
         self.assertEqual(slugs, {self.published.slug})
 
+    def test_multi_value_category_and_tag_filters(self):
+        # Comma-separated categories match articles in any of the selected categories.
+        response = self.article_list(
+            category=f"{self.category.pk},{self.other_category.pk}"
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        slugs = {item["slug"] for item in response.data["results"]}
+        self.assertEqual(slugs, {self.published.slug, self.arabic.slug, self.both.slug})
+
+        # Repeated query parameters behave the same as a comma-separated list.
+        response = self.client.get(
+            reverse("articles:article-list"),
+            {"category": [str(self.category.pk), str(self.other_category.pk)]},
+        )
+        slugs = {item["slug"] for item in response.data["results"]}
+        self.assertEqual(slugs, {self.published.slug, self.arabic.slug, self.both.slug})
+
+        # Tags can be combined with categories: both filters must match.
+        response = self.article_list(category=self.category.pk, tag=self.tag.pk)
+        slugs = {item["slug"] for item in response.data["results"]}
+        self.assertEqual(slugs, {self.published.slug})
+
+        # Multiple tags use an ANY match within the tag filter.
+        second_tag = ArticleTag.objects.create(name="Soldering")
+        self.both.tags.add(second_tag)
+        response = self.article_list(tag=f"{self.tag.pk},{second_tag.pk}")
+        slugs = {item["slug"] for item in response.data["results"]}
+        self.assertEqual(slugs, {self.published.slug, self.both.slug})
+
     def test_featured_endpoint(self):
         self.published.is_featured = True
         self.published.save()

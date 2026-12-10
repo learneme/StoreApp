@@ -15,6 +15,8 @@ interface SearchSelectProps {
   placeholder?: string;
   disabled?: boolean;
   className?: string;
+  onCreate?: (name: string) => Promise<string | null | void> | string | null | void;
+  createLabel?: string;
 }
 
 /**
@@ -31,9 +33,12 @@ export default function SearchSelect({
   placeholder = "Select an option",
   disabled = false,
   className = "",
+  onCreate,
+  createLabel = "Add",
 }: SearchSelectProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [creating, setCreating] = useState(false);
   const [box, setBox] = useState<{ top: number; left: number; width: number } | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -46,6 +51,12 @@ export default function SearchSelect({
       `${option.label} ${option.hint ?? ""}`.toLowerCase().includes(term)
     );
   }, [options, query]);
+
+  const canCreate = Boolean(
+    onCreate &&
+      query.trim() &&
+      !options.some((option) => option.label.trim().toLowerCase() === query.trim().toLowerCase())
+  );
 
   const place = () => {
     const rect = triggerRef.current?.getBoundingClientRect();
@@ -139,7 +150,28 @@ export default function SearchSelect({
                 {option.hint && <small>{option.hint}</small>}
               </button>
             ))}
-            {!visible.length && <p>No matches in this list.</p>}
+            {!visible.length && !canCreate && <p>No matches in this list.</p>}
+            {canCreate && (
+              <button
+                type="button"
+                className="search-select-create"
+                disabled={creating}
+                onClick={async () => {
+                  if (!onCreate) return;
+                  setCreating(true);
+                  try {
+                    const created = await onCreate(query.trim());
+                    if (typeof created === "string" && created) onChange(created);
+                    setOpen(false);
+                    setQuery("");
+                  } finally {
+                    setCreating(false);
+                  }
+                }}
+              >
+                <span>{creating ? "Adding..." : `${createLabel} “${query.trim()}”`}</span>
+              </button>
+            )}
           </div>
         </div>,
         document.body

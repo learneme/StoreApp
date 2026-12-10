@@ -20,6 +20,12 @@ export interface Product {
   subblock_name?: string
   subblock_name_ar?: string
   subblock?: number
+  category?: number | null
+  category_name?: string | null
+  category_name_ar?: string | null
+  subcategory?: number | null
+  subcategory_name?: string | null
+  subcategory_name_ar?: string | null
 }
 
 export interface Customer {
@@ -163,6 +169,49 @@ export interface FacetBlock {
   product_count: number
   [key: string]: unknown
   subblocks: Array<{ id: number; name: string; name_ar?: string; product_count: number; [key: string]: unknown }>
+}
+
+export interface FacetCategory {
+  id: number
+  name: string
+  name_ar?: string
+  [key: string]: unknown
+  subcategories: Array<{ id: number; name: string; name_ar?: string; [key: string]: unknown }>
+}
+
+export interface WishlistItem {
+  id: number
+  wishlist: number
+  product: Product
+  quantity: number
+  line_total: string | number
+  created_at: string
+}
+
+export interface Wishlist {
+  id: number
+  name: string
+  share_token: string
+  share_url: string
+  is_public: boolean
+  items: WishlistItem[]
+  item_count: number
+  subtotal: string | number
+  owner_name?: string
+  created_at: string
+  updated_at: string
+}
+
+export interface PublicWishlist {
+  id: number
+  name: string
+  share_token: string
+  share_url: string
+  items: WishlistItem[]
+  item_count: number
+  subtotal: string | number
+  owner_name: string
+  updated_at: string
 }
 
 export interface Formation {

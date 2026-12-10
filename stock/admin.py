@@ -9,13 +9,18 @@ from .models import Block, ProductCategory, SubBlock, Product, Stock_Update
 
 @admin.register(ProductCategory)
 class ProductCategoryAdmin(admin.ModelAdmin):
-    list_display = ('name', 'name_ar', 'product_count')
+    list_display = ('name', 'name_ar', 'parent', 'product_count', 'subcategory_count')
+    list_filter = ('parent',)
     search_fields = ('name', 'name_ar')
     ordering = ('name',)
 
     @admin.display(description="Products")
     def product_count(self, obj):
         return obj.products.count()
+
+    @admin.display(description="Subcategories")
+    def subcategory_count(self, obj):
+        return obj.children.count()
 
 
 # -------------------------
@@ -65,7 +70,7 @@ class ProductAdmin(admin.ModelAdmin):
 
     list_display = (
     "name", "name_ar", "reference", "quantity", "purchase_price", "price",
-    "subblock", "category", "coordinate", "image_preview",
+    "subblock", "category", "subcategory", "coordinate", "image_preview",
 )
     list_editable = ("purchase_price", "price")
     readonly_fields = ("quantity", "image_preview")
@@ -83,15 +88,18 @@ class ProductAdmin(admin.ModelAdmin):
         'subblock__block__name_ar',
         'category__name',
         'category__name_ar',
+        'subcategory__name',
+        'subcategory__name_ar',
     )
 
     list_filter = (
         'subblock__block',
         'subblock',
         'category',
+        'subcategory',
     )
 
-    autocomplete_fields = ('subblock', 'category')
+    autocomplete_fields = ('subblock', 'category', 'subcategory')
 
     list_per_page = 30
 

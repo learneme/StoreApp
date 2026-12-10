@@ -87,7 +87,7 @@ docker compose exec web python manage.py changepassword demo_staff
 | --- | --- |
 | Articles | 2 categories, 4 tags, 3 published articles and 1 staff draft, with English content and some Arabic fields |
 | Stock | 2 blocks ("Electronics", "Tools & Consumables"), 5 sub-blocks, 8 products with references `DEMO-*`, and 11 audited stock movements |
-| Store | 2 customer profiles (individual and company), contacts, addresses, 1 wishlist item, 1 active cart with items, 2 completed sales, 2 cash payments, 1 delivery, 1 proforma |
+| Store | 2 customer profiles (individual and company), contacts, addresses, a public demo wishlist with 2 boards, 1 active cart with items, 2 completed sales, 2 cash payments, 1 delivery, 1 proforma |
 | Formations | 2 categories, 3 tags, 2 teachers, 2 programmes, 3 published formations, programme links, 8 required-component rows |
 | Classes | 3 seasons (2 open, 1 started), 4 enrollments in different statuses, 2 formation payments, 3 class sessions, 4 attendance records, status history |
 | Management | 2 groups, 3 tasks (including one completed and one assigned to a group), 2 private reminders |

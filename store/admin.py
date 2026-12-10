@@ -3,7 +3,7 @@ from django.contrib import admin
 from .models import (
     Cart, CartItem, CustomerAddress, CustomerContact, CustomerProfile,
     Delivery, Payment, ProductPriceHistory, Proforma, ProformaItem,
-    Sale, SaleItem, WishlistItem,
+    Sale, SaleItem, Wishlist, WishlistItem,
 )
 
 
@@ -50,11 +50,24 @@ class CustomerAddressAdmin(admin.ModelAdmin):
     autocomplete_fields = ("customer",)
 
 
+@admin.register(Wishlist)
+class WishlistAdmin(admin.ModelAdmin):
+    list_display = ("name", "customer", "is_public", "item_count", "updated_at")
+    list_filter = ("is_public", "updated_at")
+    search_fields = ("name", "customer__username", "customer__email")
+    autocomplete_fields = ("customer",)
+    readonly_fields = ("share_token", "created_at", "updated_at")
+
+    @admin.display(description="Items")
+    def item_count(self, obj):
+        return obj.items.count()
+
+
 @admin.register(WishlistItem)
 class WishlistItemAdmin(admin.ModelAdmin):
-    list_display = ("customer", "product", "created_at")
-    search_fields = ("customer__username", "product__name", "product__reference")
-    autocomplete_fields = ("customer", "product")
+    list_display = ("wishlist", "customer", "product", "quantity", "created_at")
+    search_fields = ("wishlist__name", "customer__username", "product__name", "product__reference")
+    autocomplete_fields = ("wishlist", "customer", "product")
     readonly_fields = ("created_at",)
 
 

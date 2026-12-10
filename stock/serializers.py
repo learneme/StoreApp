@@ -12,6 +12,9 @@ from .models import Block, ProductCategory, SubBlock, Product, Stock_Update
 class ProductCategorySerializer(serializers.ModelSerializer):
 
     product_count = serializers.SerializerMethodField()
+    subcategory_count = serializers.SerializerMethodField()
+    parent_name = serializers.CharField(source="parent.name", read_only=True, default=None)
+    parent_name_ar = serializers.CharField(source="parent.name_ar", read_only=True, default=None)
 
     class Meta:
         model = ProductCategory
@@ -19,11 +22,36 @@ class ProductCategorySerializer(serializers.ModelSerializer):
             "id",
             "name",
             "name_ar",
+            "parent",
+            "parent_name",
+            "parent_name_ar",
             "product_count",
+            "subcategory_count",
         ]
 
     def get_product_count(self, obj):
         return obj.products.count()
+
+    def get_subcategory_count(self, obj):
+        return obj.children.count()
+
+    def validate(self, attrs):
+        parent = attrs.get("parent", getattr(self.instance, "parent", None))
+        name = attrs.get("name", getattr(self.instance, "name", ""))
+        if parent is not None and parent.parent_id is not None:
+            raise serializers.ValidationError(
+                {"parent": "Categories only support one level of subcategories."}
+            )
+        if self.instance is not None and parent is not None and parent.pk == self.instance.pk:
+            raise serializers.ValidationError({"parent": "A category cannot be its own parent."})
+        queryset = ProductCategory.objects.filter(parent=parent, name=name)
+        if self.instance is not None:
+            queryset = queryset.exclude(pk=self.instance.pk)
+        if queryset.exists():
+            raise serializers.ValidationError(
+                {"name": "A category with this name already exists here."}
+            )
+        return attrs
 
 
 # -------------------------
@@ -100,6 +128,11 @@ class ProductSerializer(serializers.ModelSerializer):
         required=False,
         allow_null=True,
     )
+    subcategory = NullablePrimaryKeyRelatedField(
+        queryset=ProductCategory.objects.all(),
+        required=False,
+        allow_null=True,
+    )
 
     subblock_name = serializers.CharField(
         source="subblock.name",
@@ -128,6 +161,16 @@ class ProductSerializer(serializers.ModelSerializer):
         read_only=True,
         default=None,
     )
+    subcategory_name = serializers.CharField(
+        source="subcategory.name",
+        read_only=True,
+        default=None,
+    )
+    subcategory_name_ar = serializers.CharField(
+        source="subcategory.name_ar",
+        read_only=True,
+        default=None,
+    )
     initial_quantity = serializers.IntegerField(
     write_only=True,
     required=False,
@@ -141,9 +184,25 @@ class ProductSerializer(serializers.ModelSerializer):
     "id", "name", "name_ar", "reference", "image", "coordinate", "description",
     "description_ar", "note", "note_ar", "quantity", "purchase_price", "price", "subblock",
     "subblock_name", "subblock_name_ar", "block_name", "block_name_ar", "category",
-    "category_name", "category_name_ar", "initial_quantity",
+    "category_name", "category_name_ar", "subcategory", "subcategory_name",
+    "subcategory_name_ar", "initial_quantity",
 ]
         read_only_fields = ["id", "quantity"]
+
+    def validate(self, attrs):
+        category = attrs.get("category", getattr(self.instance, "category", None))
+        subcategory = attrs.get("subcategory", getattr(self.instance, "subcategory", None))
+        if subcategory is not None:
+            if subcategory.parent_id is None:
+                raise serializers.ValidationError(
+                    {"subcategory": "Choose a subcategory, not a top-level category."}
+                )
+            if category is not None and subcategory.parent_id != category.pk:
+                raise serializers.ValidationError(
+                    {"subcategory": "The subcategory must belong to the selected category."}
+                )
+        return attrs
+
     def validate_initial_quantity(self, value):
         if self.instance is not None:
             raise serializers.ValidationError(

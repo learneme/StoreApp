@@ -15,22 +15,24 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 from rest_framework.permissions import AllowAny, BasePermission, IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
-from stock.models import Block, Product, Stock_Update
+from stock.models import Block, Product, ProductCategory, Stock_Update
 
 from .models import (
     Cart, CartItem, CustomerAddress, CustomerContact, CustomerProfile,
     Delivery, Payment, ProductPriceHistory, Proforma, ProformaItem,
-    Sale, SaleItem, WishlistItem,
+    Sale, SaleItem, Wishlist, WishlistItem,
 )
 from .serializers import (
     CartSerializer, CustomerAddressSerializer, CustomerContactSerializer,
     CustomerProfileSerializer, CustomerRegistrationSerializer,
     DeliverySerializer, PaymentCreateSerializer, PaymentSerializer,
     ProductPriceHistorySerializer, ProformaCreateSerializer,
-    ProformaSerializer, PublicProductSerializer, SaleCreateSerializer,
-    SaleItemSerializer, SaleSerializer, StaffCustomerCreateSerializer, StaffProductSerializer,
-    StockMovementInputSerializer, WishlistItemSerializer,
+    ProformaSerializer, PublicProductSerializer, PublicWishlistSerializer,
+    SaleCreateSerializer, SaleItemSerializer, SaleSerializer,
+    StaffCustomerCreateSerializer, StaffProductSerializer,
+    StockMovementInputSerializer, WishlistItemSerializer, WishlistSerializer,
 )
 
 User = get_user_model()
@@ -695,9 +697,15 @@ class CustomerAddressViewSet(viewsets.ModelViewSet):
 # ---------------------------------------------------------------------------
 
 class ProductViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.UpdateModelMixin, viewsets.GenericViewSet):
-    queryset = Product.objects.select_related("subblock", "subblock__block")
+    queryset = Product.objects.select_related(
+        "subblock", "subblock__block", "category", "subcategory"
+    )
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
-    search_fields = ["name", "reference", "description", "subblock__name", "subblock__block__name"]
+    search_fields = [
+        "name", "name_ar", "reference", "description", "description_ar",
+        "subblock__name", "subblock__block__name", "category__name",
+        "subcategory__name",
+    ]
     ordering_fields = ["name", "price", "quantity", "units_sold"]
     ordering = ["name"]
 
@@ -726,6 +734,12 @@ class ProductViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Up
             queryset = queryset.filter(subblock__block_id=block)
         if subblock:
             queryset = queryset.filter(subblock_id=subblock)
+        category = self.request.query_params.get("category")
+        subcategory = self.request.query_params.get("subcategory")
+        if category:
+            queryset = queryset.filter(Q(category_id=category) | Q(subcategory_id=category))
+        if subcategory:
+            queryset = queryset.filter(subcategory_id=subcategory)
         min_price = self.request.query_params.get("min_price")
         max_price = self.request.query_params.get("max_price")
         if min_price:
@@ -823,8 +837,24 @@ class ProductViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Up
             block_data["product_count"] = sum(sub["product_count"] for sub in block_data["subblocks"])
             blocks.append(block_data)
         price_range = Product.objects.aggregate(min_price=Min("price"), max_price=Max("price"))
+        categories = []
+        for category in ProductCategory.objects.filter(parent__isnull=True).prefetch_related("children").order_by("name"):
+            categories.append({
+                "id": category.pk,
+                "name": category.name,
+                "name_ar": category.name_ar,
+                "subcategories": [
+                    {
+                        "id": child.pk,
+                        "name": child.name,
+                        "name_ar": child.name_ar,
+                    }
+                    for child in category.children.all()
+                ],
+            })
         return Response({
             "blocks": blocks,
+            "categories": categories,
             "price_range": {
                 "min": str(price_range["min_price"] or Decimal("0.00")),
                 "max": str(price_range["max_price"] or Decimal("0.00")),
@@ -958,15 +988,117 @@ class ProductPriceHistoryViewSet(viewsets.ReadOnlyModelViewSet):
 # ---------------------------------------------------------------------------
 
 class WishlistViewSet(viewsets.ModelViewSet):
-    serializer_class = WishlistItemSerializer
+    serializer_class = WishlistSerializer
     permission_classes = [IsStoreCustomer]
-    http_method_names = ["get", "post", "delete", "head", "options"]
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
 
     def get_queryset(self):
-        return WishlistItem.objects.filter(customer=self.request.user).select_related("product", "product__subblock", "product__subblock__block")
+        return (
+            Wishlist.objects.filter(customer=self.request.user)
+            .prefetch_related(
+                "items__product__subblock",
+                "items__product__subblock__block",
+            )
+        )
+
+    def list(self, request, *args, **kwargs):
+        if not Wishlist.objects.filter(customer=request.user).exists():
+            Wishlist.objects.create(customer=request.user, name="My wishlist")
+        return super().list(request, *args, **kwargs)
 
     def perform_create(self, serializer):
         serializer.save(customer=self.request.user)
+
+    def destroy(self, request, *args, **kwargs):
+        if Wishlist.objects.filter(customer=request.user).count() <= 1:
+            raise ValidationError({"detail": "Keep at least one wishlist."})
+        return super().destroy(request, *args, **kwargs)
+
+    @action(detail=True, methods=["post"], url_path="items")
+    def add_item(self, request, pk=None):
+        wishlist = self.get_object()
+        try:
+            quantity = int(request.data.get("quantity", 1))
+            product = Product.objects.get(pk=request.data.get("product_id"))
+        except (TypeError, ValueError, Product.DoesNotExist):
+            raise ValidationError({"product_id": "Choose a valid product."})
+        if quantity < 1:
+            raise ValidationError({"quantity": "Quantity must be at least 1."})
+        item, created = WishlistItem.objects.get_or_create(
+            wishlist=wishlist,
+            product=product,
+            defaults={"customer": request.user, "quantity": quantity},
+        )
+        if not created:
+            item.quantity = quantity
+            item.save(update_fields=["quantity"])
+        wishlist.save(update_fields=["updated_at"])
+        fresh = self.get_queryset().get(pk=wishlist.pk)
+        return Response(
+            WishlistSerializer(fresh, context=self.get_serializer_context()).data,
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
+
+    @action(
+        detail=True,
+        methods=["patch", "delete"],
+        url_path=r"items/(?P<item_id>[^/.]+)",
+    )
+    def item(self, request, pk=None, item_id=None):
+        wishlist = self.get_object()
+        try:
+            item = wishlist.items.get(pk=item_id)
+        except WishlistItem.DoesNotExist:
+            raise ValidationError({"detail": "This product is not in the wishlist."})
+        if request.method == "DELETE":
+            item.delete()
+        else:
+            try:
+                quantity = int(request.data.get("quantity", item.quantity))
+            except (TypeError, ValueError):
+                raise ValidationError({"quantity": "Enter a whole number."})
+            if quantity < 1:
+                raise ValidationError({"quantity": "Quantity must be at least 1."})
+            item.quantity = quantity
+            item.save(update_fields=["quantity"])
+        wishlist.save(update_fields=["updated_at"])
+        fresh = self.get_queryset().get(pk=wishlist.pk)
+        return Response(WishlistSerializer(fresh, context=self.get_serializer_context()).data)
+
+    @action(detail=True, methods=["post"], url_path="share")
+    def share(self, request, pk=None):
+        wishlist = self.get_object()
+        if not wishlist.is_public:
+            wishlist.is_public = True
+            wishlist.save(update_fields=["is_public", "updated_at"])
+        return Response(WishlistSerializer(wishlist, context=self.get_serializer_context()).data)
+
+
+class PublicWishlistView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request, token):
+        try:
+            wishlist = (
+                Wishlist.objects.filter(share_token=token, is_public=True)
+                .prefetch_related(
+                    "items__product__subblock",
+                    "items__product__subblock__block",
+                )
+                .first()
+            )
+        except (ValueError, ValidationError):
+            wishlist = None
+        if wishlist is None:
+            return Response(
+                {"detail": "This shared wishlist could not be found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return Response(
+            PublicWishlistSerializer(
+                wishlist, context={"request": request}
+            ).data
+        )
 
 
 class CartViewSet(viewsets.ViewSet):
