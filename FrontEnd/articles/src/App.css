@@ -38,6 +38,8 @@
 .card-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; border-top: 1px solid #edf2f3; padding-top: 16px; margin-top: auto; font-size: 10px; color: #7c919b; }
 .card-meta span:first-child { display: flex; align-items: center; gap: 5px; }
 .card-meta > svg { margin-inline-start: auto; color: var(--blue); }
+.card-meta > .card-arrow-link { display: inline-flex; align-items: center; justify-content: center; margin-inline-start: auto; color: var(--blue); border-radius: 50%; text-decoration: none; transition: transform .15s, color .15s; }
+.card-meta > .card-arrow-link:hover { color: var(--navy); transform: translate(2px, -2px); }
 .featured-card { display: grid; grid-template-columns: 1fr 1fr; border-radius: 8px; box-shadow: none; background: #f7f9fa; }
 .featured-card .card-image-link { aspect-ratio: auto; min-height: 310px; }
 .featured-card .card-copy { padding: 40px; }

@@ -1,6 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.test import TestCase
-from rest_framework.test import APITestCase
+from rest_framework.test import APIClient, APITestCase
 
 from stock.models import Block, Product, ProductCategory, SubBlock
 
@@ -162,6 +162,56 @@ class WishlistAPITests(APITestCase):
         self.client.force_authenticate(user=None)
         response = self.client.get(f"/store/api/public-wishlists/{wishlist.share_token}/")
         self.assertEqual(response.status_code, 404)
+
+    def test_guest_can_create_share_and_manage_wishlists_without_an_account(self):
+        guest = APIClient()
+        listed = guest.get("/store/api/wishlist/")
+        self.assertEqual(listed.status_code, 200, listed.data)
+        self.assertEqual(listed.data["count"], 1)
+        self.assertIn("learnme_store_guest", listed.cookies)
+
+        created = guest.post(
+            "/store/api/wishlist/", {"name": "Birthday"}, format="json"
+        )
+        self.assertEqual(created.status_code, 201, created.data)
+        self.assertEqual(created.data["owner_name"], "Guest")
+
+        added = guest.post(
+            f"/store/api/wishlist/{created.data['id']}/items/",
+            {"product_id": self.product.id, "quantity": 2},
+            format="json",
+        )
+        self.assertEqual(added.status_code, 201, added.data)
+        self.assertEqual(added.data["subtotal"], "300.00")
+
+        shared = guest.post(
+            f"/store/api/wishlist/{created.data['id']}/share/", {}, format="json"
+        )
+        self.assertEqual(shared.status_code, 200, shared.data)
+        token = shared.data["share_token"]
+
+        # Anyone with the link can read the guest wishlist.
+        visitor = APIClient()
+        public = visitor.get(f"/store/api/public-wishlists/{token}/")
+        self.assertEqual(public.status_code, 200, public.data)
+        self.assertEqual(public.data["item_count"], 2)
+        self.assertEqual(public.data["owner_name"], "Guest")
+        self.assertEqual(public.data["items"][0]["product"]["id"], self.product.id)
+
+        # A different guest browser cannot see or edit these lists.
+        stranger = APIClient()
+        stranger.get("/store/api/wishlist/")
+        self.assertEqual(
+            stranger.get(f"/store/api/wishlist/{created.data['id']}/").status_code, 404
+        )
+
+        # Names stay unique for the same guest, ignoring case.
+        self.assertEqual(
+            guest.post(
+                "/store/api/wishlist/", {"name": "birthday"}, format="json"
+            ).status_code,
+            400,
+        )
 
 
 class StoreDeepLinkTests(TestCase):

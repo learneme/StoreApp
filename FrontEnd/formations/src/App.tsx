@@ -386,6 +386,7 @@ function App() {
   const [activeTab, setActiveTab] = useState("Overview");
   const [highlightProgram, setHighlightProgram] = useState<number | null>(null);
   const deepLinkDone = useRef(false);
+  const detailPushed = useRef(false);
 
   const [wishlist, setWishlist] = useState<WishlistEntry[]>([]);
   const [myEnrollments, setMyEnrollments] = useState<Enrollment[]>([]);
@@ -518,6 +519,37 @@ function App() {
     }
   }, [loading, formations, programs]);
 
+  useEffect(() => {
+    const handlePop = () => {
+      const path = window.location.pathname;
+      const query = new URLSearchParams(window.location.search);
+      const formationSlug = path.match(/\/formations\/formation\/([^/]+)\/?$/)?.[1] || query.get("formation");
+      const programSlug = path.match(/\/formations\/program\/([^/]+)\/?$/)?.[1] || query.get("program");
+      if (formationSlug) {
+        const match = formations.find((item) => item.slug === decodeURIComponent(formationSlug));
+        if (match) {
+          setSelectedId(match.id);
+          setActiveTab("Overview");
+          setView("detail");
+          return;
+        }
+      }
+      if (programSlug) {
+        const match = programs.find((item) => item.slug === decodeURIComponent(programSlug));
+        if (match) {
+          setView("programs");
+          setHighlightProgram(match.id);
+          return;
+        }
+      }
+      setSelectedId(null);
+      setHighlightProgram(null);
+      setView("discover");
+    };
+    window.addEventListener("popstate", handlePop);
+    return () => window.removeEventListener("popstate", handlePop);
+  }, [formations, programs]);
+
   const visibleFormations = useMemo(() => {
     const term = search.trim().toLowerCase();
     return formations.filter((formation) => {
@@ -541,6 +573,22 @@ function App() {
     setSelectedId(formation.id);
     setActiveTab("Overview");
     go("detail");
+    const path = formationShareHref(formation.slug);
+    if (window.location.pathname !== path) {
+      window.history.pushState({ formation: formation.slug }, "", path);
+      detailPushed.current = true;
+    }
+  };
+
+  const closeFormation = () => {
+    if (detailPushed.current) {
+      window.history.back();
+      return;
+    }
+    if (window.location.pathname.startsWith("/formations/formation/")) {
+      window.history.replaceState(null, "", "/formations/");
+    }
+    go("discover");
   };
 
   const shareFormation = async (formation: Formation) => {
@@ -701,7 +749,7 @@ function App() {
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         saved={wishlist.some((item) => item.formation === selected.id)}
-        onBack={() => go("discover")}
+        onBack={closeFormation}
         onApply={() => setApplyFormation(selected)}
         onSave={() => void toggleWishlist(selected)}
         onShare={() => void shareFormation(selected)}

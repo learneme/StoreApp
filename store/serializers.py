@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
+from django.db.models import Q
 from rest_framework import serializers
 
 from stock.models import Product
@@ -198,13 +199,19 @@ class WishlistSerializer(serializers.ModelSerializer):
 
     def validate_name(self, value):
         request = self.context.get("request")
-        customer = getattr(self.instance, "customer", None)
-        if customer is None and request is not None and request.user.is_authenticated:
-            customer = request.user
-        if customer is not None:
-            duplicates = Wishlist.objects.filter(
-                customer=customer, name__iexact=value
-            ).exclude(pk=getattr(self.instance, "pk", None))
+        instance = self.instance
+        customer = getattr(instance, "customer", None)
+        guest_key = getattr(instance, "guest_key", "")
+        if instance is None and request is not None:
+            if request.user.is_authenticated:
+                customer = request.user
+            else:
+                guest_key = getattr(request, "_store_guest_key", "")
+        owner = Q(customer=customer) if customer is not None else Q(customer__isnull=True, guest_key=guest_key)
+        if customer is not None or guest_key:
+            duplicates = Wishlist.objects.filter(owner, name__iexact=value).exclude(
+                pk=getattr(instance, "pk", None)
+            )
             if duplicates.exists():
                 raise serializers.ValidationError(
                     "You already have a wishlist with this name."
@@ -227,6 +234,8 @@ class WishlistSerializer(serializers.ModelSerializer):
 
     def get_owner_name(self, obj):
         user = obj.customer
+        if user is None:
+            return "Guest"
         return user.get_full_name() or user.username
 
 

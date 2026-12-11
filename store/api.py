@@ -1,6 +1,7 @@
 from datetime import datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 from html import escape
+import secrets
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -36,6 +37,19 @@ from .serializers import (
 )
 
 User = get_user_model()
+
+# Visitors can build and share wishlists without an account. Their lists are
+# grouped by an opaque, long-lived cookie value instead of a user account.
+GUEST_WISHLIST_COOKIE = "learnme_store_guest"
+GUEST_WISHLIST_COOKIE_AGE = 60 * 60 * 24 * 365 * 2
+
+
+def _guest_wishlist_key(request):
+    key = getattr(request, "_store_guest_key", None)
+    if not key:
+        key = request.COOKIES.get(GUEST_WISHLIST_COOKIE) or secrets.token_urlsafe(32)
+        request._store_guest_key = key
+    return key
 
 
 # ---------------------------------------------------------------------------
@@ -989,12 +1003,37 @@ class ProductPriceHistoryViewSet(viewsets.ReadOnlyModelViewSet):
 
 class WishlistViewSet(viewsets.ModelViewSet):
     serializer_class = WishlistSerializer
-    permission_classes = [IsStoreCustomer]
+    permission_classes = [AllowAny]
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+
+    def initial(self, request, *args, **kwargs):
+        # Resolve a guest identity before permissions, validation or querysets
+        # run so anonymous visitors can own several lists.
+        if not request.user.is_authenticated:
+            _guest_wishlist_key(request)
+        super().initial(request, *args, **kwargs)
+
+    def finalize_response(self, request, response, *args, **kwargs):
+        response = super().finalize_response(request, response, *args, **kwargs)
+        if not request.user.is_authenticated and getattr(response, "set_cookie", None):
+            response.set_cookie(
+                GUEST_WISHLIST_COOKIE,
+                _guest_wishlist_key(request),
+                max_age=GUEST_WISHLIST_COOKIE_AGE,
+                httponly=True,
+                samesite="Lax",
+                secure=request.is_secure(),
+            )
+        return response
+
+    def _owner_lookup(self):
+        if self.request.user.is_authenticated:
+            return {"customer": self.request.user}
+        return {"customer": None, "guest_key": _guest_wishlist_key(self.request)}
 
     def get_queryset(self):
         return (
-            Wishlist.objects.filter(customer=self.request.user)
+            Wishlist.objects.filter(**self._owner_lookup())
             .prefetch_related(
                 "items__product__subblock",
                 "items__product__subblock__block",
@@ -1002,15 +1041,15 @@ class WishlistViewSet(viewsets.ModelViewSet):
         )
 
     def list(self, request, *args, **kwargs):
-        if not Wishlist.objects.filter(customer=request.user).exists():
-            Wishlist.objects.create(customer=request.user, name="My wishlist")
+        if not self.get_queryset().exists():
+            Wishlist.objects.create(name="My wishlist", **self._owner_lookup())
         return super().list(request, *args, **kwargs)
 
     def perform_create(self, serializer):
-        serializer.save(customer=self.request.user)
+        serializer.save(**self._owner_lookup())
 
     def destroy(self, request, *args, **kwargs):
-        if Wishlist.objects.filter(customer=request.user).count() <= 1:
+        if self.get_queryset().count() <= 1:
             raise ValidationError({"detail": "Keep at least one wishlist."})
         return super().destroy(request, *args, **kwargs)
 
@@ -1024,10 +1063,13 @@ class WishlistViewSet(viewsets.ModelViewSet):
             raise ValidationError({"product_id": "Choose a valid product."})
         if quantity < 1:
             raise ValidationError({"quantity": "Quantity must be at least 1."})
+        defaults = {"quantity": quantity}
+        if request.user.is_authenticated:
+            defaults["customer"] = request.user
         item, created = WishlistItem.objects.get_or_create(
             wishlist=wishlist,
             product=product,
-            defaults={"customer": request.user, "quantity": quantity},
+            defaults=defaults,
         )
         if not created:
             item.quantity = quantity

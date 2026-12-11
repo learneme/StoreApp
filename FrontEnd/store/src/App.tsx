@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import Modal from './components/Modal'
 import { useI18n } from './lib/i18n'
@@ -155,6 +155,7 @@ function App() {
   const [notice, setNotice] = useState('')
   const [productEditor, setProductEditor] = useState<Product | null>(null)
   const [productFocus, setProductFocus] = useState<Product | null>(null)
+  const productPushed = useRef(false)
   const [newWishlistName, setNewWishlistName] = useState('')
   const [wishlistBusy, setWishlistBusy] = useState(false)
   const [publicWishlistLoading, setPublicWishlistLoading] = useState(Boolean(sharedWishlistToken()))
@@ -219,6 +220,7 @@ function App() {
     setActiveWishlistId((current) => result.items.some((item) => item.id === current)
       ? current
       : result.items[0]?.id ?? null)
+    return result.items
   }, [])
 
   const refreshCustomerContent = useCallback(async () => {
@@ -254,8 +256,12 @@ function App() {
       setRole('guest')
       setCustomerProfile(null)
       setCart(null)
-      setWishlists([])
-      setActiveWishlistId(null)
+      // Visitors keep their wishlists through a guest cookie, so load them
+      // instead of signing in first.
+      await refreshWishlists().catch(() => {
+        setWishlists([])
+        setActiveWishlistId(null)
+      })
       return
     }
     if (account.is_staff) {
@@ -273,7 +279,7 @@ function App() {
       setRole('guest')
       setCustomerProfile(null)
     }
-  }, [])
+  }, [refreshWishlists])
 
   useEffect(() => {
     void (async () => {
@@ -365,14 +371,41 @@ function App() {
   }, [wishlistToken])
 
   useEffect(() => {
-    const productId = productIdFromPath()
-    if (!productId) return
     let active = true
-    api<Product>(paths.store(`/products/${productId}/?in_stock=false`))
-      .then((product) => { if (active) setProductFocus(product) })
-      .catch((caught) => { if (active) setError(getError(caught)) })
-    return () => { active = false }
+    const load = (productId: number | null) => {
+      if (!productId) { setProductFocus(null); return }
+      api<Product>(paths.store(`/products/${productId}/`))
+        .then((product) => { if (active) setProductFocus(product) })
+        .catch((caught) => { if (active) setError(getError(caught)) })
+    }
+    load(productIdFromPath())
+    const handlePop = () => load(productIdFromPath())
+    window.addEventListener('popstate', handlePop)
+    return () => {
+      active = false
+      window.removeEventListener('popstate', handlePop)
+    }
   }, [])
+
+  function openProduct(product: Product) {
+    setProductFocus(product)
+    const path = `/store/product/${product.id}/`
+    if (window.location.pathname !== path) {
+      window.history.pushState({ product: product.id }, '', path)
+      productPushed.current = true
+    }
+  }
+
+  function closeProduct() {
+    if (productPushed.current) {
+      window.history.back()
+      return
+    }
+    if (window.location.pathname.startsWith('/store/product/')) {
+      window.history.replaceState(null, '', '/store/')
+    }
+    setProductFocus(null)
+  }
 
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -444,13 +477,12 @@ function App() {
   }
 
   async function toggleWishlist(product: Product) {
-    if (role !== 'customer') {
-      setAuthMode('login')
-      setAuthOpen(true)
-      return
-    }
     try {
-      const target = activeWishlist ?? wishlists[0]
+      let target = activeWishlist ?? wishlists[0]
+      if (!target) {
+        const lists = await refreshWishlists()
+        target = lists.find((list) => list.id === activeWishlistId) ?? lists[0]
+      }
       if (!target) {
         setError('Your wishlist is still loading. Please try again in a moment.')
         return
@@ -832,14 +864,14 @@ function App() {
     return (
       <article className={`product-card ${!product.image ? 'product-text-card' : ''} ${mode === 'pos' ? 'product-card-pos' : ''}`}>
         <div className="product-card-visual">
-          <button type="button" className="product-visual-button" onClick={() => setProductFocus(product)} aria-label={`View ${localized(product, 'name', lang)}`}>
+          <button type="button" className="product-visual-button" onClick={() => openProduct(product)} aria-label={`View ${localized(product, 'name', lang)}`}>
             <ProductVisual product={product} />
           </button>
           {product.quantity <= 0 && <span className="stock-ribbon">Out of stock</span>}
           {mode === 'shop' && (
             <div className="product-card-floating">
               <button type="button" className="product-icon-button" onClick={() => copyProductLink(product)} aria-label="Copy product link" title="Copy shareable link">🔗</button>
-              {role === 'customer' && (
+              {role !== 'staff' && (
                 <button
                   className={`wishlist-toggle ${saved ? 'wishlist-saved' : ''}`}
                   type="button"
@@ -854,7 +886,7 @@ function App() {
         </div>
         <div className="product-card-body">
           <div className="product-reference">{product.reference}</div>
-          <h3><button type="button" className="product-title-button" onClick={() => setProductFocus(product)}>{localized(product, 'name', lang)}</button></h3>
+          <h3><button type="button" className="product-title-button" onClick={() => openProduct(product)}>{localized(product, 'name', lang)}</button></h3>
           <div className="product-meta">
             <span>{categoryLabel || localized(product, 'subblock_name', lang) || localized(product, 'block_name', lang) || 'Electronics'}</span>
             <span className={product.quantity > 0 ? 'stock-available' : 'stock-empty'}>{product.quantity > 0 ? 'In stock' : 'Unavailable'}</span>
@@ -982,7 +1014,7 @@ function App() {
   }
 
   function CustomerShop() {
-    return <>{ShopGrid()}{role === 'guest' && <section className="guest-order-note"><div><span className="page-kicker">READY WHEN YOU ARE</span><h2>Save products and build your cart.</h2><p>Create a customer account to keep a wishlist, prepare your order, and request a proforma quotation.</p></div><button className="button button-primary" type="button" onClick={() => { setAuthMode('register'); setAuthOpen(true) }}>Create an account <span>↗</span></button></section>}</>
+    return <>{ShopGrid()}{role === 'guest' && <section className="guest-order-note"><div><span className="page-kicker">SAVE NOW, SIGN IN LATER</span><h2>Build a wishlist and share it with anyone.</h2><p>Tap the heart on any product to save it — no account needed. Create as many lists as you like and send the public link to family or friends. An account is only required when you are ready to place an order.</p></div><div className="guest-order-actions"><button className="button button-secondary" type="button" onClick={() => setActiveCustomerView('wishlist')}>Open my wishlists <span>♡</span></button><button className="button button-primary" type="button" onClick={() => { setAuthMode('register'); setAuthOpen(true) }}>Create an account <span>↗</span></button></div></section>}</>
   }
 
   function CustomerCart() {
@@ -1077,11 +1109,16 @@ function App() {
   }
 
   function CustomerArea() {
-    const items: Array<{ id: CustomerView; title: string; icon: string }> = [
-      { id: 'shop', title: 'Shop', icon: '⌕' }, { id: 'cart', title: 'Cart', icon: '▱' },
-      { id: 'wishlist', title: 'Wishlists', icon: '♡' }, { id: 'orders', title: 'Orders', icon: '▤' },
-      { id: 'account', title: 'Account', icon: '◎' },
-    ]
+    const items: Array<{ id: CustomerView; title: string; icon: string }> = role === 'customer'
+      ? [
+          { id: 'shop', title: 'Shop', icon: '⌕' }, { id: 'cart', title: 'Cart', icon: '▱' },
+          { id: 'wishlist', title: 'Wishlists', icon: '♡' }, { id: 'orders', title: 'Orders', icon: '▤' },
+          { id: 'account', title: 'Account', icon: '◎' },
+        ]
+      : [
+          { id: 'shop', title: 'Shop', icon: '⌕' },
+          { id: 'wishlist', title: 'Wishlists', icon: '♡' },
+        ]
     return <div className="customer-workspace"><aside className="customer-subnav"><span className="customer-subnav-title">MY STORE</span>{items.map((item) => <button className={activeCustomerView === item.id ? 'customer-nav-active' : ''} key={item.id} type="button" onClick={() => setActiveCustomerView(item.id)}><span>{item.icon}</span>{item.title}{item.id === 'cart' && cart?.item_count ? <b>{cart.item_count}</b> : null}{item.id === 'wishlist' && totalWishlistItems ? <b>{totalWishlistItems}</b> : null}</button>)}</aside><section className="customer-main-content">{activeCustomerView === 'shop' && CustomerShop()}{activeCustomerView === 'cart' && CustomerCart()}{activeCustomerView === 'wishlist' && CustomerWishlist()}{activeCustomerView === 'orders' && CustomerOrders()}{activeCustomerView === 'account' && CustomerAccount()}</section></div>
   }
 
@@ -1155,11 +1192,11 @@ function App() {
           <Alert text={error} onClose={() => setError('')} />{notice && <Alert text={notice} onClose={() => setNotice('')} />}
           {activeStaffView === 'overview' && StaffOverview()}{activeStaffView === 'products' && StaffProducts()}{activeStaffView === 'pos' && StaffPOS()}{activeStaffView === 'sales' && StaffSales()}{activeStaffView === 'deliveries' && StaffDeliveries()}{activeStaffView === 'customers' && StaffCustomers()}{activeStaffView === 'proformas' && StaffProformas()}{activeStaffView === 'kits' && StaffKits()}
         </main>
-      </div> : <main className="public-store-main"><Alert text={error} onClose={() => setError('')} />{notice && <Alert text={notice} onClose={() => setNotice('')} />}{role === 'customer' ? CustomerArea() : CustomerShop()}</main>}
+      </div> : <main className="public-store-main"><Alert text={error} onClose={() => setError('')} />{notice && <Alert text={notice} onClose={() => setNotice('')} />}{role === 'staff' ? CustomerShop() : CustomerArea()}</main>}
       </div>
       <SiteFooter lang={lang} />
       {authOpen && AuthDialog()}
-      {productFocus && <Modal title={localized(productFocus, 'name', lang)} subtitle={`${productFocus.reference} · ${money(productFocus.price)}`} onClose={() => setProductFocus(null)} wide>
+      {productFocus && <Modal title={localized(productFocus, 'name', lang)} subtitle={`${productFocus.reference} · ${money(productFocus.price)}`} onClose={closeProduct} wide>
         <div className="product-focus">
           <div className="product-focus-media"><ProductVisual product={productFocus} /></div>
           <div className="product-focus-body">
@@ -1176,7 +1213,7 @@ function App() {
             </dl>
             <div className="product-focus-actions">
               <button className="button button-primary" type="button" disabled={productFocus.quantity < 1} onClick={() => void addToCart(productFocus)}>Add to cart <span>＋</span></button>
-              {role === 'customer' && <button className="button button-secondary" type="button" onClick={() => void toggleWishlist(productFocus)}>{savedProductIds.has(productFocus.id) ? 'Saved ♥' : 'Save to wishlist ♡'}</button>}
+              {role !== 'staff' && <button className="button button-secondary" type="button" onClick={() => void toggleWishlist(productFocus)}>{savedProductIds.has(productFocus.id) ? 'Saved ♥' : 'Save to wishlist ♡'}</button>}
               <button className="button button-secondary" type="button" onClick={() => copyProductLink(productFocus)}>Copy share link 🔗</button>
             </div>
           </div>

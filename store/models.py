@@ -96,11 +96,17 @@ class CustomerAddress(models.Model):
 
 
 class Wishlist(models.Model):
+    # Authenticated customers own a wishlist through ``customer``. Visitors who
+    # have not signed in own theirs through an opaque ``guest_key`` cookie, so
+    # they can build and share lists without creating an account.
     customer = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name="store_wishlists",
+        null=True,
+        blank=True,
     )
+    guest_key = models.CharField(max_length=64, blank=True, default="", db_index=True)
     name = models.CharField(max_length=120, default="My wishlist")
     share_token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     is_public = models.BooleanField(default=True)
@@ -113,11 +119,16 @@ class Wishlist(models.Model):
             models.UniqueConstraint(
                 fields=["customer", "name"],
                 name="store_unique_wishlist_name_per_customer",
-            )
+            ),
+            models.UniqueConstraint(
+                fields=["guest_key", "name"],
+                condition=~Q(guest_key=""),
+                name="store_unique_guest_wishlist_name",
+            ),
         ]
 
     def __str__(self):
-        return f"{self.name} - {self.customer}"
+        return f"{self.name} - {self.customer or 'Guest'}"
 
 
 class WishlistItem(models.Model):
@@ -128,7 +139,13 @@ class WishlistItem(models.Model):
         null=True,
         blank=True,
     )
-    customer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="store_wishlist_items")
+    customer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="store_wishlist_items",
+        null=True,
+        blank=True,
+    )
     product = models.ForeignKey("stock.Product", on_delete=models.CASCADE, related_name="wishlist_entries")
     quantity = models.PositiveIntegerField(default=1, validators=[MinValueValidator(1)])
     created_at = models.DateTimeField(auto_now_add=True)

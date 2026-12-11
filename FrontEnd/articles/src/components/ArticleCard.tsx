@@ -27,7 +27,9 @@ export default function ArticleCard({ article, featured = false, showTaxonomy = 
       <div className="card-meta">
         <span><Clock3 size={14} /> {article.reading_time} {translate('min read', lang)}</span>
         <span>{dateLabel(article.published_at, lang)}</span>
-        <ArrowUpRight size={19} />
+        <a className="card-arrow-link" href={articleHref(article.slug)} aria-label={translate('Read article', lang)}>
+          <ArrowUpRight size={19} />
+        </a>
       </div>
     </div>
   </article>
