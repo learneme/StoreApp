@@ -7,7 +7,7 @@ import { getAccount, signOut } from '../../shared/account'
 import { currentLanguage, localized, translate } from '../../shared/localizer'
 import { api, apiList, apiPage, downloadFile, imageUrl, login, paths } from './lib/api'
 import type {
-  Cart, Customer, CustomerHistory, FacetBlock, FacetCategory, Formation,
+  Cart, Customer, CustomerHistory, FacetCategory, Formation,
   Product, ProductHistory, Proforma, PublicWishlist, Role, Sale, Season, SeasonKit, Wishlist,
 } from './types'
 import './App.css'
@@ -133,7 +133,6 @@ function App() {
   const [publicWishlist, setPublicWishlist] = useState<PublicWishlist | null>(null)
   const [publicWishlistError, setPublicWishlistError] = useState('')
   const [products, setProducts] = useState<Product[]>([])
-  const [facets, setFacets] = useState<FacetBlock[]>([])
   const [facetCategories, setFacetCategories] = useState<FacetCategory[]>([])
   const [sales, setSales] = useState<Sale[]>([])
   const [customerSales, setCustomerSales] = useState<Sale[]>([])
@@ -144,8 +143,6 @@ function App() {
   const [deliveries, setDeliveries] = useState<Sale[]>([])
   const [bestSellers, setBestSellers] = useState<Array<{ product_name: string; product_reference: string; units_sold: number; revenue: string | number }>>([])
   const [shopQuery, setShopQuery] = useState('')
-  const [shopBlock, setShopBlock] = useState('')
-  const [shopSubblock, setShopSubblock] = useState('')
   const [shopCategory, setShopCategory] = useState('')
   const [shopSubcategory, setShopSubcategory] = useState('')
   const [shopSort, setShopSort] = useState('name')
@@ -189,8 +186,6 @@ function App() {
     const params = new URLSearchParams()
     const term = query ?? shopQuery
     if (term.trim()) params.set('search', term.trim())
-    if (shopBlock) params.set('block', shopBlock)
-    if (shopSubblock) params.set('subblock', shopSubblock)
     if (shopCategory) params.set('category', shopCategory)
     if (shopSubcategory) params.set('subcategory', shopSubcategory)
     if (shopMin) params.set('min_price', shopMin)
@@ -200,7 +195,7 @@ function App() {
     const qs = params.toString()
     const page = await apiPage<Product>(`${paths.store('/products/')}${qs ? `?${qs}` : ''}`)
     setProducts(page.items)
-  }, [inStockOnly, shopBlock, shopCategory, shopMax, shopMin, shopQuery, shopSort, shopSubblock, shopSubcategory])
+  }, [inStockOnly, shopCategory, shopMax, shopMin, shopQuery, shopSort, shopSubcategory])
 
   const refreshCustomers = useCallback(async (search = customerSearch) => {
     const query = search.trim() ? `?search=${encodeURIComponent(search.trim())}` : ''
@@ -240,13 +235,12 @@ function App() {
       apiList<Proforma>(paths.store('/proformas/')),
       apiList<Sale>(paths.store('/sales/awaiting-delivery/')),
       apiList<{ product_name: string; product_reference: string; units_sold: number; revenue: string | number }>(paths.store('/sales/most-sold/')),
-      api<{ blocks: FacetBlock[]; categories: FacetCategory[] }>(paths.store('/products/facets/')),
+      api<{ categories: FacetCategory[] }>(paths.store('/products/facets/')),
     ])
     if (results[3].status === 'fulfilled') setProformas(results[3].value)
     if (results[4].status === 'fulfilled') setDeliveries(results[4].value)
     if (results[5].status === 'fulfilled') setBestSellers(results[5].value)
     if (results[6].status === 'fulfilled') {
-      setFacets(results[6].value.blocks ?? [])
       setFacetCategories(results[6].value.categories ?? [])
     }
     const failures = results.filter((result) => result.status === 'rejected')
@@ -288,11 +282,10 @@ function App() {
       try {
         const [productPage, facetData, featured] = await Promise.all([
           apiPage<Product>(paths.store('/products/?in_stock=true&ordering=name')),
-          api<{ blocks: FacetBlock[]; categories: FacetCategory[] }>(paths.store('/products/facets/')),
+          api<{ categories: FacetCategory[] }>(paths.store('/products/facets/')),
           apiList<Product>(paths.store('/products/best-sellers/?limit=6')),
         ])
         setProducts(productPage.items)
-        setFacets(facetData.blocks ?? [])
         setFacetCategories(facetData.categories ?? [])
         setProducts((current) => current.length ? current : featured)
       } catch (loadError) {
@@ -421,8 +414,6 @@ function App() {
 
   async function resetShopFilters() {
     setShopQuery('')
-    setShopBlock('')
-    setShopSubblock('')
     setShopCategory('')
     setShopSubcategory('')
     setShopMin('')
@@ -816,7 +807,6 @@ function App() {
   const lowStock = useMemo(() => products.filter((product) => product.quantity <= 5).length, [products])
   const filteredSales = useMemo(() => sales.filter((sale) => !saleSearch.trim() || `${sale.reference} ${sale.customer_name} ${sale.items.map((item) => `${item.product_name} ${item.product_name_ar ?? ''}`).join(' ')}`.toLowerCase().includes(saleSearch.toLowerCase())), [sales, saleSearch])
   const filteredCustomers = useMemo(() => customers.filter((customer) => !customerSearch.trim() || `${normalName(customer)} ${customer.username} ${customer.email} ${customer.phone}`.toLowerCase().includes(customerSearch.toLowerCase())), [customers, customerSearch])
-  const selectedBlockData = facets.find((block) => String(block.id) === shopBlock)
   const cartSubtotal = cart?.items.reduce((sum, item) => sum + Number(item.line_total), 0) ?? 0
   const activeWishlist = wishlists.find((list) => list.id === activeWishlistId) ?? wishlists[0] ?? null
   const activeWishlistItems = activeWishlist?.items ?? []
@@ -905,19 +895,6 @@ function App() {
               <select value={shopSubcategory} onChange={(event) => setShopSubcategory(event.target.value)} disabled={!selectedShopCategory}>
                 <option value="">All subcategories</option>
                 {shopSubcategoryOptions.map((subcategory) => <option key={subcategory.id} value={subcategory.id}>{localized(subcategory, 'name', lang)}</option>)}
-              </select>
-            </label>
-
-            <label className="field-label">Storage block
-              <select value={shopBlock} onChange={(event) => { setShopBlock(event.target.value); setShopSubblock('') }}>
-                <option value="">All blocks</option>
-                {facets.map((block) => <option key={block.id} value={block.id}>{localized(block, 'name', lang)}</option>)}
-              </select>
-            </label>
-            <label className="field-label">Storage subblock
-              <select value={shopSubblock} onChange={(event) => setShopSubblock(event.target.value)} disabled={!selectedBlockData}>
-                <option value="">All subblocks</option>
-                {selectedBlockData?.subblocks.map((sub) => <option key={sub.id} value={sub.id}>{localized(sub, 'name', lang)}</option>)}
               </select>
             </label>
 
