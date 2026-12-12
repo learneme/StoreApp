@@ -14,7 +14,7 @@
 .home-section-heading h2, .home-about h2, .home-faq h2, .home-contact h2 { font: 600 28px/1.35 var(--heading); letter-spacing: -.6px; margin: 0 0 12px; }
 .home-section-heading p, .home-faq > div > p, .home-contact p { color: var(--muted); font-size: 14px; line-height: 1.8; margin: 0; }
 .home-destinations { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
-.home-destination { display: flex; flex-direction: column; padding: 28px; border: 1px solid var(--line); border-radius: 8px; text-decoration: none; background: white; }
+.home-destination { display: flex; flex-direction: column; padding: 28px; border: 1px solid var(--line); border-radius: 8px; text-decoration: none; background: var(--paper); }
 .home-destination:hover { border-color: #8fa9b4; }
 .home-destination small { font-size: 12px; color: var(--navy); font-weight: 500; }
 .home-destination h3 { font: 600 22px/1.4 var(--heading); letter-spacing: -.4px; color: var(--ink); margin: 18px 0 12px; }
@@ -37,6 +37,14 @@
 .landing-shell .btn { display: inline-flex; align-items: center; justify-content: center; padding: 12px 18px; text-decoration: none; border: 1px solid transparent; }
 .landing-shell .text-link { text-decoration: none; }
 html[dir=rtl] .home-intro h1, html[dir=rtl] .home-about h2 { letter-spacing: 0; }
+
+/* Dark theme polish for the landing page */
+html[data-theme="dark"] .home-destination { background: var(--paper); box-shadow: var(--shadow); }
+html[data-theme="dark"] .home-destination:hover { border-color: var(--cyan); background: #1a2c34; }
+html[data-theme="dark"] .home-destination small { color: var(--cyan); }
+html[data-theme="dark"] .home-explore,
+html[data-theme="dark"] .home-contact { border-color: var(--line); }
+html[data-theme="dark"] .home-photo img { box-shadow: var(--shadow-strong); }
 @media (max-width: 900px) {
   .home-intro, .home-about-inner, .home-faq { gap: 32px; }
   .home-destinations { gap: 16px; }

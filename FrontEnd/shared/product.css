@@ -253,6 +253,8 @@ html[data-theme="dark"] {
   background: var(--surface);
 }
 html[data-theme="dark"] body { background: var(--surface); color: var(--ink); }
+html[data-theme="dark"] .lm-page { background: var(--surface); }
+html[data-theme="dark"] ::selection { background: #1e3b45; color: var(--ink-deep); }
 html[data-theme="dark"] body :is(.store-app-shell, .stock-app-shell, .app-shell, .blog-page, .store-app-shell #main-content, .formations-product, .lm-workspace-shell) { background: var(--surface); color: var(--ink); }
 
 /* Shared chrome */
@@ -264,6 +266,10 @@ html[data-theme="dark"] .lm-account-trigger,
 html[data-theme="dark"] .lm-header-action,
 html[data-theme="dark"] .lm-account-menu,
 html[data-theme="dark"] .lm-theme-toggle { background: #12222a; border-color: var(--line); color: var(--ink); }
+html[data-theme="dark"] .lm-lang-switch { background: #12222a; border-color: var(--line); box-shadow: none; }
+html[data-theme="dark"] .lm-lang-switch button { color: var(--muted); }
+html[data-theme="dark"] .lm-lang-switch button:hover { background: #1e3b45; color: var(--navy); }
+html[data-theme="dark"] .lm-lang-switch button.active { background: #25839a; color: #fff; }
 html[data-theme="dark"] .lm-site-nav a,
 html[data-theme="dark"] .lm-site-language button,
 html[data-theme="dark"] .lm-site-actions { color: var(--muted); }
@@ -357,3 +363,155 @@ html[data-theme="dark"] body :is(.notice) { background: #2c2716; border-color: #
 html[data-theme="dark"] body :is(.notice.error, .inline-error, .form-error) { background: #2c1717; border-color: #5b2a2a; color: #f0b4b4; }
 html[data-theme="dark"] body :is(.empty-state, .loading-state) { color: var(--muted); }
 html[data-theme="dark"] body .toast { background: #16262e; color: var(--ink); border-color: var(--line); }
+
+/* ---- Dark theme corrective overrides ---- */
+/* The skip link flips to a light accent with white text, so give it a solid teal. */
+html[data-theme="dark"] .lm-skip { background: #25839a; color: #fff; }
+
+/* Formations catalogue: prices and counts used hard-coded navy text. */
+html[data-theme="dark"] body :is(.results-meta b, .card-footer strong, .program-price strong, .detail-price strong, .count-pill) { color: var(--navy); }
+html[data-theme="dark"] body :is(.card-footer, .program-price) { border-color: var(--line); }
+html[data-theme="dark"] body .detail-price { background: var(--paper); box-shadow: var(--shadow-strong); }
+html[data-theme="dark"] .formations-product .card-image.no-photo { background: var(--paper); }
+html[data-theme="dark"] body :is(.belongs-program b, .aside-help b) { color: var(--navy); }
+html[data-theme="dark"] body .aside-help b { color: var(--orange); }
+
+/* Product modal header used a very light strip. */
+html[data-theme="dark"] body .modal-heading { background: var(--paper); border-color: var(--line); }
+html[data-theme="dark"] body .modal-kicker { color: var(--muted); }
+html[data-theme="dark"] body .icon-button { background: #16262e; border-color: var(--line); color: var(--muted); }
+
+/* Small pills and member rows that stayed on light backgrounds. */
+html[data-theme="dark"] body .filter-toggle span { background: #1e3b45; color: var(--navy); }
+html[data-theme="dark"] body .program-members button { background: #16262e; color: var(--ink); }
+html[data-theme="dark"] body .program-members button span { color: var(--navy); }
+
+/* Store filters, search and customer navigation. */
+html[data-theme="dark"] body .filter-note { background: #16262e; border: 1px solid var(--line); }
+html[data-theme="dark"] body .filter-note > span { background: #1e3b45; color: var(--navy); }
+html[data-theme="dark"] body .search-box > span { color: var(--muted); }
+html[data-theme="dark"] body .search-box button { background: #25839a; color: #fff; }
+html[data-theme="dark"] body .search-box button:hover { background: #2f9bb4; }
+html[data-theme="dark"] body .customer-subnav { background: var(--paper); border-color: var(--line); }
+html[data-theme="dark"] body .customer-subnav-title { color: var(--muted); }
+html[data-theme="dark"] body .customer-subnav button { color: var(--muted); }
+html[data-theme="dark"] body .customer-subnav button > span { color: var(--muted); }
+html[data-theme="dark"] body .customer-subnav button.customer-nav-active { background: #1e3b45; color: var(--navy); }
+html[data-theme="dark"] body .stock-ribbon { background: #2c1717; color: #f0b4b4; border: 1px solid #5b2a2a; }
+html[data-theme="dark"] .store-app-shell .product-text-card .product-card-visual { background: var(--pale); }
+
+/* Empty and loading states. */
+html[data-theme="dark"] body .empty-state { background: var(--paper); border-color: var(--line); }
+html[data-theme="dark"] body .empty-state > span { background: #1e3b45; color: var(--navy); }
+html[data-theme="dark"] body .empty-state h3 { color: var(--ink-deep); }
+
+/* Article reader accents. */
+html[data-theme="dark"] body .reader-categories a { background: #1a2c34; color: var(--navy); }
+html[data-theme="dark"] body .reader-categories a:hover { background: #1e3b45; }
+html[data-theme="dark"] body .reader-tags a { background: #1a2c34; color: var(--navy); }
+html[data-theme="dark"] body .author-avatar { background: #1e3b45; color: var(--navy); }
+html[data-theme="dark"] body .reader-meta strong { color: var(--ink); }
+html[data-theme="dark"] body .reader-language { background: #16262e; }
+html[data-theme="dark"] body .reader-language button { color: var(--muted); }
+html[data-theme="dark"] body .reader-language button.active { background: #1e3b45; color: var(--navy); }
+html[data-theme="dark"] body .reader-end { background: #16262e; color: var(--navy); }
+html[data-theme="dark"] body .editor-tabs button { color: var(--muted); }
+html[data-theme="dark"] body .editor-tabs button.active { background: #1e3b45; color: var(--navy); }
+
+/* Stock workspace details. */
+html[data-theme="dark"] body :is(.storage-panel, .storage-card, .select-control, .storage-reset) { background: var(--paper); border-color: var(--line); color: var(--ink); }
+html[data-theme="dark"] body .storage-card-active { background: #1a2c34; border-color: #2f7d8e; box-shadow: var(--shadow); }
+html[data-theme="dark"] body .storage-card-toggle { color: var(--muted); }
+html[data-theme="dark"] body .storage-card-copy small { color: var(--muted); }
+html[data-theme="dark"] body .filter-bar { background: #16262e; border-color: var(--line); }
+html[data-theme="dark"] body .filter-label,
+html[data-theme="dark"] body .filter-hint { color: var(--muted); }
+html[data-theme="dark"] body .product-table thead { background: var(--paper); }
+html[data-theme="dark"] body .product-table th { color: var(--muted); border-color: var(--line); }
+html[data-theme="dark"] body .product-table td { color: var(--ink); border-color: var(--line); }
+html[data-theme="dark"] body .product-table tbody tr:hover { background: #16262e; }
+html[data-theme="dark"] body .table-footer { color: var(--muted); border-color: var(--line); }
+html[data-theme="dark"] body .table-footer strong { color: var(--ink); }
+html[data-theme="dark"] body .breadcrumbs,
+html[data-theme="dark"] body .breadcrumbs b { color: var(--muted); }
+html[data-theme="dark"] body .breadcrumbs strong { color: var(--ink-deep); }
+html[data-theme="dark"] body .summary-card > strong { color: var(--ink-deep); }
+html[data-theme="dark"] body .summary-card > strong em,
+html[data-theme="dark"] body .summary-card > small { color: var(--muted); }
+html[data-theme="dark"] body .sidebar-bottom { background: #16262e; }
+html[data-theme="dark"] body .sidebar-bottom strong { color: var(--ink); }
+html[data-theme="dark"] body .sidebar-bottom p { color: var(--muted); }
+html[data-theme="dark"] body .count-pill { background: #3a2c15; color: var(--orange); }
+html[data-theme="dark"] body :is(.sidebar-link-active, .location-link-selected) { background: #1e3b45; color: var(--navy); }
+html[data-theme="dark"] body :is(.sidebar-link-active .nav-icon, .location-link-selected .location-icon) { color: var(--navy); }
+html[data-theme="dark"] body .search-select-trigger { background: #16262e; border-color: var(--line); color: var(--ink); }
+html[data-theme="dark"] body .search-select-trigger:hover,
+html[data-theme="dark"] body .search-select-trigger:focus-visible { background: #1a2c34; border-color: var(--navy); }
+html[data-theme="dark"] body .search-select-trigger span { color: var(--muted); }
+html[data-theme="dark"] body .reference-code { background: #16262e; border-color: var(--line); color: var(--ink); }
+html[data-theme="dark"] body .category-badge { background: #1e3b45; color: var(--navy); }
+html[data-theme="dark"] body .category-badge-empty { background: #1a2c34; color: var(--muted); }
+html[data-theme="dark"] body .eyebrow { color: var(--cyan); }
+html[data-theme="dark"] body .product-name-cell strong,
+html[data-theme="dark"] body .location-cell strong { color: var(--ink); }
+html[data-theme="dark"] body .product-name-cell span,
+html[data-theme="dark"] body .location-cell span { color: var(--muted); }
+
+/* Management workspace details. */
+html[data-theme="dark"] body .privacy-note { background: #16262e; color: var(--navy); }
+html[data-theme="dark"] body .privacy-note strong { color: var(--ink); }
+html[data-theme="dark"] body .privacy-note p { color: var(--muted); }
+html[data-theme="dark"] body .nav-count { background: #3a2c15; color: var(--orange); }
+html[data-theme="dark"] body .nav-item { color: var(--muted); }
+html[data-theme="dark"] body .nav-item svg { color: var(--muted); }
+html[data-theme="dark"] body .nav-item:hover { background: #16262e; color: var(--navy); }
+html[data-theme="dark"] body .nav-item.active { background: #1e3b45; color: var(--navy); }
+html[data-theme="dark"] body .user-copy strong { color: var(--ink); }
+html[data-theme="dark"] body .user-copy span { color: var(--muted); }
+html[data-theme="dark"] body .breadcrumb { color: var(--muted); }
+html[data-theme="dark"] body .breadcrumb b { color: var(--muted); }
+html[data-theme="dark"] body .breadcrumb strong { color: var(--ink-deep); }
+html[data-theme="dark"] body .breadcrumb a { color: var(--muted); }
+html[data-theme="dark"] body .filter-tabs { background: #16262e; border-color: var(--line); }
+html[data-theme="dark"] body .filter-tabs button { color: var(--muted); }
+html[data-theme="dark"] body .filter-tabs button.selected { background: #25839a; color: #fff; }
+html[data-theme="dark"] body .select-control { background: #16262e; border-color: var(--line); color: var(--muted); }
+html[data-theme="dark"] body .select-control select { color: var(--ink); }
+html[data-theme="dark"] body .stat-card strong { color: var(--ink-deep); }
+html[data-theme="dark"] body .stat-card span,
+html[data-theme="dark"] body .stat-card small { color: var(--muted); }
+html[data-theme="dark"] body .stat-icon-blue { background: #16323a; color: var(--navy); }
+html[data-theme="dark"] body .stat-icon-amber { background: #3a2c15; color: var(--orange); }
+html[data-theme="dark"] body .stat-icon-green { background: #153028; color: #7fd6a8; }
+html[data-theme="dark"] body :is(.task-check, .reminder-check):not(.checked) { background: #16262e; border-color: var(--line); }
+html[data-theme="dark"] body .why-card-top > span { background: #1e3b45; color: var(--navy); }
+html[data-theme="dark"] body .why-card h3 { color: var(--ink-deep); }
+html[data-theme="dark"] body .why-card p { color: var(--muted); }
+html[data-theme="dark"] body .why-card-top small { color: var(--muted); }
+
+/* Store staff workspace. */
+html[data-theme="dark"] body .staff-main-top { background: var(--paper); border-color: var(--line); }
+html[data-theme="dark"] body .breadcrumbs a { color: var(--muted); }
+html[data-theme="dark"] body .staff-top-actions > button { color: var(--navy); }
+html[data-theme="dark"] body .dashboard-shortcuts a { background: var(--paper); border-color: var(--line); }
+html[data-theme="dark"] body .dashboard-shortcuts a:hover { border-color: var(--navy); box-shadow: var(--shadow); }
+html[data-theme="dark"] body .dashboard-shortcuts a > span { background: #1e3b45; color: var(--navy); }
+html[data-theme="dark"] body .dashboard-shortcuts strong { color: var(--ink); }
+html[data-theme="dark"] body .dashboard-shortcuts small,
+html[data-theme="dark"] body .dashboard-shortcuts b { color: var(--muted); }
+html[data-theme="dark"] body .data-table th { background: #16262e; color: var(--muted); }
+html[data-theme="dark"] body .data-table td { border-color: var(--line); color: var(--muted); }
+html[data-theme="dark"] body .data-table tbody tr:hover td { background: #16262e; }
+html[data-theme="dark"] body .amount-cell { color: var(--ink) !important; }
+html[data-theme="dark"] body .best-row strong { color: var(--ink); }
+html[data-theme="dark"] body .best-row small { color: var(--muted); }
+html[data-theme="dark"] body .quick-actions button { background: #16262e; border-color: var(--line); color: var(--navy); }
+html[data-theme="dark"] body .quick-actions button:hover { background: #1e3b45; border-color: var(--navy); color: var(--ink-deep); }
+
+/* Public wishlist cards. */
+html[data-theme="dark"] body .wishlist-item-product strong { color: var(--ink); }
+html[data-theme="dark"] body .wishlist-item-product small,
+html[data-theme="dark"] body .wishlist-qty-label { color: var(--muted); }
+
+/* Article studio filter labels. */
+html[data-theme="dark"] body .taxonomy-select-label { color: var(--muted); }

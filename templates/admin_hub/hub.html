@@ -4,6 +4,14 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Admin Hub – Learn Me</title>
+<script>
+  try {
+    var saved = localStorage.getItem('learnme:theme');
+    if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+      document.documentElement.dataset.theme = 'dark';
+    }
+  } catch (error) {}
+</script>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap');
   :root {
@@ -100,6 +108,37 @@
   .hub-card-badge { display: none; }
   .hub-signout { background: white; cursor: pointer; font: inherit; font-size: 13px; }
   @media(max-width:760px) { .hub-header { height: auto; min-height: 68px; flex-wrap: wrap; padding-block: 8px; gap: 12px; } .hub-public-nav { order: 3; width: 100%; justify-content: space-between; gap: 12px; padding-bottom: 8px; } .hub-user { margin-inline-start: auto; } }
+  /* ---- Dark theme ---- */
+  html[data-theme="dark"] {
+    --navy: #86d0e2; --cyan: #5fc3d6; --orange: #e7b06b;
+    --ink: #dbe8ec; --ink-deep: #f0f7f9; --muted: #9db3bc; --line: #2a3f48;
+    --canvas: #0b161b; --paper: #142229;
+    --green: #7fd6a8; --green-soft: #153028;
+    --amber: #e7b06b; --amber-soft: #3a2c15;
+    --blue: #86d0e2; --blue-soft: #1e3b45;
+    --purple: #c9bdf0; --purple-soft: #2c2742;
+    --shadow: 0 16px 45px rgba(0,0,0,.5);
+  }
+  html[data-theme="dark"] body { background: var(--canvas); color: var(--ink); }
+  html[data-theme="dark"] .hub-header { background: #12222a; border-color: var(--line); box-shadow: none; }
+  html[data-theme="dark"] .hub-brand-text,
+  html[data-theme="dark"] .hub-hero h1,
+  html[data-theme="dark"] .hub-stat strong,
+  html[data-theme="dark"] .hub-card h2,
+  html[data-theme="dark"] .hub-super-card h3 { color: var(--ink-deep); }
+  html[data-theme="dark"] .hub-eyebrow { color: var(--cyan); }
+  html[data-theme="dark"] .hub-avatar { background: #1e3b45; color: var(--navy); }
+  html[data-theme="dark"] .hub-signout { background: #16262e; border-color: var(--line); color: var(--muted); }
+  html[data-theme="dark"] .hub-signout:hover { background: #1e3b45; color: var(--navy); }
+  html[data-theme="dark"] .hub-card:hover,
+  html[data-theme="dark"] .hub-super-card:hover { background: #1a2c34; border-color: var(--navy); }
+  html[data-theme="dark"] .hub-card .hub-card-icon,
+  html[data-theme="dark"] .hub-super-icon { background: #1e3b45 !important; color: var(--navy) !important; }
+  html[data-theme="dark"] .hub-card .hub-card-url { background: #16262e; border-color: var(--line); color: var(--navy) !important; }
+  html[data-theme="dark"] .hub-card .hub-card-url:hover { background: #1e3b45; border-color: var(--navy); }
+  html[data-theme="dark"] .hub-public-nav a { color: var(--muted); }
+  html[data-theme="dark"] .hub-public-nav a:hover { color: var(--navy); }
+  html[data-theme="dark"] .hub-super-arrow { color: var(--muted); }
 </style>
 </head>
 <body>
